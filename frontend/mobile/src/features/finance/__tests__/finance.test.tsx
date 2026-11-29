@@ -24,7 +24,11 @@ jest.mock("@react-native-firebase/auth", () => ({
     };
   },
 }));
-jest.mock("expo-router", () => ({ Link: "Text" }));
+jest.mock("expo-router", () => ({
+  Link: "Text",
+  useFocusEffect: (effect: () => void) =>
+    jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
+}));
 jest.mock("expo-crypto", () => ({
   randomUUID: () => "synthetic-finance-command-key",
 }));
@@ -153,4 +157,16 @@ test("native finance screen stays fail-closed when EXPO_PUBLIC_FIREBASE_NATIVE_E
   expect(
     screen.getByText(/requires a configured development build/i),
   ).toBeTruthy();
+});
+
+test("native insurer has a named claims control after verified sign-in", async () => {
+  profile.memberships = [{ role: "INSURER_STAFF" }];
+  await render(<FinanceScreen />);
+  await waitFor(() => expect(screen.getByRole("header", { name: /Insurer dashboard/ })).toBeTruthy());
+  await fireEvent.press(screen.getByRole("button", { name: "দাবি · Claims" }));
+  await waitFor(() => expect(screen.getByRole("header", { name: /Insurer dashboard.*claims/ })).toBeTruthy());
+  expect(globalThis.fetch).toHaveBeenCalledWith(
+    "https://api.palito.test/api/v1/claims?limit=25",
+    expect.objectContaining({ headers: { Authorization: "Bearer synthetic-sdk-token" } }),
+  );
 });

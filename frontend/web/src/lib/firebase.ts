@@ -13,4 +13,4 @@ export function firebaseAuth() {
   if (emulator) { connectAuthEmulator(auth, 'http://127.0.0.1:9099'); auth.settings.appVerificationDisabledForTesting=true; }
   return auth;
 }
-export { api, csrf } from './csrf.ts';
+export { api, csrf, IdentityRequestError } from './csrf.ts';

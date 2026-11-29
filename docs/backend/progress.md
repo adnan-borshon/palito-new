@@ -1,5 +1,33 @@
 # M8, M9 and M10 implementation and pilot readiness checkpoint
 
+## Release verification
+
+- A fresh npm installation, empty PostgreSQL database and Firebase Auth emulator exercised the README setup. After creating a farm through the API, a PostgreSQL restart preserved the record. A second farmer could see only their own farm.
+- The browser regression exercises the verified entry and staff MFA, bank and insurer landing pages, administrator-only access, content publication and retry after an API outage. It checks keyboard focus and layout at a 375 px viewport. Native tests check named controls and account access.
+- Native sign-in and assistive-technology use on physical devices require a configured development build. The local startup rehearsal used a standalone PostgreSQL server.
+
+## Verified bank, insurer and administration dashboards — 2026-11-21
+
+| Workspace | API and permission |
+|---|---|
+| Bank loan queues, collateral review, decisions and settlements | `/loans`, `/animals/:id/valuations`, `/animals/:id/collateral-risk`, loan commands and `/loans/:id/settlements`. Bank memberships and organization scope are checked on the API. |
+| Insurer applications, policies and claims | `/policies`, `/claims` and underwriting, referral and settlement commands. The API checks insurer organization and review permissions. |
+| Administration | `/admin/system-health`, `/admin/outbox/dead-letter`, `/admin/users`, `/staff/organizations`, staff and recovery commands, `/admin/content`, `/admin/audit-events`, `/admin/reports`, and audited summary exports. Administration requires recent MFA. |
+| Account and notifications | Verified profile and account security use `/me` and the identity endpoints. User-scoped notifications remain available in **Farm & care**. |
+
+Web and native use the same API and PostgreSQL database. The main entry takes users to verified sign-in. The demo is available from **Try the demo**. Finance and extensions keep their existing sandbox gates.
+
+## Shared farmer and veterinarian dashboard — 2026-11-21
+
+Verified web and native care now share the same API for farms, animal registration, bookings, visits and signed prescriptions. Lists refresh on foreground and every 30 seconds while visible, with manual refresh available. Local demo home screens link to verified care. The API filters the signed prescription list by current ownership or verified veterinary authorship with active patient consent.
+
+## Database setup and verification — 2026-11-21
+
+- The database-first local walkthrough is in the [root README](../../README.md). `npm run db:migrate` loads the ignored backend environment, and `npm run db:seed:local` pairs two sample farms and four sample staff memberships with local Firebase Auth emulator accounts.
+- M5 retry preserves attempt history and prevents a reclaimed attempt from overwriting the new lease's result. Lending, insurance and commerce share the wallet spend lock under the restricted database role. M8 immediate coverage uses the next 15 minutes.
+- Lint, typecheck, 98 default tests and 24 PostgreSQL plus Firebase emulator integration tests passed locally. The standalone Chromium launch was blocked by the environment's socket policy. No migration changes were needed.
+- PostgreSQL is the source of truth for verified care and finance. Role demo previews keep their local stores.
+
 Updated 2026-11-19. Following verified review of Milestones 4–7, Milestones **8 (M8a–M8e extensions)**, **9 (system QA and security remediation)**, and **10 (deployment preparation and controlled pilot readiness)** are implemented and verified locally. All M0–M10 software deliverables in the implementation plan are complete for review. No production deployment/migration, merge, paid activation, real-money transfer, or live OTP/SMS/provider campaign has been executed.
 
 Read [deployment & pilot M10](deployment-pilot-m10.md), [QA & security M9](qa-security-m9.md), and [extensions M8](extensions-m8.md) for actual routes, state machines, SQL invariants, extension sandbox gates, M9 security findings, M10 deployment preflight checks, and the pilot readiness matrix. Prior milestones remain active foundations: [M3 identity](milestone-3-completion-checkpoint.md), [M4 healthcare](healthcare.md), [M5 ops](ops-m5.md), [M6 lending](lending-m6.md), and [M7 insurance](insurance-m7.md).
