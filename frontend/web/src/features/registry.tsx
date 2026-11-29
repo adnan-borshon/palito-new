@@ -1,13 +1,41 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import type { Role } from '@palito/shared';
 import { isCommonWebScreen } from '@/navigation.ts';
-import { CommonWebFeature } from './common.tsx';
-import { BankWebFeature } from './bank.tsx';
-import { VetWebFeature } from './vet.tsx';
-import { AdminWebFeature } from './admin.tsx';
-import { InsurerWebFeature } from './insurer.tsx';
-import { FarmerWebFeature } from './farmer.tsx';
+
+function FeatureLoadingFallback() {
+  return (
+    <div className="rounded-[16px] border border-[#E2E8F0] bg-white p-6 text-sm font-medium text-[#475569]">
+      ওয়ার্কস্পেস লোড হচ্ছে · Loading workspace module...
+    </div>
+  );
+}
+
+const CommonWebFeature = dynamic(
+  () => import('./common.tsx').then((m) => m.CommonWebFeature),
+  { loading: FeatureLoadingFallback },
+);
+const BankWebFeature = dynamic(
+  () => import('./bank.tsx').then((m) => m.BankWebFeature),
+  { loading: FeatureLoadingFallback },
+);
+const VetWebFeature = dynamic(
+  () => import('./vet.tsx').then((m) => m.VetWebFeature),
+  { loading: FeatureLoadingFallback },
+);
+const AdminWebFeature = dynamic(
+  () => import('./admin.tsx').then((m) => m.AdminWebFeature),
+  { loading: FeatureLoadingFallback },
+);
+const InsurerWebFeature = dynamic(
+  () => import('./insurer.tsx').then((m) => m.InsurerWebFeature),
+  { loading: FeatureLoadingFallback },
+);
+const FarmerWebFeature = dynamic(
+  () => import('./farmer.tsx').then((m) => m.FarmerWebFeature),
+  { loading: FeatureLoadingFallback },
+);
 
 export function WebFeatureRegistry({
   role,

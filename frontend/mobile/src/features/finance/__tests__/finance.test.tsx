@@ -1,5 +1,6 @@
 import { test, expect, jest, beforeEach, afterEach } from "@jest/globals";
 import {
+  act,
   render,
   screen,
   waitFor,
@@ -140,7 +141,9 @@ test("native finance sandbox displays non-withdrawable ledger balance, submits w
     body: { amountMinor: "3500000", provider: "WALLET" },
   });
   mockAuth.currentUser = null;
-  mockAuthListener?.();
+  await act(async () => {
+    mockAuthListener?.();
+  });
   await waitFor(() => expect(screen.queryByText("Farmer")).toBeNull());
 });
 

@@ -34,7 +34,6 @@ const NON_IDEMPOTENT_TYPES = new Set([
 export function createPalitoWebClient(options: RepositoryOptions = {}): DemoRepository {
   const baseRepo = createDemoRepository({
     storage: browserStorage,
-    latencyMs: 120,
     ...options,
   });
 

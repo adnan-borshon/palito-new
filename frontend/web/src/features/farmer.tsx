@@ -16,6 +16,8 @@ import {
 } from '@palito/shared';
 import { useWebApp } from '@/providers/web-provider.tsx';
 import { webHref } from '@/navigation.ts';
+import articleFarm from '../../../shared/assets/images/article-farm.webp';
+import vetAvatar from '../../../shared/assets/images/vet-avatar-1.webp';
 import {
   Badge,
   Button,
@@ -450,7 +452,7 @@ export function FarmerWebFeature({
                 unoptimized
                 width={44}
                 height={44}
-                        src={`/images/vet-avatar-${(idx % 5) + 1}.${idx === 0 ? 'png' : 'jpg'}`}
+                        src={idx % 5 === 0 ? vetAvatar : `/images/vet-avatar-${(idx % 5) + 1}.jpg`}
                         alt={v.name}
                         className="w-11 h-11 rounded-full object-cover border border-[#D8E9DE]"
                       />
@@ -926,7 +928,7 @@ export function FarmerWebFeature({
                       {[
                         { src: '/images/cow.jpg', caption: t('প্রাণী প্রোফাইল ও ইয়ার-ট্যাগ', 'Primary Ear-Tag ID Photo') },
                         { src: '/images/article-cattle.jpg', caption: t('খামার শেড পরিদর্শন', 'Shed & Posture Verification') },
-                        { src: '/images/article-farm.jpg', caption: t('চারণ ও স্বাস্থ্য পরীক্ষা', 'Field Grazing Inspection') },
+                        { src: articleFarm, caption: t('চারণ ও স্বাস্থ্য পরীক্ষা', 'Field Grazing Inspection') },
                       ].map((img, i) => (
                         <div
                           key={i}

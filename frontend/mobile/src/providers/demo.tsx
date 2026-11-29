@@ -10,10 +10,15 @@ export interface DemoContextValue {
   error: string | null; feedback: string | null; clearError: () => void; clearFeedback: () => void;
 }
 const DemoContext = createContext<DemoContextValue | null>(null);
+type DemoNavigation = Pick<DemoContextValue, 'ready' | 'role' | 'locale' | 't'> & {
+  onboarded: boolean;
+  offline: boolean;
+};
+const DemoNavigationContext = createContext<DemoNavigation | null>(null);
 const unexpected: CommandResult = { ok: false, code: 'unknown', message: { bn: 'কাজটি শেষ করা যায়নি। আবার চেষ্টা করুন।', en: 'This action could not finish. Please try again.' } };
 
 export function DemoProvider({ children, repository }: { children: ReactNode; repository?: DemoRepository }) {
-  const [repo] = useState(() => repository ?? createDemoRepository({ storage: AsyncStorage, latencyMs: 180 }));
+  const [repo] = useState(() => repository ?? createDemoRepository({ storage: AsyncStorage }));
   const state = useSyncExternalStore(repo.subscribe, repo.getSnapshot, repo.getSnapshot);
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(0);
@@ -44,15 +49,34 @@ export function DemoProvider({ children, repository }: { children: ReactNode; re
     finally { setPending(value => value - 1); }
   }, [repo]);
   const user = state.users.find(account => account.id === state.session.userId);
+  const role = user?.role;
+  const { onboarded } = state.session;
+  const { offline } = state.settings;
+  const navigation = useMemo(
+    () => ({ ready, role, locale, t, onboarded, offline }),
+    [ready, role, locale, t, onboarded, offline],
+  );
   const value: DemoContextValue = {
-    state, repo, user, role: user?.role, locale, t, money, date, dateTime, run, ready, busy: pending > 0,
+    state, repo, user, role, locale, t, money, date, dateTime, run, ready, busy: pending > 0,
     error: errorMessage?.message?.[locale] ?? null, feedback: successMessage?.message?.[locale] ?? null,
     clearError, clearFeedback,
   };
-  return <DemoContext.Provider value={value}><LocaleContext.Provider value={locale}>{children}</LocaleContext.Provider></DemoContext.Provider>;
+  return (
+    <DemoNavigationContext.Provider value={navigation}>
+      <DemoContext.Provider value={value}>
+        <LocaleContext.Provider value={locale}>{children}</LocaleContext.Provider>
+      </DemoContext.Provider>
+    </DemoNavigationContext.Provider>
+  );
 }
 export function useDemo(): DemoContextValue {
   const value = useContext(DemoContext);
   if (!value) throw new Error('useDemo must be inside DemoProvider');
+  return value;
+}
+
+export function useDemoNavigation(): DemoNavigation {
+  const value = useContext(DemoNavigationContext);
+  if (!value) throw new Error('useDemoNavigation must be inside DemoProvider');
   return value;
 }

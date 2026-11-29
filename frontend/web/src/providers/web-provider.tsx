@@ -165,29 +165,63 @@ export function WebAppProvider({
     [repo],
   );
 
-  const user = state.users.find((account) => account.id === state.session.userId);
+  const user = useMemo(
+    () => state.users.find((account) => account.id === state.session.userId),
+    [state.users, state.session.userId],
+  );
+  const role = user?.role;
+  const error =
+    errorResult && !errorResult.ok ? errorResult.message[locale] : null;
+  const feedback =
+    successResult && successResult.ok && successResult.message
+      ? successResult.message[locale]
+      : null;
+  const busy = pending > 0;
 
-  const value: WebAppContextValue = {
-    state,
-    repo,
-    user,
-    role: user?.role,
-    locale,
-    t,
-    money,
-    date,
-    dateTime,
-    run,
-    busy: pending > 0,
-    ready,
-    error: errorResult && !errorResult.ok ? errorResult.message[locale] : null,
-    feedback: successResult && successResult.ok && successResult.message ? successResult.message[locale] : null,
-    clearError,
-    clearFeedback,
-    mobileHandoff,
-    openMobileHandoff,
-    closeMobileHandoff,
-  };
+  const value = useMemo<WebAppContextValue>(
+    () => ({
+      state,
+      repo,
+      user,
+      role,
+      locale,
+      t,
+      money,
+      date,
+      dateTime,
+      run,
+      busy,
+      ready,
+      error,
+      feedback,
+      clearError,
+      clearFeedback,
+      mobileHandoff,
+      openMobileHandoff,
+      closeMobileHandoff,
+    }),
+    [
+      state,
+      repo,
+      user,
+      role,
+      locale,
+      t,
+      money,
+      date,
+      dateTime,
+      run,
+      busy,
+      ready,
+      error,
+      feedback,
+      clearError,
+      clearFeedback,
+      mobileHandoff,
+      openMobileHandoff,
+      closeMobileHandoff,
+    ],
+  );
 
   return <WebAppContext.Provider value={value}>{children}</WebAppContext.Provider>;
 }

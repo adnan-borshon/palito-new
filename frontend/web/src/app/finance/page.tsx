@@ -3,13 +3,15 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   CareFailure,
-  FinanceWorkspace,
-  financeInitialView,
   type CareForm,
   type CareTransport,
+} from "@palito/shared/care";
+import {
+  FinanceWorkspace,
+  financeInitialView,
   type FinanceView,
-} from "@palito/shared";
-import { csrf } from "@/lib/firebase";
+} from "@palito/shared/finance-workspace";
+import { csrf } from "@/lib/csrf";
 
 const transport: CareTransport = async <T,>(path: string, request = {}) => {
   const r = request as Parameters<CareTransport>[1];
@@ -143,9 +145,9 @@ export default function FinancePage() {
     <main className="min-h-screen bg-amber-50/40 text-slate-900">
       <div className="mx-auto max-w-4xl px-5 py-8 space-y-5">
         <nav className="flex flex-wrap gap-5">
-          <Link href="/identity">Sign-in & account</Link>
-          <Link href="/identity/staff">Bank / staff MFA sign-in</Link>
-          <Link href="/care">খামার ও চিকিৎসা · Farm & care</Link>
+          <Link href="/identity" prefetch={false}>Sign-in & account</Link>
+          <Link href="/identity/staff" prefetch={false}>Bank / staff MFA sign-in</Link>
+          <Link href="/care" prefetch={false}>খামার ও চিকিৎসা · Farm & care</Link>
           <button
             disabled={view.busy}
             onClick={() => void workspace.act(() => workspace.home())}

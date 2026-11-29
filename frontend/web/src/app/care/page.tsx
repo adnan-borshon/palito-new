@@ -10,8 +10,8 @@ import {
   type CareTransport,
   type CareView,
   type CareForm,
-} from "@palito/shared";
-import { csrf } from "@/lib/firebase";
+} from "@palito/shared/care";
+import { csrf } from "@/lib/csrf";
 const transport: CareTransport = async <T,>(path: string, request = {}) => {
   const r = request as Parameters<CareTransport>[1];
   const headers: Record<string, string> = {};
@@ -189,9 +189,9 @@ export default function CarePage() {
     <main className="min-h-screen bg-emerald-50 text-slate-900">
       <div className="mx-auto max-w-4xl px-5 py-8 space-y-5">
         <nav className="flex flex-wrap gap-5">
-          <Link href="/identity">Sign-in & account</Link>
-          <Link href="/identity/staff">Vet MFA sign-in</Link>
-          <Link href="/finance">স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox</Link>
+          <Link href="/identity" prefetch={false}>Sign-in & account</Link>
+          <Link href="/identity/staff" prefetch={false}>Vet MFA sign-in</Link>
+          <Link href="/finance" prefetch={false}>স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox</Link>
           <button
             disabled={view.busy}
             onClick={() => void workspace.act(() => workspace.home())}

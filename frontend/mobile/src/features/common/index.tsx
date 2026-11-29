@@ -19,7 +19,6 @@ const roleBadgeIcons: Record<Role, IconName> = {
   admin: 'settings-outline',
 };
 
-export const COMMON_SCREENS = ['profile', 'profile-edit', 'settings', 'notifications', 'support', 'demo'] as const;
 export default function CommonFeature({ screen, id }: FeatureProps) {
   if (screen === 'profile') return <Profile />;
   if (screen === 'profile-edit') return <ProfileEditor />;

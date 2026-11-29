@@ -36,6 +36,7 @@ export interface ProcessBatchOptions {
 export class OutboxWorkerService implements OnApplicationShutdown {
   private timer?: ReturnType<typeof setInterval>;
   private stopped = false;
+  private cycleInFlight = false;
 
   constructor(
     private readonly db: DatabaseService,
@@ -46,10 +47,15 @@ export class OutboxWorkerService implements OnApplicationShutdown {
   startBackgroundLoop(workerId = "palito-worker-loop"): void {
     if (!this.config.WORKER_ENABLED || this.timer) return;
     this.timer = setInterval(() => {
-      if (this.stopped) return;
-      void this.runCycle(workerId).catch(() => {
-        this.logger.error({ event: "outbox_worker_cycle_failed" });
-      });
+      if (this.stopped || this.cycleInFlight) return;
+      this.cycleInFlight = true;
+      void this.runCycle(workerId)
+        .catch(() => {
+          this.logger.error({ event: "outbox_worker_cycle_failed" });
+        })
+        .finally(() => {
+          this.cycleInFlight = false;
+        });
     }, this.config.WORKER_POLL_MS);
     this.timer.unref?.();
   }

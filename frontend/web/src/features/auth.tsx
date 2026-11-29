@@ -9,6 +9,7 @@ import { DEMO_ACCOUNTS, type Role } from '@palito/shared';
 import { useWebApp } from '@/providers/web-provider.tsx';
 import { roleNames, roleSubtitles, webHref } from '@/navigation.ts';
 import { Badge, Button, Card, Field, WebIcon } from '@/components/ui.tsx';
+import onboardingImage from '../../../shared/assets/images/onboarding-orbit.webp';
 
 const PRIORITY_ROLE_ORDER: Role[] = ['bank', 'vet', 'admin', 'insurer', 'farmer'];
 
@@ -79,12 +80,11 @@ export function WelcomeView() {
 
         <div className="rounded-[16px] bg-[#EBF4EE] p-6 flex items-center justify-center">
           <Image
-                unoptimized
-                width={320}
-                height={320}
-            src="/images/onboarding.png"
+            src={onboardingImage}
             alt={t('পালিতের পশুস্বাস্থ্য সেবা', 'Palito livestock care services')}
             className="max-h-56 w-auto object-contain"
+            loading="eager"
+            fetchPriority="high"
           />
         </div>
 

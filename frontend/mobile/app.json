@@ -40,10 +40,7 @@
             "./assets/palito/fonts/AnekBangla-Regular.ttf",
             "./assets/palito/fonts/AnekBangla-Medium.ttf",
             "./assets/palito/fonts/AnekBangla-SemiBold.ttf",
-            "./assets/palito/fonts/AnekBangla-Bold.ttf",
-            "./assets/palito/fonts/PlusJakartaSans-Regular.ttf",
-            "./assets/palito/fonts/PlusJakartaSans-SemiBold.ttf",
-            "./assets/palito/fonts/PlusJakartaSans-Bold.ttf"
+            "./assets/palito/fonts/AnekBangla-Bold.ttf"
           ]
         }
       ],

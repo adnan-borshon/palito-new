@@ -2,6 +2,24 @@
 
 # Palito mobile & web progress
 
+## Frontend performance verification — 2026-11-29
+
+Next.js loads the demo repository inside demo routes. Care, finance, and identity have independent client bundles. Selected links to those workspaces fetch their destinations on navigation. Website fonts use compressed WOFF2 files and the largest demo images use WebP.
+
+Expo web renders with fallback text while WOFF2 fonts load and downloads demo role modules on demand. Native builds use the embedded Anek Bangla faces when available and evaluate feature modules on first visit. The mobile navigation shell subscribes to session and navigation settings, and demo actions run without fixed response delays on both clients.
+
+| Cold browser load at 390 px | Before | After | Reduction |
+|---|---:|---:|---:|
+| Next.js `/login` | 581 KB | 441 KB | 24% |
+| Next.js `/farmer` | 938 KB | 588 KB | 37% |
+| Next.js `/care` | 587 KB | 323 KB | 45% |
+| Next.js `/finance` | 701 KB | 401 KB | 43% |
+| Expo web `/welcome` | 1,366 KB | 986 KB | 28% |
+
+Measurements sum the encoded resource bodies for JavaScript, fonts, and images in fresh local Edge navigations with caching disabled. The baseline was the existing local working copy on `b68ce13`. The Expo export lists 607 KB fewer native assets per platform. Hermes bytecode measured 3.24 MB for Android and 2.95 MB for iOS.
+
+Web and mobile lint, web/mobile/shared typechecks, and 48 frontend and shared tests passed. The Next.js production build and Expo production exports for web, Android, and iOS passed. Browser checks covered 15 Next.js URLs at 390 px and 1440 px, eight Expo web URLs at 390 px, and onboarding through demo sign-in on both web builds. Production traffic, configured live providers, and physical-device launch times were outside these measurements.
+
 Updated 2026-11-15. **Both `@palito/mobile` (Expo SDK 58) and `@palito/web` (Next.js 16 App Router) are implemented and connected to `@palito/shared`.**
 
 ## Backend M2 review checkpoint — 2026-11-15

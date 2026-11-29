@@ -1,5 +1,6 @@
 import { test, expect, jest, beforeEach, afterEach } from "@jest/globals";
 import {
+  act,
   render,
   screen,
   waitFor,
@@ -112,7 +113,9 @@ test("native farmer form writes the real API and SDK sign-out discards private s
     areaAcres: "1.25",
   });
   mockAuth.currentUser = null;
-  mockAuthListener?.();
+  await act(async () => {
+    mockAuthListener?.();
+  });
   await waitFor(() => expect(screen.queryByText("Farmer")).toBeNull());
 });
 test("native verified-vet consultation form sends structured medicines and renders signed prescription", async () => {

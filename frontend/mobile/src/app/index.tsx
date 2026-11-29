@@ -1,11 +1,11 @@
 import { Redirect } from 'expo-router';
 import { LoadingState } from '@/components/ui';
 import { routeFor } from '@/navigation';
-import { useDemo } from '@/providers/demo';
+import { useDemoNavigation } from '@/providers/demo';
 
 export default function EntryRoute() {
-  const { ready, state, user } = useDemo();
+  const { ready, role, onboarded } = useDemoNavigation();
   if (!ready) return <LoadingState />;
-  if (user) return <Redirect href={routeFor(user.role)} />;
-  return <Redirect href={state.session.onboarded ? '/login' : '/welcome'} />;
+  if (role) return <Redirect href={routeFor(role)} />;
+  return <Redirect href={onboarded ? '/login' : '/welcome'} />;
 }

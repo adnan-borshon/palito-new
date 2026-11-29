@@ -4,26 +4,27 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppFeedback } from '@/components/app-feedback';
 import { AppText, Icon, LoadingState, ScreenInsetContext } from '@/components/ui';
 import { isRole, roleTabs, routeFor } from '@/navigation';
-import { useDemo } from '@/providers/demo';
+import { useDemoNavigation } from '@/providers/demo';
 import { colors } from '@/theme';
 
 export default function RoleLayout() {
   const { role: routeRole } = useLocalSearchParams<{ role: string }>();
-  const { ready, user, locale, state, t } = useDemo();
+  const { ready, role, locale, offline, t } = useDemoNavigation();
   const path = usePathname();
   const insets = useSafeAreaInsets();
   if (!ready) return <LoadingState />;
-  if (!user) return <Redirect href="/login" />;
-  if (!isRole(routeRole) || routeRole !== user.role) return <Redirect href={routeFor(user.role)} />;
+  if (!role) return <Redirect href="/login" />;
+  if (!isRole(routeRole) || routeRole !== role) return <Redirect href={routeFor(role)} />;
+  const activeScreen = path.split('/')[2];
   return <ScreenInsetContext.Provider value={false}><View style={[styles.shell, { paddingTop: insets.top }]}>
-    {state.settings.offline ? <View style={styles.offline}><Icon name="cloud-offline-outline" color={colors.warning} size={17} /><AppText variant="small" color={colors.warning}>{t('অফলাইন মোড · সংরক্ষিত তথ্য দেখানো হচ্ছে', 'Offline mode · showing cached records')}</AppText></View> : null}
+    {offline ? <View style={styles.offline}><Icon name="cloud-offline-outline" color={colors.warning} size={17} /><AppText variant="small" color={colors.warning}>{t('অফলাইন মোড · সংরক্ষিত তথ্য দেখানো হচ্ছে', 'Offline mode · showing cached records')}</AppText></View> : null}
     <AppFeedback />
     <Stack screenOptions={{ headerShown: false }} />
     <View style={[styles.tabs, { paddingBottom: Math.max(insets.bottom, 8) }]} accessibilityRole="tablist">
-      {roleTabs[user.role].map(tab => {
-        const selected = path.split('/')[2] === tab.screen;
-        const isFarmerCenter = user.role === 'farmer' && tab.screen === 'ai';
-        return <Pressable key={tab.screen} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={tab.label[locale]} testID={`tab-${tab.screen}`} onPress={() => router.navigate(routeFor(user.role, tab.screen))} style={({ pressed }) => [styles.tab, pressed && { opacity: 0.7 }]}>
+      {roleTabs[role].map(tab => {
+        const selected = activeScreen === tab.screen;
+        const isFarmerCenter = role === 'farmer' && tab.screen === 'ai';
+        return <Pressable key={tab.screen} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={tab.label[locale]} testID={`tab-${tab.screen}`} onPress={() => router.navigate(routeFor(role, tab.screen))} style={({ pressed }) => [styles.tab, pressed && { opacity: 0.7 }]}>
           {isFarmerCenter ? (
             <View style={[styles.centerFab, selected && styles.centerFabActive]}>
               <Icon name={tab.icon} color="#FFFFFF" size={24} />
