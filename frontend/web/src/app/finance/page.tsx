@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { BanglaVoice, Dictate } from "@/features/bangla-voice";
 import { useEffect, useState } from "react";
 import {
   CARE_REFRESH_MS,
@@ -56,10 +57,21 @@ function EntryForm({
     >
       <h2 className="text-xl font-semibold">{form.title}</h2>
       {form.fields.map((field) => (
-        <label className="block space-y-1" key={field.key}>
-          <span>{field.label}</span>
+        <div className="block space-y-1" key={field.key}>
+          <label htmlFor={`field-${field.key}`}>{field.label}</label>
+          {workspace.view.profile?.features?.voice &&
+            ["text", "multiline", "number"].includes(field.type ?? "text") && (
+              <Dictate
+                label={field.label}
+                numeric={field.type === "number"}
+                onValue={(value) =>
+                  setValues((previous) => ({ ...previous, [field.key]: value }))
+                }
+              />
+            )}
           {field.type === "select" ? (
             <select
+              id={`field-${field.key}`}
               className="block rounded border p-3 w-full"
               value={values[field.key] ?? field.value}
               onChange={(e) =>
@@ -74,6 +86,7 @@ function EntryForm({
             </select>
           ) : field.type === "multiline" ? (
             <textarea
+              id={`field-${field.key}`}
               className="block rounded border p-3 w-full"
               required={!field.optional}
               maxLength={4000}
@@ -85,6 +98,7 @@ function EntryForm({
             />
           ) : (
             <input
+              id={`field-${field.key}`}
               className="block rounded border p-3 w-full"
               required={!field.optional}
               type="text"
@@ -96,7 +110,7 @@ function EntryForm({
               }
             />
           )}
-        </label>
+        </div>
       ))}
       <div className="flex gap-4">
         <button
@@ -130,13 +144,15 @@ export default function FinancePage() {
   );
   useEffect(() => {
     const load = () => {
-      if (document.visibilityState === "visible") void workspace.act(() => workspace.open());
+      if (document.visibilityState === "visible")
+        void workspace.act(() => workspace.open());
     };
     const refresh = () => {
       if (document.visibilityState === "visible") void workspace.refresh();
     };
     const clear = () => workspace.clear();
-    const visibility = () => document.visibilityState === "hidden" ? clear() : load();
+    const visibility = () =>
+      document.visibilityState === "hidden" ? clear() : load();
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pagehide", clear);
     window.addEventListener("pageshow", load);
@@ -157,9 +173,15 @@ export default function FinancePage() {
     <main className="min-h-screen bg-amber-50/40 text-slate-900">
       <div className="mx-auto max-w-4xl px-5 py-8 space-y-5">
         <nav className="flex flex-wrap gap-5">
-          <Link href="/identity" prefetch={false}>Sign-in & account</Link>
-          <Link href="/identity/staff" prefetch={false}>Bank / staff MFA sign-in</Link>
-          <Link href="/care" prefetch={false}>খামার ও চিকিৎসা · Farm & care</Link>
+          <Link href="/identity" prefetch={false}>
+            Sign-in & account
+          </Link>
+          <Link href="/identity/staff" prefetch={false}>
+            Bank / staff MFA sign-in
+          </Link>
+          <Link href="/care" prefetch={false}>
+            খামার ও চিকিৎসা · Farm & care
+          </Link>
           <button
             disabled={view.busy}
             onClick={() => void workspace.act(() => workspace.open())}
@@ -174,6 +196,9 @@ export default function FinancePage() {
           {view.disclosure}
         </div>
         <h1 className="text-3xl font-bold">{view.title}</h1>
+        {view.profile?.features?.voice && (
+          <BanglaVoice view={view} operations />
+        )}
         {view.profile && <p>{view.profile.displayName}</p>}
         <p role="status" className="rounded-xl bg-white p-4">
           {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
@@ -198,7 +223,9 @@ export default function FinancePage() {
             busy={view.busy}
           />
         )}
-        {view.profile && !view.busy && !view.cards.length && !view.form && <p>কোনো রেকর্ড নেই · No records to show.</p>}
+        {view.profile && !view.busy && !view.cards.length && !view.form && (
+          <p>কোনো রেকর্ড নেই · No records to show.</p>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           {view.cards.map((card) => (
             <article

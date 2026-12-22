@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import {
   AppState,
   Button,
@@ -22,6 +22,10 @@ import {
   type FinanceView,
 } from "@palito/shared";
 
+const VoicePanel = lazy(() => import("../care/voice.native"));
+const DictationButton = lazy(() =>
+  import("../care/voice.native").then((m) => ({ default: m.DictationButton })),
+);
 const transport: CareTransport = async <T,>(
   path: string,
   r: CareRequest = {},
@@ -93,6 +97,21 @@ function EntryForm({
       {form.fields.map((field) => (
         <View key={field.key} style={{ gap: 8 }}>
           <Text style={styles.text}>{field.label}</Text>
+          {workspace.view.profile?.features?.voice &&
+            ["text", "multiline", "number"].includes(field.type ?? "text") && (
+              <Suspense fallback={null}>
+                <DictationButton
+                  label={field.label}
+                  numeric={field.type === "number"}
+                  onText={(value) =>
+                    setValues((previous) => ({
+                      ...previous,
+                      [field.key]: value,
+                    }))
+                  }
+                />
+              </Suspense>
+            )}
           {field.type === "select" ? (
             <View style={{ gap: 6 }}>
               {field.options?.map((option) => (
@@ -141,29 +160,34 @@ export default function FinanceScreen() {
   const [workspace] = useState(
     () => new FinanceWorkspace(transport, randomUUID, (v) => setView(v)),
   );
-  useFocusEffect(useCallback(() => {
-    const active = () => AppState.currentState !== "background" && AppState.currentState !== "inactive";
-    const load = () => {
-      if (active() && getAuth().currentUser) void workspace.act(() => workspace.open());
-    };
-    const unsubscribe = onAuthStateChanged(getAuth(), () => {
-      workspace.clear();
-      load();
-    });
-    const listener = AppState.addEventListener("change", (state) => {
-      if (state === "active") load();
-      else workspace.clear();
-    });
-    const interval = setInterval(() => {
-      if (active()) void workspace.refresh();
-    }, CARE_REFRESH_MS);
-    return () => {
-      unsubscribe();
-      listener.remove();
-      clearInterval(interval);
-      workspace.clear();
-    };
-  }, [workspace]));
+  useFocusEffect(
+    useCallback(() => {
+      const active = () =>
+        AppState.currentState !== "background" &&
+        AppState.currentState !== "inactive";
+      const load = () => {
+        if (active() && getAuth().currentUser)
+          void workspace.act(() => workspace.open());
+      };
+      const unsubscribe = onAuthStateChanged(getAuth(), () => {
+        workspace.clear();
+        load();
+      });
+      const listener = AppState.addEventListener("change", (state) => {
+        if (state === "active") load();
+        else workspace.clear();
+      });
+      const interval = setInterval(() => {
+        if (active()) void workspace.refresh();
+      }, CARE_REFRESH_MS);
+      return () => {
+        unsubscribe();
+        listener.remove();
+        clearInterval(interval);
+        workspace.clear();
+      };
+    }, [workspace]),
+  );
 
   return (
     <ScrollView
@@ -179,6 +203,11 @@ export default function FinanceScreen() {
       <Text accessibilityRole="header" style={styles.title}>
         {view.title}
       </Text>
+      {view.profile?.features?.voice && (
+        <Suspense fallback={null}>
+          <VoicePanel view={view} operations />
+        </Suspense>
+      )}
       <Button
         title="তথ্য আনুন · Load / refresh finance sandbox"
         disabled={view.busy}

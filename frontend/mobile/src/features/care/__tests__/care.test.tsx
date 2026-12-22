@@ -24,6 +24,7 @@ jest.mock("@react-native-firebase/auth", () => ({
 }));
 jest.mock("expo-router", () => ({
   Link: "Text",
+  useLocalSearchParams: () => ({}),
   useFocusEffect: (effect: () => void) =>
     jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
 }));

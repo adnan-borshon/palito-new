@@ -1,3 +1,5 @@
+> The authenticated animal, vaccine, warning, investor, device and notification routes are listed under Service contracts in the [livestock pilot guide](livestock-pilot.md).
+
 > Current M3 update (2026-11-15): Firebase identity/session paths and opt-in `/identity` client screens are implemented. M3 software now includes staff invitation/approval, MFA/recovery, verified contact changes, revocation and native configuration; live-provider/device acceptance remains separate. Read [identity checkpoint](identity.md) for exact endpoints, setup, actual tests and provider/device release gates and completed staff/recovery implementation. Earlier milestone descriptions below remain historical or proposed unless superseded there.
 
 # Proposed API contract

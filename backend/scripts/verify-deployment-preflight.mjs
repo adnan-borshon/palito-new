@@ -4,7 +4,7 @@ import { verifyDeploymentPreflight } from "../dist/platform/deployment-preflight
 /**
  * M10 deployment preflight verifier.
  * Validates environment tier rules, least-privilege palito_runtime / palito_migrator separation,
- * TLS sslmode=verify-full on hosted tiers, and immutable SHA-256 checksums for all 9 migrations.
+ * TLS sslmode=verify-full on hosted tiers, and immutable SHA-256 checksums for the original nine migrations and reviewed additions.
  * Never prints secrets or raw environment values.
  */
 try {

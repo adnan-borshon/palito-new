@@ -1,3 +1,18 @@
+# M11–M16 local pilot checkpoint · 2026-12-22
+
+The [livestock pilot](livestock-pilot.md) adds calf registration and growth, vaccination cards, area warnings, offline partnerships and Bangla voice controls. The API and worker flags default off. Migrations 10–14 extend the original nine without changing their contents. Both clients share authenticated workflows. The independent sample at /pilot-demo never sends an alert, registers a device or moves funds.
+
+## Local evidence
+
+- Windows, Node 24.22.3 and a temporary PostgreSQL 18 cluster. Prisma validation, generation, workspace lint, type checking and the backend build passed. The four suites passed 21 mobile, 3 web, 40 shared and 50 backend tests, including the final shared narration regression.
+- The serial integration run passed all 21 tests, including upgrade from the first migration, repeat deployment, Prisma schema comparison, new feature workflows and existing lending and insurance coverage. A concurrent run had hit the ten-second API startup deadline. The isolated listener test and serial run both passed without extending that deadline. The PostgreSQL driver emitted a concurrent-query deprecation warning during the insurance scenario.
+- All 22 tests in the Firebase emulator schema run passed, including onboarding, revocation, staff invitations, MFA, recovery, private uploads and the authenticated browser journey. Navigation to the staff page initially timed out during Metro bundling. The unchanged test passed in isolation. The database checks overlap with the 21-test run above. No live OTPs were requested.
+- The Next build and Expo web export passed. Expo SDK 58 also bundled Android and iOS JavaScript without bytecode on Windows. These exports do not verify native linking or signing. The Edge browser rehearsal used mocked API responses and speech at 375 and 1366 pixels. The outbox test replaced the provider with a local response and checked opt-in, area targeting, duplicate suppression and registration removal.
+
+## Remaining acceptance
+
+Release requires independent device and provider checks. Verify Bangla with native speakers on physical Android and iOS phones, including regional accents, voice availability, intermittent network, denied permissions and silent-mode behavior. Rehearse sign-out and device sharing. Confirm actual provider receipts, background sound and notification taps on approved development builds. Review area authority and partner policy before any public use. No production deployment, payment or live push was attempted. Earlier checkpoint counts below apply only to earlier releases.
+
 # M8, M9 and M10 implementation and pilot readiness checkpoint
 
 ## Release verification

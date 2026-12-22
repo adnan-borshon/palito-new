@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Post, Req, Res, ForbiddenException } from '@nestjs/common';
+import { APP_CONFIG, type AppConfig } from '../platform/config.js';
+import { Inject, Body, Controller, Delete, Get, Post, Req, Res, ForbiddenException } from '@nestjs/common';
 import { IsIn, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import type { Request, Response } from 'express';
 import { Public, type AuthRequest } from '../platform/auth.js';
@@ -13,7 +14,7 @@ class OnboardDto extends TokenDto {
 }
 @Controller()
 export class IdentityController {
-  constructor(private readonly firebase: FirebaseIdentity, private readonly accounts: Accounts, private readonly sessions: Sessions, private readonly db: DatabaseService) {}
+  constructor(private readonly firebase: FirebaseIdentity, private readonly accounts: Accounts, private readonly sessions: Sessions, private readonly db: DatabaseService, @Inject(APP_CONFIG) private readonly config: AppConfig) {}
   @Public() @Get('sessions/csrf') csrf(@Req() request: Request, @Res({ passthrough: true }) response: Response) { return this.sessions.csrf(request, response); }
   @Public() @Post('sessions') async exchange(@Body() body: TokenDto, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
     this.sessions.checkCsrf(request);
@@ -42,6 +43,11 @@ export class IdentityController {
     const identity = await this.firebase.verify(body.idToken); recent(identity);
     return this.accounts.onboard(identity, body.displayName.trim(), body.locale);
   }
-  @Get('me') me(@Req() request: AuthRequest) { const { firebaseUid: _uid, ...safe } = request.principal; void _uid; return safe; }
+  @Get('me') me(@Req() request: AuthRequest) { const { firebaseUid: _uid, ...safe } = request.principal; void _uid;
+    const c = this.config;
+    return { ...safe, features: {
+      push:c.PUSH_PILOT_ENABLED, calves: c.CALVES_ENABLED, vaccines: c.VACCINES_ENABLED, alerts: c.AREA_ALERTS_ENABLED,
+      partnerships: c.PARTNERSHIPS_ENABLED, voice: c.BANGLA_VOICE_ENABLED,
+    } }; }
   @Get('me/memberships') memberships(@Req() request: AuthRequest) { return { items: request.principal.memberships, nextCursor: null }; }
 }

@@ -25,6 +25,9 @@
     },
     "plugins": [
       "expo-router",
+      ["expo-audio",{"enableBackgroundPlayback":false,"enableBackgroundRecording":false,"microphonePermission":"Allow Palito to hear a command when you tap the microphone."}],
+      ["expo-notifications",{"sounds":["./assets/voice/area.wav","./assets/voice/notice.wav"]}],
+      ["expo-speech-recognition",{"microphonePermission":"Allow Palito to hear a command or dictate a field when you tap the microphone.","speechRecognitionPermission":"Convert your spoken Bangla to text for review."}],
       [
         "expo-splash-screen",
         {
@@ -49,7 +52,7 @@
         {
           "photosPermission": "Select a private animal photo or care evidence.",
           "cameraPermission": false,
-          "microphonePermission": false
+          "microphonePermission": "Allow Palito to hear commands when you choose voice assistance."
         }
       ]
     ],

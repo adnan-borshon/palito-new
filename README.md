@@ -4,6 +4,12 @@ Palito is a Bangla-first livestock care platform for farmers, veterinarians, ban
 
 **Start with verified sign-in.** From your profile, open the dashboard for your approved role. Use **Try the demo** for a device-local preview.
 
+## Try the livestock pilot
+
+After installing dependencies, run `npm run dev:web` and open [Sample farm](http://localhost:3000/pilot-demo). On mobile, open the demo and choose the sample farm. The preview uses fictional records and resets when you leave.
+
+For the connected workflows, follow the local setup below and [enable the livestock pilot](docs/backend/livestock-pilot.md). Select an area in Farm & care to receive local warnings and find partnerships. The pilot ships disabled. Native voice input and phone alerts need a development build.
+
 ## Start locally with PostgreSQL
 
 Install Git, Node.js **24.22.3**, npm and Docker with Compose v2. Start Docker Desktop if you use Windows. The commands below also work in PowerShell. Use a local development database.

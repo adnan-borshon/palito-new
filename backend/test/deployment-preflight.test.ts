@@ -92,16 +92,26 @@ test('M10 DEPLOYMENT_TIER separates development, test, staging pilot, and produc
     /DEPLOYMENT_TIER must match NODE_ENV outside production builds/,
   );
 
+  for (const tier of ['production', undefined]) {
+    assert.throws(() => loadConfig({ ...validProductionEnv, DEPLOYMENT_TIER: tier, PUSH_PILOT_ENABLED: 'true', EXPO_ACCESS_TOKEN: 'synthetic-only' }), /Push pilot/);
+    assert.throws(() => loadConfig({ ...validProductionEnv, DEPLOYMENT_TIER: tier, PARTNERSHIPS_ENABLED: 'true' }), /Production forbids/);
+  }
   const prodCfg = loadConfig(validProductionEnv);
   assert.equal(prodCfg.DEPLOYMENT_TIER, 'production');
   assert.equal(prodCfg.FINANCE_SANDBOX_ENABLED, false);
   assert.equal(prodCfg.EXTENSIONS_SANDBOX_ENABLED, false);
+  assert.equal(prodCfg.CALVES_ENABLED, false);
+  assert.equal(prodCfg.PARTNERSHIPS_ENABLED, false);
+  assert.equal(prodCfg.VACCINES_ENABLED, false);
+  assert.equal(prodCfg.AREA_ALERTS_ENABLED, false);
+  assert.equal(prodCfg.BANGLA_VOICE_ENABLED, false);
+  assert.equal(prodCfg.PUSH_PILOT_ENABLED, false);
 });
 
-test('M10 verifyMigrationHistory enforces immutable 9-migration SHA-256 manifest and blocks destructive or privileged DDL', () => {
+test('M10 verifyMigrationHistory enforces immutable 14-migration SHA-256 manifest and blocks destructive or privileged DDL', () => {
   const verified = verifyMigrationHistory(realMigrationsDir);
-  assert.equal(verified.migrationCount, 9);
-  assert.equal(verified.verifiedIds.length, 9);
+  assert.equal(verified.migrationCount, 14);
+  assert.equal(verified.verifiedIds.length, 14);
   assert.equal(verified.strategy, 'expand-backfill-contract-forward-repair');
 
   const tempRoot = mkdtempSync(join(tmpdir(), 'palito-m10-migrations-'));
@@ -116,7 +126,7 @@ test('M10 verifyMigrationHistory enforces immutable 9-migration SHA-256 manifest
       writeFileSync(join(targetDir, 'migration.sql'), content, 'utf8');
     }
 
-    assert.equal(verifyMigrationHistory(tempRoot).migrationCount, 9);
+    assert.equal(verifyMigrationHistory(tempRoot).migrationCount, 14);
 
     const lastSqlPath = join(
       tempRoot,
@@ -170,7 +180,7 @@ test('M10 verifyDeploymentPreflight enforces least-privilege runtime/migrator cr
   });
   assert.equal(stagingReport.ready, true);
   assert.equal(stagingReport.tier, 'staging');
-  assert.equal(stagingReport.migrationCount, 9);
+  assert.equal(stagingReport.migrationCount, 14);
   assert.ok(!JSON.stringify(stagingReport).includes('staging-runtime-secret-99'));
 
   const prodMigrationEnv: NodeJS.ProcessEnv = {

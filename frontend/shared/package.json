@@ -11,6 +11,8 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./pilot-sample": "./src/pilot-sample.ts",
+    "./bangla-voice": "./src/bangla-voice.ts",
     "./care": {
       "types": "./src/care.ts",
       "default": "./src/care.ts"

@@ -22,6 +22,7 @@ export class NotificationPrefsDto {
 }
 
 export class NotificationsPageDto extends PageDto {
+  @IsOptional() @IsIn(["true", "false"]) newestFirst?: "true" | "false";
   @IsOptional() @IsIn(["true", "false"]) unreadOnly?: "true" | "false";
 }
 

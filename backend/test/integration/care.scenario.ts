@@ -3,6 +3,7 @@ import { randomUUID, createHash } from "node:crypto";
 import sharp from "sharp";
 import type { PrismaClient } from "../../src/generated/prisma/client.js";
 import type { AccountPrincipal } from "../../src/identity/accounts.js";
+import { OutboxWorkerService } from "../../src/ops/outbox.worker.js";
 import { CareService } from "../../src/care/care.service.js";
 import { DatabaseService } from "../../src/platform/database.js";
 import { loadConfig } from "../../src/platform/config.js";
@@ -21,6 +22,10 @@ export async function careScenario(
 ) {
   const config = loadConfig({
     ...env,
+    PARTNERSHIPS_ENABLED: "true",
+    AREA_ALERTS_ENABLED: "true",
+    CALVES_ENABLED: "true",
+    VACCINES_ENABLED: "true",
     HEALTHCARE_NO_CHARGE_PILOT: "true",
     LOG_LEVEL: "silent",
   });
@@ -81,6 +86,112 @@ export async function careScenario(
       outsider = await actor("VET"),
       admin = await actor("ADMIN"),
       bank = await actor("BANK_STAFF");
+    const locality = { area: "savar.dhaka", version: 0 };
+    await care.setArea(a, key(), locality);
+    await care.setArea(b, key(), { area: "dohar.dhaka", version: 0 });
+    const warning = {
+      area: locality.area,
+      districtWide: false,
+      severity: "high",
+      species: "cattle",
+      disease: "FMD",
+      precaution: "contactVet",
+      state: "suspected",
+      finding: "private observation",
+    };
+    await denied(care.publishWarning(a, key(), warning), 403);
+    const broadcastKey = key();
+    const notice = await care.publishWarning(vet, broadcastKey, warning);
+    assert.deepEqual(
+      await care.publishWarning(vet, broadcastKey, warning),
+      notice,
+    );
+    assert.equal(
+      await prisma.outboxEvent.count({ where: { aggregateId: notice.id } }),
+      1,
+    );
+    assert.ok(JSON.stringify(await care.warnings(a)).includes(notice.id));
+    assert.ok(
+      !JSON.stringify(await care.warnings(a)).includes(warning.finding),
+    );
+    assert.ok(!JSON.stringify(await care.warnings(b)).includes(notice.id));
+    await care.publishWarning(
+      vet,
+      key(),
+      { ...warning, state: "withdrawn" },
+      notice.id,
+      1,
+    );
+    await denied(care.publishWarning(vet, key(), warning, notice.id, 2), 409);
+    const districtAlert = await care.publishWarning(vet, key(), {
+      ...warning,
+      districtWide: true,
+    });
+    assert.equal(
+      await prisma.outboxEvent.count({
+        where: { aggregateId: districtAlert.id },
+      }),
+      2,
+    );
+    // A worker catching up after withdrawal must not send an obsolete warning.
+    const pushConfig = {
+      ...config,
+      PUSH_PILOT_ENABLED: true,
+      EXPO_ACCESS_TOKEN: "synthetic-test-only",
+    };
+    const pilot = new CareService(db, pushConfig);
+    const device = {
+      token: "ExpoPushToken[synthetic-test-device]",
+      spoken: true,
+      enabled: true,
+    };
+    await denied(pilot.pushDevice(a, key(), device), 403);
+    await prisma.notificationPreference.create({
+      data: { userId: a.userId, pushEnabled: true },
+    });
+    const registration = await pilot.pushDevice(a, key(), device);
+    await pilot.revokeDevice(b, key(), registration.handle);
+    const previousFetch = globalThis.fetch;
+    const deliveries: string[] = [];
+    try {
+      globalThis.fetch = async (_url, init) => {
+        deliveries.push(String(init?.body));
+        return Response.json({ data: { status: "ok", id: key() } });
+      };
+      const worker = new OutboxWorkerService(
+        db,
+        pushConfig,
+        createLogger(pushConfig),
+      );
+      const batch = await worker.processBatch("pilot-test", { batchSize: 100 });
+      assert.equal(batch.failed, 0);
+      assert.equal(deliveries.length, 2);
+      assert.ok(deliveries.some((body) => body.includes("area.wav")));
+      assert.ok(
+        deliveries.every(
+          (body) =>
+            !body.includes(warning.finding) && !body.includes(warning.disease),
+        ),
+      );
+      assert.equal(
+        await prisma.notification.count({
+          where: { recipientId: b.userId, linkId: notice.id },
+        }),
+        0,
+      );
+      assert.equal(
+        await prisma.notification.count({
+          where: { recipientId: a.userId, linkId: notice.id },
+        }),
+        1,
+      );
+      await worker.processBatch("pilot-test");
+      assert.equal(deliveries.length, 2);
+    } finally {
+      globalThis.fetch = previousFetch;
+      await pilot.revokeDevice(a, key(), registration.handle);
+      assert.equal(await prisma.pushDevice.count({where:{userId:a.userId}}), 0);
+    }
     const farmData = {
       name: "Synthetic M4 farm",
       district: "Dhaka",
@@ -404,6 +515,172 @@ export async function careScenario(
         data: { photoFileId: upload.id },
       }),
     );
+    const newborn = {
+      ...animalData,
+      motherId: animal.id,
+      name: "Calf",
+      birthDate: "2025-01-01",
+      weightKg: "24",
+      calfOrigin: "born",
+      birthWeightKg: "23",
+    };
+    await denied(
+      care.createAnimal(a, key(), { ...newborn, motherId: animalB.id }),
+      404,
+    );
+    await denied(
+      care.createAnimal(a, key(), {
+        ...newborn,
+        birthDate: animalData.birthDate,
+      }),
+      404,
+    );
+    const vaccination = await care.book(a, key(), {
+      ...booking,
+      slotId: slots[4]!.id,
+    });
+    await care.decision(vet, vaccination.id, key(), 1, {
+      decision: "accept",
+      note: "Vaccine visit",
+    });
+    // Isolate completion from the real-time slot window tested earlier.
+    await prisma.appointment.update({
+      where: { id: vaccination.id },
+      data: { status: "IN_PROGRESS", version: 3 },
+    });
+    const dose = {
+      vaccine: "Example booster",
+      administered: true,
+      nextDue: new Date(Date.now() + 86400000).toISOString(),
+    };
+    await denied(
+      care.vaccineVisit(outsider, vaccination.id, key(), 3, dose),
+      404,
+    );
+    const doseKey = key();
+    const administered = await care.vaccineVisit(
+      vet,
+      vaccination.id,
+      doseKey,
+      3,
+      dose,
+    );
+    assert.deepEqual(
+      await care.vaccineVisit(vet, vaccination.id, doseKey, 3, dose),
+      administered,
+    );
+    assert.equal(
+      await prisma.prescription.count({
+        where: { recordId: administered.recordId },
+      }),
+      0,
+    );
+    assert.ok(
+      JSON.stringify(await care.vaccineSchedule(a)).includes("Example booster"),
+    );
+    assert.ok(
+      !JSON.stringify(await care.vaccineSchedule(b)).includes(
+        "Example booster",
+      ),
+    );
+    const report = { vaccine: "Example", administeredOn: "2024-02-02" };
+    const reportKey = key();
+    await denied(care.reportVaccine(b, animal.id, key(), report), 404);
+    const firstReport = await care.reportVaccine(
+      a,
+      animal.id,
+      reportKey,
+      report,
+    );
+    assert.deepEqual(
+      await care.reportVaccine(a, animal.id, reportKey, report),
+      firstReport,
+    );
+    const card = await care.passport(a, animal.id);
+    assert.equal(
+      card.vaccines?.find((v) => v.id === firstReport.id)?.verified,
+      false,
+    );
+    assert.equal(
+      await prisma.healthRecord.count({
+        where: { id: firstReport.id, kind: "vaccination" },
+      }),
+      0,
+    );
+    const calfKey = key();
+    const calf = await care.createAnimal(a, calfKey, newborn);
+    assert.deepEqual(await care.createAnimal(a, calfKey, newborn), calf);
+    await denied(
+      care.editAnimal(b, calf.id, key(), 1, { ...edit, mature: true }),
+      404,
+    );
+    await care.editAnimal(a, calf.id, key(), 1, { ...edit, mature: true });
+    await denied(
+      care.editAnimal(a, calf.id, key(), 2, { ...edit, mature: true }),
+      409,
+    );
+    const passportAfter = await care.passport(a, calf.id);
+    assert.ok("calf" in passportAfter && passportAfter.calf?.maturedAt);
+    assert.ok(passportAfter.growth?.length === 2);
+    assert.equal(passportAfter.animal.id, calf.id);
+    await care.applyInvestor(b, key());
+    await denied(
+      care.reviewInvestor(b, key(), b.userId, { decision: "approved" }),
+      403,
+    );
+    await care.reviewInvestor(admin, key(), b.userId, { decision: "approved" });
+    const proposal = {
+      farmId: farm.id,
+      animalIds: [calf.id],
+      title: "Synthetic project",
+      terms: "Synthetic split",
+      requested: "50000",
+      contribution: "30000",
+      months: 6,
+      consent: true,
+    };
+    const project = await care.propose(a, key(), proposal);
+    await denied(care.propose(a, key(), proposal), 409);
+    assert.ok(JSON.stringify(await care.projects(b)).includes(project.id));
+    assert.ok(
+      !JSON.stringify(await care.projects(outsider)).includes(project.id),
+    );
+    await denied(
+      care.projectAction(a, key(), project.id, 1, {
+        action: "interest",
+        confirm: true,
+      }),
+      403,
+    );
+    await care.projectAction(b, key(), project.id, 1, {
+      action: "interest",
+      confirm: true,
+    });
+    await care.projectAction(a, key(), project.id, 1, {
+      action: "accept",
+      investorId: b.userId,
+      confirm: true,
+    });
+    await denied(
+      care.projectAction(b, key(), project.id, 2, {
+        action: "outcome",
+        note: "done",
+        confirm: true,
+      }),
+      403,
+    );
+    await care.projectAction(a, key(), project.id, 2, {
+      action: "expense",
+      amount: "100",
+      note: "Feed",
+      confirm: true,
+    });
+    await care.projectAction(a, key(), project.id, 3, {
+      action: "outcome",
+      note: "done",
+      confirm: true,
+    });
+    await care.propose(a, key(), proposal);
     // Current ownership must invalidate both old receipts and old file links.
     const recipient = winning === a ? b : a,
       recipientFarm = winning === a ? farmB : farm;

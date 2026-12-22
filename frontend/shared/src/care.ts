@@ -1,9 +1,75 @@
 /** Real API projections. This module never imports or serializes DemoState. */
 export interface CareProfile {
+  features?: {
+    push?: boolean;
+    calves: boolean;
+    vaccines: boolean;
+    alerts: boolean;
+    partnerships: boolean;
+    voice: boolean;
+  };
   userId: string;
   displayName: string;
   memberships: { role: string; organizationId?: string }[];
 }
+type LocalProject = {
+  id: string;
+  title: string;
+  terms: string;
+  district: string;
+  stage: string;
+  farmer: string;
+  investor?: string;
+  mine: boolean;
+  animals: number;
+  months: number;
+  requested: string;
+  contribution: string;
+  version: number;
+  photo: boolean;
+  interested: boolean;
+  applicants?: { id: string; name: string }[];
+  updates?: { kind: string; note: string; date: string; amount?: string }[];
+};
+type LocalArea = { code: string; district: string; upazila: string };
+type AreaList = {
+  items: LocalArea[];
+  current: { area: string; version: number } | null;
+};
+type WarningRow = {
+  id: string;
+  area: string;
+  districtWide: boolean;
+  mine: boolean;
+  version: number;
+  issuedAt: string;
+  state: string;
+  disease: string;
+  severity: string;
+  species: string;
+  precaution: string;
+};
+const warningLabels: Record<string, string> = {
+  suspected: "সন্দেহভাজন",
+  confirmed: "নিশ্চিত",
+  resolved: "সমাধান হয়েছে",
+  withdrawn: "প্রত্যাহার",
+  FMD: "ক্ষুরা রোগ",
+  LSD: "লাম্পি স্কিন ডিজিজ",
+  PPR: "পিপিআর",
+  anthrax: "তড়কা",
+  other: "অন্যান্য রোগ",
+  cattle: "গরু",
+  goat: "ছাগল",
+  buffalo: "মহিষ",
+  sheep: "ভেড়া",
+  all: "সব পশু",
+  moderate: "মাঝারি",
+  high: "উচ্চ",
+  critical: "জরুরি",
+  contactVet: "পশুচিকিৎসকের সঙ্গে যোগাযোগ করুন",
+  contactOffice: "স্থানীয় প্রাণিসম্পদ অফিসে যোগাযোগ করুন",
+};
 export interface CareFarm {
   id: string;
   name: string;
@@ -221,7 +287,8 @@ export function careInitialView(): CareView {
     section: null,
     profile: null,
     title: "খামার ও চিকিৎসা · Farm & care",
-    notice: "যাচাইকৃত অ্যাকাউন্ট দিয়ে প্রবেশ করুন · Sign in to open your care dashboard.",
+    notice:
+      "যাচাইকৃত অ্যাকাউন্ট দিয়ে প্রবেশ করুন · Sign in to open your care dashboard.",
     busy: false,
     cards: [],
     actions: [],
@@ -267,7 +334,10 @@ export class CareWorkspace {
   ): Promise<T> {
     const epoch = this.generation;
     const expected = this.identity;
-    const send: CareTransport = async <R>(path: string, request?: CareRequest) => {
+    const send: CareTransport = async <R>(
+      path: string,
+      request?: CareRequest,
+    ) => {
       if (epoch !== this.generation) throw new CareFailure(401);
       const result = await this.transport<R>(path, request);
       if (epoch !== this.generation) throw new CareFailure(401);
@@ -279,9 +349,17 @@ export class CareWorkspace {
     const result = await work(send, before);
     const after = await send<CareProfile>("/me");
     if (after.userId !== before.userId) throw new CareFailure(401);
-    if (before.memberships.some((member) => !after.memberships.some(
-      (current) => current.role === member.role && current.organizationId === member.organizationId,
-    ))) throw new CareFailure(403);
+    if (
+      before.memberships.some(
+        (member) =>
+          !after.memberships.some(
+            (current) =>
+              current.role === member.role &&
+              current.organizationId === member.organizationId,
+          ),
+      )
+    )
+      throw new CareFailure(403);
     return result;
   }
   protected request<T>(path: string, request?: CareRequest): Promise<T> {
@@ -329,7 +407,8 @@ export class CareWorkspace {
   }
   private async all<T>(
     path: string,
-    read: CareTransport = (endpoint, request) => this.request(endpoint, request),
+    read: CareTransport = (endpoint, request) =>
+      this.request(endpoint, request),
   ): Promise<T[]> {
     const rows: T[] = [];
     let cursor: string | null = null;
@@ -387,27 +466,59 @@ export class CareWorkspace {
   }
   async home(section: CareSection = this.section) {
     this.section = section;
-    const { profile, isVet, showAnimals, showVisits, farms, animals, appointments, reminders, prescriptions } =
-      await this.authenticated(async (read, profile) => {
-        const isVet = profile.memberships.some((membership) => membership.role === "VET");
-        const showAnimals = section === "animals" || (section === "home" && !isVet);
-        const showVisits = section === "home" || section === "visits";
-        const [farms, animals, appointments, reminders, prescriptions] = await Promise.all([
+    const {
+      profile,
+      isVet,
+      showAnimals,
+      showVisits,
+      farms,
+      animals,
+      appointments,
+      reminders,
+      prescriptions,
+    } = await this.authenticated(async (read, profile) => {
+      const isVet = profile.memberships.some(
+        (membership) => membership.role === "VET",
+      );
+      const showAnimals =
+        section === "animals" || (section === "home" && !isVet);
+      const showVisits = section === "home" || section === "visits";
+      const [farms, animals, appointments, reminders, prescriptions] =
+        await Promise.all([
           showAnimals ? this.all<CareFarm>("/farms", read) : [],
-          showAnimals || (section === "visits" && !isVet) ? this.all<CareAnimal>("/animals", read) : [],
+          showAnimals || (section === "visits" && !isVet)
+            ? this.all<CareAnimal>("/animals", read)
+            : [],
           showVisits ? this.all<CareAppointment>("/appointments", read) : [],
-          showVisits && !isVet ? this.all<CareReminder>("/reminders", read) : [],
-          section === "prescriptions" ? this.all<CarePrescriptionSummary>("/prescriptions", read) : [],
+          showVisits && !isVet
+            ? this.all<CareReminder>("/reminders", read)
+            : [],
+          section === "prescriptions"
+            ? this.all<CarePrescriptionSummary>("/prescriptions", read)
+            : [],
         ]);
-        return { profile, isVet, showAnimals, showVisits, farms, animals, appointments, reminders, prescriptions };
-      });
+      return {
+        profile,
+        isVet,
+        showAnimals,
+        showVisits,
+        farms,
+        animals,
+        appointments,
+        reminders,
+        prescriptions,
+      };
+    });
     this.returnTo = () => this.home();
     this.emit({
       section,
       profile,
-      title: section === "home"
-        ? isVet ? "পশুচিকিৎসক ড্যাশবোর্ড · Vet dashboard" : "খামারি ড্যাশবোর্ড · Farmer dashboard"
-        : careSections.find((tab) => tab.id === section)!.label,
+      title:
+        section === "home"
+          ? isVet
+            ? "পশুচিকিৎসক ড্যাশবোর্ড · Vet dashboard"
+            : "খামারি ড্যাশবোর্ড · Farmer dashboard"
+          : careSections.find((tab) => tab.id === section)!.label,
       image: null,
       form: null,
       uploadAnimalId: null,
@@ -416,27 +527,84 @@ export class CareWorkspace {
         ...(showAnimals
           ? [
               this.action("খামার যোগ · Add farm", async () => this.farmForm()),
-              this.action("পশু নিবন্ধন · Register animal", async () => this.animalForm(farms)),
+              this.action("পশু নিবন্ধন · Register animal", async () =>
+                this.animalForm(farms),
+              ),
+              ...(profile.features?.calves
+                ? [
+                    this.action("বাছুর যোগ করুন · Add calf", async () =>
+                      this.animalForm(farms, animals),
+                    ),
+                  ]
+                : []),
             ]
           : []),
         ...(showVisits && !isVet
-          ? [this.action("পশু চিকিৎসক · Find a vet", () => this.directory(animals))]
+          ? [
+              this.action("পশু চিকিৎসক · Find a vet", () =>
+                this.directory(animals),
+              ),
+            ]
           : []),
         ...(showVisits && isVet
           ? [
-              this.action("Professional profile", () => this.professionalForm()),
-              this.action("আমার সময়সূচি · My availability", () => this.schedule()),
+              this.action("Professional profile", () =>
+                this.professionalForm(),
+              ),
+              this.action("আমার সময়সূচি · My availability", () =>
+                this.schedule(),
+              ),
             ]
           : []),
         ...(section === "home"
           ? [
-              this.action("বিজ্ঞপ্তি · Notifications", () => this.notifications()),
-              this.action("বিজ্ঞপ্তি পছন্দ · Notification prefs", () => this.preferencesForm()),
-              this.action("তথ্যভাণ্ডার · Published content", () => this.publishedContent()),
-              ...(animals.length
-                ? [this.action("এআই সহায়তা · AI triage (sandbox)", () => this.aiTriageForm(animals))]
+              ...(profile.features?.vaccines && !isVet
+                ? [
+                    this.action("টিকার তালিকা · Vaccine schedule", () =>
+                      this.vaccineSchedule(),
+                    ),
+                  ]
                 : []),
-              this.action("ফার্মেসি ও অর্ডার · Pharmacy & orders", () => this.pharmacyCatalog()),
+              ...(profile.features?.partnerships
+                ? [
+                    this.action("স্থানীয় বিনিয়োগ · Partnerships", () =>
+                      this.partnerships(),
+                    ),
+                  ]
+                : []),
+              ...(profile.features?.alerts
+                ? [
+                    this.action("রোগের সতর্কতা · Disease alerts", () =>
+                      this.areaWarnings(),
+                    ),
+                  ]
+                : []),
+              ...(profile.features?.alerts || profile.features?.partnerships
+                ? [
+                    this.action("আমার এলাকা · Set area", () =>
+                      this.chooseArea(),
+                    ),
+                  ]
+                : []),
+              this.action("বিজ্ঞপ্তি · Notifications", () =>
+                this.notifications(),
+              ),
+              this.action("বিজ্ঞপ্তি পছন্দ · Notification prefs", () =>
+                this.preferencesForm(),
+              ),
+              this.action("তথ্যভাণ্ডার · Published content", () =>
+                this.publishedContent(),
+              ),
+              ...(animals.length
+                ? [
+                    this.action("এআই সহায়তা · AI triage (sandbox)", () =>
+                      this.aiTriageForm(animals),
+                    ),
+                  ]
+                : []),
+              this.action("ফার্মেসি ও অর্ডার · Pharmacy & orders", () =>
+                this.pharmacyCatalog(),
+              ),
             ]
           : []),
       ],
@@ -484,7 +652,11 @@ export class CareWorkspace {
           id: row.id,
           title: `${row.animalName} · ${row.animalTag}`,
           lines: [careTime(row.signedAt)],
-          actions: [this.action("প্রেসক্রিপশন দেখুন · View signed prescription", () => this.prescription(row.id))],
+          actions: [
+            this.action("প্রেসক্রিপশন দেখুন · View signed prescription", () =>
+              this.prescription(row.id),
+            ),
+          ],
         })),
         ...reminders.map((row) => ({
           id: row.id,
@@ -555,22 +727,59 @@ export class CareWorkspace {
       },
     );
   }
-  private animalForm(farms: CareFarm[]) {
+  private animalForm(farms: CareFarm[], herd?: CareAnimal[]) {
     if (!farms.length)
       throw new Error("Add a farm before registering an animal.");
     this.form(
-      "পশু নিবন্ধন · Register animal",
+      herd ? "বাছুর যোগ করুন · Add calf" : "পশু নিবন্ধন · Register animal",
       [
         select(
           "farmId",
           "খামার · Farm",
           farms.map((farm) => ({ value: farm.id, label: farm.name })),
         ),
+        ...(herd
+          ? [
+              select("calfOrigin", "উৎস · Origin", [
+                { value: "born", label: "খামারে জন্ম · Born here" },
+                { value: "purchased", label: "কেনা · Purchased" },
+              ]),
+              select("motherId", "মা · Mother", [
+                { value: "none", label: "অজানা · Unknown" },
+                ...herd
+                  .filter(
+                    (a) =>
+                      a.status === "ACTIVE" &&
+                      a.sex === "female" &&
+                      ["cattle", "buffalo"].includes(a.species),
+                  )
+                  .map((a) => ({
+                    value: a.id,
+                    label:
+                      a.name +
+                      " · " +
+                      a.tag +
+                      " · " +
+                      farms.find((farm) => farm.id === a.farmId)?.name,
+                  })),
+              ]),
+              f(
+                "birthWeightKg",
+                "জন্মের ওজন · Birth weight (kg)",
+                "",
+                "number",
+                true,
+              ),
+            ]
+          : []),
         f("name", "পশুর নাম · Animal name"),
         select(
           "species",
           "প্রজাতি · Species",
-          ["cattle", "goat", "buffalo", "sheep"].map((value) => ({
+          (herd
+            ? ["cattle", "buffalo"]
+            : ["cattle", "goat", "buffalo", "sheep"]
+          ).map((value) => ({
             value,
             label: value,
           })),
@@ -592,6 +801,12 @@ export class CareWorkspace {
       async (v) => {
         await this.write("/animals", {
           ...v,
+          ...(herd
+            ? {
+                motherId: v.motherId === "none" ? undefined : v.motherId,
+                birthWeightKg: v.birthWeightKg || undefined,
+              }
+            : {}),
           ...(!v.tag ? { tag: undefined } : {}),
         });
         await this.home();
@@ -622,6 +837,22 @@ export class CareWorkspace {
     const [passport, records, files] = await Promise.all([
       this.request<{
         animal: CareAnimal;
+        vaccines?: {
+          id: string;
+          vaccine: string;
+          verified: boolean;
+          administered: string | null;
+          due: string | null;
+          enabled: boolean | null;
+        }[];
+        calf?: {
+          origin: string;
+          mother: string | null;
+          birthWeight: string | null;
+          maturedAt: string | null;
+        };
+        growth?: { kg: string; measuredAt: string }[];
+        offspring?: { id: string; name: string }[];
         farm: { name: string; district: string; address: string };
       }>(`/animals/${id}/passport`),
       this.request<CarePage<CareRecord>>(
@@ -646,6 +877,33 @@ export class CareWorkspace {
         this.action("সব খামার · Back to workspace", () => this.home()),
         ...(owner.ownerId === profile.userId
           ? [
+              ...(passport.vaccines && owner.status === "ACTIVE"
+                ? [
+                    this.action(
+                      "পুরোনো টিকা জানান · Report previous dose",
+                      async () =>
+                        this.form(
+                          "খামারির তথ্য · Unverified history",
+                          [
+                            f("vaccine", "টিকার নাম · Vaccine"),
+                            f(
+                              "administeredOn",
+                              "টিকার তারিখ · Given on (YYYY-MM-DD)",
+                              "",
+                              "date",
+                            ),
+                          ],
+                          async (values) => {
+                            await this.write(
+                              `/animals/${id}/vaccinations/reports`,
+                              values,
+                            );
+                            await this.passport(id);
+                          },
+                        ),
+                    ),
+                  ]
+                : []),
               this.action("নতুন পর্যবেক্ষণ · Add observation", async () =>
                 this.form(
                   "Farmer observation",
@@ -682,9 +940,108 @@ export class CareWorkspace {
             `Born ${owner.birthDate.slice(0, 10)} · ${owner.weightKg} kg`,
             `${passport.farm.name} · ${passport.farm.district}`,
             passport.farm.address,
+            ...(passport.calf
+              ? [
+                  passport.calf.maturedAt
+                    ? "প্রাপ্তবয়স্ক · Adult"
+                    : "বাছুর · Calf",
+                  "বয়স · Age (days) " +
+                    Math.max(
+                      0,
+                      Math.floor(
+                        (Date.now() + 21600000 - Date.parse(owner.birthDate)) /
+                          86400000,
+                      ),
+                    ),
+                  "উৎস · " +
+                    (passport.calf.origin === "born" ? "খামারে জন্ম" : "কেনা"),
+                  "মা · Mother " + (passport.calf.mother ?? "—"),
+                  "জন্মের ওজন · Birth weight " +
+                    (passport.calf.birthWeight
+                      ? passport.calf.birthWeight + " kg"
+                      : "—"),
+                  ...(passport.growth ?? []).map(
+                    (g) => careTime(g.measuredAt) + " · " + g.kg + " kg",
+                  ),
+                ]
+              : []),
           ],
-          actions: [],
+          actions: [
+            ...(passport.offspring ?? []).map((child) =>
+              this.action("সন্তান · " + child.name, () =>
+                this.passport(child.id),
+              ),
+            ),
+            ...(passport.calf &&
+            !passport.calf.maturedAt &&
+            owner.status === "ACTIVE"
+              ? [
+                  this.action("প্রাপ্তবয়স্ক করুন · Mark as adult", async () =>
+                    this.form(
+                      "প্রাপ্তবয়স্ক করুন · Mark as adult",
+                      [
+                        f(
+                          "confirm",
+                          "নিশ্চিত করুন · Confirm",
+                          "false",
+                          "check",
+                        ),
+                      ],
+                      async (v) => {
+                        if (v.confirm !== "true") throw new CareFailure(400);
+                        const { name, breed, weightKg, estimateMinor } = owner;
+                        await this.write(
+                          `/animals/${id}`,
+                          {
+                            name,
+                            breed,
+                            weightKg,
+                            estimateMinor,
+                            mature: true,
+                          },
+                          owner.version,
+                          "PATCH",
+                        );
+                        await this.passport(id);
+                      },
+                    ),
+                  ),
+                ]
+              : []),
+          ],
         },
+        ...(passport.vaccines
+          ? [
+              {
+                id: "vaccine-card",
+                title: "টিকা কার্ড · Vaccinations",
+                lines: passport.vaccines.length
+                  ? passport.vaccines.flatMap((v) => [
+                      v.vaccine +
+                        " · " +
+                        (v.verified
+                          ? "চিকিৎসক · Vet signed"
+                          : "খামারি · Unverified"),
+                      ...(v.administered
+                        ? ["দেওয়া হয়েছে · Given " + v.administered]
+                        : []),
+                      ...(v.due
+                        ? [
+                            (v.enabled === false
+                              ? "নিষ্ক্রিয় · Inactive"
+                              : Date.parse(v.due) < Date.now()
+                                ? "সময় পেরিয়েছে · Overdue"
+                                : "পরবর্তী · Upcoming") +
+                              " · " +
+                              careTime(v.due),
+                          ]
+                        : []),
+                    ])
+                  : ["টিকার তথ্য নেই · No recorded doses"],
+                actions: [],
+              },
+            ]
+          : []),
         ...records.items.map((row) => ({
           id: row.id,
           title: `${row.kind} · ${row.source === "VET" ? "Signed veterinary record" : "Farmer observation"}`,
@@ -1104,6 +1461,57 @@ export class CareWorkspace {
           : []),
         ...(vet && row.status === "IN_PROGRESS"
           ? [
+              ...(profile.features?.vaccines
+                ? [
+                    this.action("টিকা · Vaccination visit", async () =>
+                      this.form(
+                        "টিকার তথ্য স্বাক্ষর করুন · Sign vaccination visit",
+                        [
+                          f("vaccine", "টিকার নাম · Vaccine"),
+                          select("mode", "অবস্থা · Status", [
+                            {
+                              value: "schedule",
+                              label: "সময় নির্ধারণ · Schedule only",
+                            },
+                            {
+                              value: "given",
+                              label: "আজ দেওয়া হয়েছে · Given today",
+                            },
+                          ]),
+                          f(
+                            "due",
+                            "পরবর্তী তারিখ · Next dose (YYYY-MM-DD, 09:00 Bangladesh)",
+                            "",
+                            "date",
+                            true,
+                          ),
+                          f(
+                            "confirm",
+                            "তথ্য নিশ্চিত করুন · Confirm and complete visit",
+                            "false",
+                            "check",
+                          ),
+                        ],
+                        async (v) => {
+                          if (v.mode === "schedule" && !v.due)
+                            throw new CareFailure(400);
+                          await this.write(
+                            `/consultations/${row.id}/vaccinations`,
+                            {
+                              vaccine: v.vaccine,
+                              administered: v.mode === "given",
+                              ...(v.due
+                                ? { nextDue: v.due + "T03:00:00Z" }
+                                : {}),
+                            },
+                            row.version,
+                          );
+                          await this.home();
+                        },
+                      ),
+                    ),
+                  ]
+                : []),
               this.action("Sign consultation & prescription", async () =>
                 this.completion(row),
               ),
@@ -1198,28 +1606,543 @@ export class CareWorkspace {
       },
     );
   }
-  async notifications() {
+  async registerPhone(token: string, spoken: boolean, enabled: boolean) {
+    return this.write<{handle:string}>("/me/push-device", { token, spoken, enabled });
+  }
+  async spokenNavigation(command: string) {
+    if (!this.view.profile?.features?.voice || this.view.form) return;
+    const features = this.view.profile.features;
+    await this.act(async () => {
+      switch (command) {
+        case "home":
+          return this.home();
+        case "animals":
+          return this.home("animals");
+        case "inbox":
+          return this.notifications("", true);
+        case "alerts":
+          if (features.alerts) return this.areaWarnings();
+          break;
+        case "calf":
+          if (features.calves) {
+            const [farms, animals] = await Promise.all([
+              this.all<CareFarm>("/farms"),
+              this.all<CareAnimal>("/animals"),
+            ]);
+            return this.animalForm(farms, animals);
+          }
+          break;
+        case "vaccines":
+          if (features.vaccines) {
+            return this.vaccineSchedule();
+          }
+          break;
+      }
+      throw new Error("এই নির্দেশটি এখন ব্যবহার করা যাচ্ছে না।");
+    });
+  }
+  private async vaccineSchedule() {
+    const page = await this.request<{
+      items: { id: string; name: string; vaccine: string; due: string }[];
+    }>("/vaccination-schedule");
+    this.emit({
+      section: null,
+      title: "পরবর্তী টিকা · Vaccination schedule",
+      form: null,
+      image: null,
+      uploadAnimalId: null,
+      actions: [this.action("ফিরুন · Back", () => this.home())],
+      notice: page.items.length ? "" : "নির্ধারিত টিকা নেই",
+      cards: page.items.map((r, i) => ({
+        id: r.id + "-" + i,
+        title: r.name,
+        lines: [r.vaccine, careTime(r.due)],
+        actions: [this.action("টিকা কার্ড · Card", () => this.passport(r.id))],
+      })),
+    });
+  }
+  async partnerships() {
+    const { me, items, pending } = await this.request<{
+      me: { status: string | null; district: string } | null;
+      items: LocalProject[];
+      pending: { id: string; name: string; district: string }[];
+    }>("/partnerships");
+    const money = (poisha: string) =>
+      "৳" +
+      poisha.padStart(3, "0").slice(0, -2) +
+      "." +
+      poisha.padStart(3, "0").slice(-2);
+    const confirm = f("confirm", "আমি সম্মত · Confirm", "false", "check");
+    const command = (
+      row: LocalProject,
+      label: string,
+      action: string,
+      investorId?: string,
+    ) =>
+      this.action(label, async () =>
+        this.form(
+          label + " · " + row.title,
+          [
+            ...(["expense", "milestone", "outcome", "progress"].includes(action)
+              ? [f("note", "বিবরণ · Details", "", "multiline")]
+              : []),
+            ...(action === "expense"
+              ? [f("amount", "খরচ · Expense in BDT", "", "number")]
+              : []),
+            confirm,
+          ],
+          async (v) => {
+            await this.write(
+              "/partnerships/" + row.id + "/actions",
+              {
+                action,
+                investorId,
+                confirm: true,
+                note: v.note,
+                amount: v.amount ? toPoisha(v.amount) : undefined,
+              },
+              row.version,
+            );
+            await this.partnerships();
+          },
+        ),
+      );
+    const toPoisha = (value: string) => {
+      if (!/^\d{1,14}(\.\d{1,2})?$/.test(value)) throw new CareFailure(400);
+      const [whole, fraction = ""] = value.split(".");
+      return BigInt(whole + fraction.padEnd(2, "0")).toString();
+    };
+    this.returnTo = () => this.partnerships();
+    this.emit({
+      section: null,
+      title:
+        "স্থানীয় অংশীদারি · " +
+        (me?.district ?? "Set area") +
+        " · " +
+        (me?.status ?? ""),
+      image: null,
+      uploadAnimalId: null,
+      form: null,
+      actions: [
+        this.action("ফিরুন · Back", () => this.home()),
+        this.action("এলাকা · Area", () => this.chooseArea()),
+        ...(me && !me.status
+          ? [
+              this.action("বিনিয়োগকারী আবেদন · Apply as investor", async () =>
+                this.form("Investor application", [confirm], async () => {
+                  await this.write("/investors");
+                  await this.partnerships();
+                }),
+              ),
+            ]
+          : []),
+        ...(me
+          ? [
+              this.action("প্রস্তাব দিন · New proposal", async () => {
+                const [farms, animals] = await Promise.all([
+                  this.all<CareFarm>("/farms"),
+                  this.all<CareAnimal>("/animals"),
+                ]);
+                if (!farms.length)
+                  throw new Error("আগে খামার যোগ করুন · Add a farm first");
+                const herd = animals.filter((a) => a.status === "ACTIVE");
+                this.form(
+                  "প্রস্তাব · Local proposal",
+                  [
+                    select(
+                      "farmId",
+                      "খামার · Farm",
+                      farms.map((a) => ({ value: a.id, label: a.name })),
+                    ),
+                    f("title", "প্রকল্প · Project"),
+                    ...herd.map((a) =>
+                      f(
+                        "animal" + a.id,
+                        a.name + " · " + a.tag,
+                        "false",
+                        "check",
+                        true,
+                      ),
+                    ),
+                    select("photoId", "শেয়ার করা ছবি · Shared photo", [
+                      { value: "none", label: "ছাড়া · None" },
+                      ...herd
+                        .filter((a) => a.photoFileId)
+                        .map((a) => ({ value: a.photoFileId!, label: a.name })),
+                    ]),
+                    f("requested", "প্রয়োজন · Requested BDT", "", "number"),
+                    f("contribution", "নিজের অংশ · Farmer BDT", "0", "number"),
+                    f("months", "মাস · Duration in months", "", "number"),
+                    f(
+                      "terms",
+                      "লাভ ও ক্ষতি · Profit and loss terms",
+                      "",
+                      "multiline",
+                    ),
+                    f(
+                      "confirm",
+                      "অনুমোদিত স্থানীয় বিনিয়োগকারীদের সাথে নাম, প্রস্তাব ও নির্বাচিত ছবি শেয়ার করুন · Publish to approved local investors",
+                      "false",
+                      "check",
+                    ),
+                  ],
+                  async (v) => {
+                    await this.write("/partnerships", {
+                      farmId: v.farmId,
+                      title: v.title,
+                      terms: v.terms,
+                      requested: toPoisha(v.requested!),
+                      contribution: toPoisha(v.contribution!),
+                      months: Number(v.months),
+                      consent: true,
+                      photoId: v.photoId === "none" ? undefined : v.photoId,
+                      animalIds: herd
+                        .filter((a) => v["animal" + a.id] === "true")
+                        .map((a) => a.id),
+                    });
+                    await this.partnerships();
+                  },
+                );
+              }),
+            ]
+          : []),
+      ],
+      cards: [
+        {
+          id: "offline",
+          title: "পরীক্ষামূলক · Pilot",
+          lines: [
+            "লেনদেন বাইরে হবে। লাভ নিশ্চিত নয়। · Payments are offline. Returns are not guaranteed.",
+          ],
+          actions: [],
+        },
+        ...pending.map((person) => ({
+          id: person.id,
+          title: person.name,
+          lines: [person.district],
+          actions: ["approved", "declined"].map((decision) =>
+            this.action(decision, async () =>
+              this.form(person.name + " · " + decision, [confirm], async () => {
+                await this.write("/investors/" + person.id + "/review", {
+                  decision,
+                });
+                await this.partnerships();
+              }),
+            ),
+          ),
+        })),
+        ...items.map((row) => ({
+          id: row.id,
+          title: row.title + " · " + row.stage,
+          lines: [
+            row.farmer +
+              " · " +
+              row.district +
+              " · " +
+              row.animals +
+              " পশু · " +
+              row.months +
+              " মাস",
+            "প্রয়োজন " +
+              money(row.requested) +
+              " · খামারি " +
+              money(row.contribution),
+            row.terms,
+            ...(row.investor ? ["বিনিয়োগকারী · " + row.investor] : []),
+            ...(row.updates ?? []).map(
+              (u) =>
+                careTime(u.date) +
+                " · " +
+                u.kind +
+                " " +
+                (u.amount ? money(u.amount) : "") +
+                " " +
+                u.note,
+            ),
+          ],
+          actions: [
+            ...(row.photo
+              ? [
+                  this.action("ছবি · Photo", async () => {
+                    const bytes = await this.request<ArrayBuffer>(
+                      "/partnerships/" + row.id + "/photo",
+                      { binary: true },
+                    );
+                    this.emit({
+                      image:
+                        "data:image/png;base64," +
+                        careBase64(new Uint8Array(bytes)),
+                    });
+                  }),
+                ]
+              : []),
+            ...(row.stage === "open" && row.mine
+              ? [
+                  ...(row.applicants ?? []).map((a) =>
+                    command(
+                      row,
+                      "অংশীদার নির্বাচন · Accept " + a.name,
+                      "accept",
+                      a.id,
+                    ),
+                  ),
+                  command(row, "বাতিল · Cancel", "cancel"),
+                ]
+              : []),
+            ...(row.stage === "open" && !row.mine && !row.interested
+              ? [
+                  command(
+                    row,
+                    "শর্তে সম্মত · Agree to terms and apply",
+                    "interest",
+                  ),
+                ]
+              : []),
+            ...(row.stage === "active"
+              ? [
+                  command(row, "খরচ · Expense", "expense"),
+                  command(row, "খবর · Update", "progress"),
+                  command(row, "মাইলফলক · Milestone", "milestone"),
+                  ...(row.mine
+                    ? [command(row, "ফলাফল · Finish", "outcome")]
+                    : []),
+                ]
+              : []),
+          ],
+        })),
+      ],
+    });
+  }
+  private async chooseArea() {
+    const list = await this.request<AreaList>("/local-areas");
+    const districts = [...new Set(list.items.map((a) => a.district))].sort(
+      (a, b) => a.localeCompare(b, "bn"),
+    );
+    this.emit({
+      section: null,
+      title: "জেলা নির্বাচন করুন · Select district",
+      form: null,
+      image: null,
+      uploadAnimalId: null,
+      actions: [this.action("ফিরুন · Back", () => this.home())],
+      cards: districts.map((district) => ({
+        id: district,
+        title: district,
+        lines: [],
+        actions: [
+          this.action("উপজেলা বাছুন · Select upazila", async () =>
+            this.form(
+              district,
+              [
+                select(
+                  "area",
+                  "উপজেলা · Alert and partnership area",
+                  list.items
+                    .filter((a) => a.district === district)
+                    .map((a) => ({ label: a.upazila, value: a.code })),
+                ),
+                f(
+                  "confirm",
+                  "এই এলাকার খবর চাই · Confirm area",
+                  "false",
+                  "check",
+                ),
+              ],
+              async (v) => {
+                await this.write("/me/area", {
+                  area: v.area,
+                  version: list.current?.version ?? 0,
+                });
+                await this.home();
+              },
+            ),
+          ),
+        ],
+      })),
+    });
+  }
+  async areaWarnings() {
+    const [areas, warnings] = await Promise.all([
+      this.request<AreaList>("/local-areas"),
+      this.request<{ items: WarningRow[] }>("/area-warnings"),
+    ]);
+    const local = areas.items.find((a) => a.code === areas.current?.area);
+    const vet = this.view.profile?.memberships.some((m) => m.role === "VET");
+    const editor = (area: LocalArea, row?: WarningRow) => {
+      const choice = (key: keyof WarningRow, label: string, values: string[]) =>
+        select(
+          key,
+          label,
+          values.map((value) => ({
+            value,
+            label: warningLabels[value] + " · " + value,
+          })),
+          String(row?.[key] ?? values[0]),
+        );
+      this.form(
+        "সতর্কতা · " + area.upazila + ", " + area.district,
+        [
+          ...(!row
+            ? [
+                select("reach", "বিস্তার · Reach", [
+                  { value: "local", label: area.upazila },
+                  { value: "wide", label: "সমগ্র জেলা · " + area.district },
+                ]),
+              ]
+            : []),
+          choice(
+            "state",
+            "অবস্থা · Status",
+            row
+              ? ["suspected", "confirmed", "resolved", "withdrawn"]
+              : ["suspected", "confirmed"],
+          ),
+          choice("disease", "রোগ · Disease", [
+            "FMD",
+            "LSD",
+            "PPR",
+            "anthrax",
+            "other",
+          ]),
+          choice("species", "পশু · Species", [
+            "cattle",
+            "buffalo",
+            "goat",
+            "sheep",
+            "all",
+          ]),
+          choice("severity", "মাত্রা · Severity", [
+            "moderate",
+            "high",
+            "critical",
+          ]),
+          choice("precaution", "পরামর্শ · Precaution", [
+            "contactVet",
+            "contactOffice",
+          ]),
+          f(
+            "finding",
+            "গোপন পর্যবেক্ষণ · Private finding or revision reason",
+            "",
+            "multiline",
+          ),
+          f(
+            "confirm",
+            "এলাকার সবাইকে জানান · Confirm area broadcast",
+            "false",
+            "check",
+          ),
+        ],
+        async (v) => {
+          await this.write(
+            "/area-warnings" + (row ? "/" + row.id : ""),
+            {
+              area: area.code,
+              districtWide: row?.districtWide ?? v.reach === "wide",
+              finding: v.finding,
+              disease: v.disease,
+              species: v.species,
+              severity: v.severity,
+              state: v.state,
+              precaution: v.precaution,
+            },
+            row?.version,
+            row ? "PATCH" : "POST",
+          );
+          await this.areaWarnings();
+        },
+      );
+    };
+    this.returnTo = () => this.areaWarnings();
+    this.emit({
+      section: null,
+      title:
+        "রোগের সতর্কতা · " +
+        (local ? local.upazila + ", " + local.district : "এলাকা নির্বাচন করুন"),
+      form: null,
+      image: null,
+      uploadAnimalId: null,
+      actions: [
+        this.action("ফিরুন · Back", () => this.home()),
+        this.action("আমার এলাকা · Set area", () => this.chooseArea()),
+        ...(vet && local
+          ? [
+              this.action("সতর্কতা জারি · Issue alert", async () =>
+                editor(local),
+              ),
+            ]
+          : []),
+      ],
+      cards: warnings.items.map((row) => {
+        const area = areas.items.find((a) => a.code === row.area)!;
+        return {
+          id: row.id,
+          title: warningLabels[row.disease] + " · " + warningLabels[row.state],
+          lines: [
+            (row.districtWide ? "সমগ্র জেলা" : area.upazila) +
+              ", " +
+              area.district,
+            warningLabels[row.species] + " · " + warningLabels[row.severity],
+            careTime(row.issuedAt),
+            ...(["resolved", "withdrawn"].includes(row.state)
+              ? []
+              : [warningLabels[row.precaution]!]),
+          ],
+          actions:
+            row.mine && vet && !["resolved", "withdrawn"].includes(row.state)
+              ? [
+                  this.action("হালনাগাদ · Update or close", async () =>
+                    editor(area, row),
+                  ),
+                ]
+              : [],
+        };
+      }),
+    });
+  }
+  async notifications(cursor = "", unreadOnly = false) {
     const page = await this.request<{
       items: CareNotification[];
       unreadCount?: number;
       nextCursor: string | null;
-    }>("/notifications?limit=25");
+    }>(
+      `/notifications?limit=25&newestFirst=true${unreadOnly ? "&unreadOnly=true" : ""}${cursor ? "&cursor=" + encodeURIComponent(cursor) : ""}`,
+    );
     const unreadIds = page.items.filter((n) => !n.readAt).map((n) => n.id);
-    this.returnTo = () => this.notifications();
+    this.returnTo = () => this.notifications(cursor, unreadOnly);
     this.emit({
       section: null,
-      title: `বিজ্ঞপ্তি · Notifications (${page.unreadCount ?? unreadIds.length} unread)`,
+      title: `বিজ্ঞপ্তি, ${page.unreadCount ?? unreadIds.length}টি অপঠিত · Notifications (${page.unreadCount ?? unreadIds.length} unread)`,
       uploadAnimalId: null,
       form: null,
       image: null,
       actions: [
         this.action("Back to workspace", () => this.home()),
+        ...(page.nextCursor
+          ? [
+              this.action("পুরোনো বার্তা · Older messages", () =>
+                this.notifications(page.nextCursor!, unreadOnly),
+              ),
+            ]
+          : []),
+        ...(cursor || unreadOnly
+          ? [
+              this.action("সর্বশেষ বার্তা · Latest messages", () =>
+                this.notifications(),
+              ),
+            ]
+          : []),
         ...(unreadIds.length
           ? [
-              this.action("Mark all read", async () => {
-                await this.write("/notifications/read", { ids: unreadIds });
-                await this.notifications();
-              }),
+              this.action(
+                page.nextCursor || cursor
+                  ? "এই পৃষ্ঠা পড়া হয়েছে · Mark page read"
+                  : "Mark all read",
+                async () => {
+                  await this.write("/notifications/read", { ids: unreadIds });
+                  await this.notifications();
+                },
+              ),
             ]
           : []),
       ],
@@ -1231,14 +2154,23 @@ export class CareWorkspace {
           item.body,
           `Category: ${item.category}`,
         ],
-        actions: item.readAt
-          ? []
-          : [
-              this.action("Mark read", async () => {
-                await this.write("/notifications/read", { ids: [item.id] });
-                await this.notifications();
-              }),
-            ],
+        actions:
+          item.linkKind === "outbreak" && this.view.profile?.features?.alerts
+            ? [
+                this.action("বিস্তারিত · View alerts", async () => {
+                  if (!item.readAt)
+                    await this.write("/notifications/read", { ids: [item.id] });
+                  await this.areaWarnings();
+                }),
+              ]
+            : item.readAt
+              ? []
+              : [
+                  this.action("Mark read", async () => {
+                    await this.write("/notifications/read", { ids: [item.id] });
+                    await this.notifications();
+                  }),
+                ],
       })),
     });
   }
@@ -1247,7 +2179,9 @@ export class CareWorkspace {
       "/me/notification-preferences",
     );
     this.form(
-      "বিজ্ঞপ্তি পছন্দ · Notification preferences (SMS/Push simulated in M5)",
+      this.view.profile?.features?.push
+        ? "বিজ্ঞপ্তি পছন্দ · Notification preferences"
+        : "বিজ্ঞপ্তি পছন্দ · Notification preferences (SMS/Push simulated in M5)",
       [
         f(
           "inAppEnabled",
@@ -1265,7 +2199,9 @@ export class CareWorkspace {
         ),
         f(
           "pushEnabled",
-          "Push notifications opt-in (simulated adapter; no live push sent)",
+          this.view.profile?.features?.push
+            ? "মোবাইল বিজ্ঞপ্তি · Enable mobile push, then register this phone"
+            : "Push notifications opt-in (simulated adapter; no live push sent)",
           String(prefs.pushEnabled),
           "check",
           true,

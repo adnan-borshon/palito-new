@@ -180,6 +180,17 @@ export async function opsScenario(
       assert.ok(!item.body.includes("SecretMed"));
     }
 
+    const recent = await ops.listNotifications(farmer, {
+      limit: 1,
+      newestFirst: "true",
+    });
+    assert.equal(recent.items[0]!.id, inbox.items.at(-1)!.id);
+    const older = await ops.listNotifications(farmer, {
+      limit: 1,
+      newestFirst: "true",
+      cursor: recent.nextCursor!,
+    });
+    assert.equal(older.items[0]!.id, inbox.items.at(-2)!.id);
     const otherInbox = await ops.listNotifications(otherFarmer, { limit: 25 });
     assert.equal(otherInbox.items.length, 0);
     const crossRead = await ops.markRead(otherFarmer, key(), {
@@ -361,10 +372,13 @@ export async function opsScenario(
       where: { outboxEventId: dlqEvent.id },
       orderBy: { attemptNumber: "asc" },
     });
-    assert.deepEqual(attempts.map(({ attemptNumber, outcome }) => [attemptNumber, outcome]), [
-      [1, "FAILED"],
-      [2, "SUCCEEDED"],
-    ]);
+    assert.deepEqual(
+      attempts.map(({ attemptNumber, outcome }) => [attemptNumber, outcome]),
+      [
+        [1, "FAILED"],
+        [2, "SUCCEEDED"],
+      ],
+    );
 
     // 6. Due & 4h overdue escalation sweep + adherence suppression + Asia/Dhaka date uniqueness
     const completedVetRecord = await prisma.healthRecord.findFirstOrThrow({

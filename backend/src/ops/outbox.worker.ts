@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Inject, Injectable, type OnApplicationShutdown } from "@nestjs/common";
 import type { Logger } from "pino";
 import { Prisma } from "../generated/prisma/client.js";
@@ -216,7 +217,9 @@ export class OutboxWorkerService implements OnApplicationShutdown {
       `;
       let count = 0;
       for (const r of overdue) {
-        const dueLocalDate = new Date(`${dhakaDateString(r.due_at)}T00:00:00.000Z`);
+        const dueLocalDate = new Date(
+          `${dhakaDateString(r.due_at)}T00:00:00.000Z`,
+        );
         const takenOrSkipped = await tx.reminderAdherenceEvent.findFirst({
           where: {
             reminderId: r.id,
@@ -500,10 +503,30 @@ export class OutboxWorkerService implements OnApplicationShutdown {
       return `skipped-inactive:${item.dedupeKey}`;
     }
 
+    if (item.topic === "AREA_WARNING" || item.topic === "AREA_CLOSED") {
+      if (!this.config.AREA_ALERTS_ENABLED) return "disabled:" + item.dedupeKey;
+      const id = item.payload.linkId;
+      if (typeof id !== "string") return "invalid:" + item.dedupeKey;
+      const [latest] = await this.db.prisma.$queryRaw<
+        Array<{ version: number }>
+      >`
+        SELECT r.version FROM palito.outbreaks o JOIN palito.outbreak_revisions r ON o.id=r.outbreak_id
+        JOIN palito.local_areas a ON a.district=o.district AND (o.district_wide OR o.area=a.area)
+        WHERE o.id=${id}::uuid AND a.user_id=${recipientId}::uuid ORDER BY r.version DESC LIMIT 1`;
+      if (
+        !latest ||
+        item.dedupeKey !==
+          "warning:" + id + ":" + latest.version + ":" + recipientId
+      )
+        return "superseded:" + item.dedupeKey;
+    }
     const copy = minimalNotificationCopy(item.topic);
     const inAppAllowed =
       copy.urgent || (recipient.notificationPreference?.inAppEnabled ?? true);
-    if (!inAppAllowed) {
+    const pushAllowed =
+      this.config.PUSH_PILOT_ENABLED &&
+      recipient.notificationPreference?.pushEnabled === true;
+    if (!inAppAllowed && !pushAllowed) {
       return `suppressed-preference:${item.dedupeKey}`;
     }
 
@@ -519,32 +542,93 @@ export class OutboxWorkerService implements OnApplicationShutdown {
         ? item.payload.linkId
         : undefined;
 
-    await this.db.prisma.notification.createMany({
-      data: [
-        {
-          recipientId,
-          category: copy.category,
-          title: copy.title,
-          body: copy.body,
-          linkKind: linkKind ?? null,
-          linkId: linkId ?? null,
-          dedupeKey: item.dedupeKey,
-          createdAt: now,
-        },
-      ],
-      skipDuplicates: true,
-    });
+    if (inAppAllowed)
+      await this.db.prisma.notification.createMany({
+        data: [
+          {
+            recipientId,
+            category: copy.category,
+            title: copy.title,
+            body: copy.body,
+            linkKind: linkKind ?? null,
+            linkId: linkId ?? null,
+            dedupeKey: item.dedupeKey,
+            createdAt: now,
+          },
+        ],
+        skipDuplicates: true,
+      });
 
+    if (pushAllowed) {
+      const devices = await this.db.prisma.pushDevice.findMany({
+        where: {
+          userId: recipientId,
+          updatedAt: { gte: new Date(now.getTime() - 30 * 86400000) },
+        },
+        orderBy: { updatedAt: "desc" },
+        take: 5,
+      });
+      for (const device of devices) {
+        const deviceHash = createHash("sha256")
+          .update(device.token)
+          .digest("hex");
+        if (
+          await this.db.prisma.pushTicket.findUnique({
+            where: { eventId_deviceHash: { eventId: item.id, deviceHash } },
+          })
+        )
+          continue;
+        const sound = device.spoken
+          ? item.topic === "AREA_WARNING"
+            ? "area"
+            : "notice"
+          : "default";
+        const response = await fetch("https://exp.host/--/api/v2/push/send", {
+          method: "POST",
+          signal: AbortSignal.timeout(5000),
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + this.config.EXPO_ACCESS_TOKEN,
+          },
+          body: JSON.stringify({
+            to: device.token,
+            title: "পালিতো",
+            body:
+              item.topic === "AREA_WARNING"
+                ? "এলাকায় রোগের সতর্কতা আছে।"
+                : "নতুন বার্তা দেখতে পালিতো খুলুন।",
+            data: { route: "inbox" },
+            sound: sound === "default" ? sound : sound + ".wav",
+            channelId: "palito-" + sound,
+            ttl: 3600,
+            collapseId: createHash("sha256").update(item.dedupeKey).digest("hex"),
+          }),
+        });
+        if (!response.ok) throw new Error("PUSH_UNAVAILABLE");
+        const result = (await response.json()) as {
+          data?: { status: string; id?: string; details?: { error?: string } };
+        };
+        if (result.data?.details?.error === "DeviceNotRegistered") {
+          await this.db.prisma.pushDevice.deleteMany({
+            where: { token: device.token, userId: recipientId },
+          });
+          continue;
+        }
+        if (result.data?.status !== "ok" || !result.data.id)
+          throw new Error("PUSH_REJECTED");
+        await this.db.prisma.pushTicket.createMany({
+          data: [{ eventId: item.id, deviceHash, ticket: result.data.id }],
+          skipDuplicates: true,
+        });
+      }
+    }
     return `${this.config.NOTIFICATION_CHANNEL_MODE}:${item.dedupeKey}`;
   }
 
   /**
    * Escalates OPEN device alerts whose acknowledgement is overdue after 4 hours.
    */
-  async sweepAlerts(
-    workerId: string,
-    now: Date = new Date(),
-  ): Promise<number> {
+  async sweepAlerts(workerId: string, now: Date = new Date()): Promise<number> {
     const fourHoursAgo = new Date(now.getTime() - 4 * 3_600_000);
     return this.db.prisma.$transaction(async (tx) => {
       const overdue = await tx.$queryRaw<

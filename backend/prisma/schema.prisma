@@ -80,6 +80,12 @@ enum ValuationStatus {
 }
 
 model User {
+  pushDevices PushDevice[]
+  localArea LocalArea?
+  investor Investor? @relation("InvestorAccount")
+  reviewedInvestors Investor[] @relation("InvestorReviewer")
+  projects Project[]
+  projectUpdates ProjectUpdate[]
   careCommands CareCommand[]
   careEvents CareEvent[]
   uploadedFiles PrivateFile[] @relation("Uploader")
@@ -194,6 +200,7 @@ model Membership {
 }
 
 model VetCredential {
+  outbreaks Outbreak[]
   slots VetSlot[]
   schedule VetSchedule?
   profile VetProfile?
@@ -212,6 +219,7 @@ model VetCredential {
 }
 
 model Farm {
+  projects Project[]
   version Int @default(1)
 
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -245,6 +253,9 @@ model FarmMembership {
 }
 
 model Animal {
+  calf Calf? @relation("CalfAnimal")
+  offspring Calf[] @relation("CalfMother")
+  projectAnimals ProjectAnimal[]
   photoFileId String? @map("photo_file_id") @db.Uuid
   photo PrivateFile? @relation("AnimalPhoto",fields:[photoFileId],references:[id],onDelete:Restrict,onUpdate:NoAction)
   files PrivateFile[] @relation("PatientFiles")
@@ -364,6 +375,7 @@ model Appointment {
 }
 
 model HealthRecord {
+  vaccineEntries VaccineEntry[]
   reminder CareReminder?
 
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -517,6 +529,7 @@ model CareGrant {
   @@schema("palito")
 }
 model PrivateFile {
+  projects Project[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   animalId String @map("animal_id") @db.Uuid
   uploaderId String @map("uploader_id") @db.Uuid
@@ -628,7 +641,29 @@ model Notification {
   @@schema("palito")
 }
 
+model PushDevice {
+ token String @id
+ userId String @map("user_id") @db.Uuid
+ spoken Boolean
+ updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+ user User @relation(fields:[userId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@index([userId], map:"push_recipient")
+ @@map("push_devices")
+ @@schema("palito")
+}
+
+model PushTicket {
+ eventId String @map("event_id") @db.Uuid
+ deviceHash String @map("device_hash")
+ ticket String
+ event OutboxEvent @relation(fields:[eventId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@id([eventId,deviceHash])
+ @@map("push_tickets")
+ @@schema("palito")
+}
+
 model OutboxEvent {
+  pushTickets PushTicket[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   topic String @db.VarChar(80)
   dedupeKey String @unique @map("dedupe_key") @db.VarChar(180)
@@ -1369,6 +1404,162 @@ model ExportJob {
   actor User @relation(fields:[actorId],references:[id],onDelete:Restrict,onUpdate:NoAction)
   @@index([actorId, createdAt])
   @@map("export_jobs")
+  @@schema("palito")
+}
+
+
+model Calf {
+  animalId String @id @map("animal_id") @db.Uuid
+  motherId String? @map("mother_id") @db.Uuid
+  origin String
+  birthWeight Decimal? @map("birth_weight") @db.Decimal(8,3)
+  maturedAt DateTime? @map("matured_at") @db.Timestamptz(6)
+  animal Animal @relation("CalfAnimal",fields:[animalId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  mother Animal? @relation("CalfMother",fields:[motherId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  growth GrowthMeasurement[]
+  @@index([motherId],map:"calves_mother_idx")
+  @@map("calves")
+  @@schema("palito")
+}
+
+model GrowthMeasurement {
+  animalId String @map("animal_id") @db.Uuid
+  version Int
+  kg Decimal @db.Decimal(8,3)
+  measuredAt DateTime @default(now()) @map("measured_at") @db.Timestamptz(6)
+  calf Calf @relation(fields:[animalId],references:[animalId],onDelete:NoAction,onUpdate:NoAction)
+  @@id([animalId,version])
+  @@map("growth_measurements")
+  @@schema("palito")
+}
+
+model VaccineEntry {
+  recordId String @id @map("record_id") @db.Uuid
+  animalId String @map("animal_id") @db.Uuid
+  vaccine String
+  administeredOn DateTime? @map("administered_on") @db.Date
+  nextDue DateTime? @map("next_due") @db.Timestamptz(6)
+  record HealthRecord @relation(fields:[recordId,animalId],references:[id,animalId],onDelete:NoAction,onUpdate:NoAction)
+  @@index([animalId,vaccine,nextDue],map:"vaccine_history")
+  @@map("vaccine_entries")
+  @@schema("palito")
+}
+
+model LocalArea {
+  userId String @id @map("user_id") @db.Uuid
+  area String
+  district String
+  version Int @default(1)
+  user User @relation(fields:[userId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@index([district,area],map:"local_district")
+  @@map("local_areas")
+  @@schema("palito")
+}
+
+model Outbreak {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vetId String @map("vet_id") @db.Uuid
+  area String
+  district String
+  districtWide Boolean @map("district_wide")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  vet VetCredential @relation(fields:[vetId],references:[userId],onDelete:NoAction,onUpdate:NoAction)
+  revisions OutbreakRevision[]
+  @@index([vetId],map:"outbreak_author")
+  @@index([district,area],map:"outbreak_area")
+  @@map("outbreaks")
+  @@schema("palito")
+}
+
+model OutbreakRevision {
+  outbreakId String @map("outbreak_id") @db.Uuid
+  version Int
+  state String
+  disease String
+  species String
+  severity String
+  precaution String
+  privateFinding String @map("private_finding")
+  issuedAt DateTime @default(now()) @map("issued_at") @db.Timestamptz(6)
+  outbreak Outbreak @relation(fields:[outbreakId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@id([outbreakId,version])
+  @@map("outbreak_revisions")
+  @@schema("palito")
+}
+
+model Investor {
+  userId String @id @map("user_id") @db.Uuid
+  status String @default("pending")
+  reviewedBy String? @map("reviewed_by") @db.Uuid
+  user User @relation("InvestorAccount",fields:[userId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  reviewer User? @relation("InvestorReviewer",fields:[reviewedBy],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  projects Project[]
+  interests ProjectInterest[]
+  @@map("investors")
+  @@schema("palito")
+}
+
+model Project {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  farmerId String @map("farmer_id") @db.Uuid
+  investorId String? @map("investor_id") @db.Uuid
+  farmId String @map("farm_id") @db.Uuid
+  district String
+  title String
+  requested BigInt
+  contribution BigInt
+  terms String
+  months Int
+  photoId String? @map("photo_id") @db.Uuid
+  stage String @default("open")
+  version Int @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  farmer User @relation(fields:[farmerId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  investor Investor? @relation(fields:[investorId],references:[userId],onDelete:NoAction,onUpdate:NoAction)
+  farm Farm @relation(fields:[farmId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  photo PrivateFile? @relation(fields:[photoId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  animals ProjectAnimal[]
+  interests ProjectInterest[]
+  updates ProjectUpdate[]
+  @@index([district,stage,createdAt],map:"project_queue")
+  @@map("projects")
+  @@schema("palito")
+}
+
+model ProjectAnimal {
+  projectId String @map("project_id") @db.Uuid
+  animalId String @map("animal_id") @db.Uuid
+  released Boolean @default(false)
+  project Project @relation(fields:[projectId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  animal Animal @relation(fields:[animalId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@id([projectId,animalId])
+  @@map("project_animals")
+  @@schema("palito")
+}
+
+model ProjectInterest {
+  projectId String @map("project_id") @db.Uuid
+  investorId String @map("investor_id") @db.Uuid
+  acceptedAt DateTime @default(now()) @map("accepted_at") @db.Timestamptz(6)
+  project Project @relation(fields:[projectId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  investor Investor @relation(fields:[investorId],references:[userId],onDelete:NoAction,onUpdate:NoAction)
+  @@id([projectId,investorId])
+  @@map("project_interest")
+  @@schema("palito")
+}
+
+model ProjectUpdate {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId String @map("project_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  kind String
+  note String
+  amount BigInt?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  project Project @relation(fields:[projectId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  actor User @relation(fields:[actorId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@index([projectId,createdAt],map:"project_timeline")
+  @@map("project_updates")
   @@schema("palito")
 }
 

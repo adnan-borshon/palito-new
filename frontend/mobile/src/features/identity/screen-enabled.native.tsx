@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { randomUUID } from 'expo-crypto';
 import { Link } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Button, ScrollView, Text, TextInput, Switch } from 'react-native';
@@ -7,7 +9,7 @@ export default function IdentityScreen() {
   const [phone, setPhone] = useState(''); const [code, setCode] = useState(''); const [name, setName] = useState('');
   const [consent, setConsent] = useState(false); const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<Awaited<ReturnType<typeof signInWithPhoneNumber>> | null>(null);
-  const [profile, setProfile] = useState<{ displayName: string; memberships: { role: string }[] } | null>(null); const [message, setMessage] = useState('');
+  const [profile, setProfile] = useState<{ features?:{alerts?:boolean;partnerships?:boolean}; displayName: string; memberships: { role: string }[] } | null>(null); const [message, setMessage] = useState('');
   const enabled = process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED === 'true';
   const api = useCallback(async (path: string, init: RequestInit = {}) => {
     const origin = process.env.EXPO_PUBLIC_PALITO_API_ORIGIN;
@@ -31,6 +33,20 @@ export default function IdentityScreen() {
     const listener = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); else setProfile(null); });
     return () => { live = false; unsubscribe(); listener.remove(); };
   }, [enabled, api]);
+  async function disconnectPush() {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    try {
+      const handle = await AsyncStorage.getItem('palito.push.handle');
+      if (!handle) return;
+      await api('/me/push-device/revoke', {
+        method: 'POST', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+        body: JSON.stringify({handle}),
+      });
+      await AsyncStorage.removeItem('palito.push.handle');
+    } finally { clearTimeout(timer); }
+  }
   async function act(work: () => Promise<void>) {
     setBusy(true); setMessage('');
     try { await work(); } catch { setProfile(null); setMessage('সাইন ইন সম্পন্ন হয়নি। Check your details and try again.'); }
@@ -54,7 +70,10 @@ export default function IdentityScreen() {
   const financeStaff = roles.includes('BANK_STAFF') || roles.includes('INSURER_STAFF');
   return <ScrollView contentContainerStyle={{ padding: 24, gap: 16 }} keyboardShouldPersistTaps="handled">
     <Link href="/account-security">Account security</Link><Link href="/staff-identity">Staff invitation / MFA</Link><Link href="/demo">নমুনা · Try the demo</Link><Text accessibilityRole="header">পালিতো · Palito sign-in</Text>
-    {profile ? <><Text>স্বাগতম · {profile.displayName}</Text>{roles.includes('ADMIN') && <Link href="/operations">প্রশাসন · Administration dashboard</Link>}{(!roles.length || roles.includes('VET')) && <Link href="/care">খামার ও চিকিৎসা · Farm & care</Link>}<Link href="/finance">{financeStaff ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace' : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}</Link><Button title="সাইন আউট · Sign out" disabled={busy} onPress={() => void act(async () => { await signOut(getAuth()); setProfile(null); setPhone(''); setName(''); setCode(''); setConfirmation(null); })} /></> : <>
+    {profile ? <><Text>স্বাগতম · {profile.displayName}</Text>{roles.includes('ADMIN') && <Link href="/operations">প্রশাসন · Administration dashboard</Link>}{(!roles.length || roles.includes('VET') || profile.features?.alerts || profile.features?.partnerships) && <Link href="/care">খামার ও চিকিৎসা · Farm & care</Link>}<Link href="/finance">{financeStaff ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace' : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}</Link><Button title="সাইন আউট · Sign out" disabled={busy} onPress={() => void act(async () => {
+      // A lost connection must never block local sign-out.
+      await Promise.race([disconnectPush().catch(() => setMessage('ফোনের বিজ্ঞপ্তি বন্ধ হয়েছে কি না যাচাই করুন।')), new Promise<void>(resolve => setTimeout(resolve, 2600))]);
+      await signOut(getAuth()); setProfile(null); setPhone(''); setName(''); setCode(''); setConfirmation(null); })} /></> : <>
       <TextInput accessibilityLabel="Name" placeholder="নাম · Name" maxLength={120} value={name} onChangeText={setName} />
       <TextInput accessibilityLabel="Phone" placeholder="+880" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
       <Text>I agree to receive a verification SMS. Message rates may apply.</Text><Switch accessibilityLabel="SMS consent" value={consent} onValueChange={setConsent} />

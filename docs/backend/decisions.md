@@ -1,3 +1,7 @@
+# Livestock pilot decisions
+
+Calves keep their original animal identity through adulthood. Owners report vaccine history and vets verify doses. An account chooses its area. Agreements stay offline and spoken commands can open drafts. See the [livestock pilot guide](livestock-pilot.md).
+
 # M0 decisions and policy register
 
 Status: engineering design prepared for user review, 2026-11-15. A proposed product/partner policy is not approved by inclusion here. All affected production capabilities stay blocked until their gates pass.

@@ -23,6 +23,13 @@ const schema = z.object({
   AUTH_MODE: z.enum(['disabled', 'firebase', 'emulator']).default('disabled'),
   FIREBASE_PROJECT_ID: z.string().regex(/^[a-z][a-z0-9-]{4,62}$/).default('demo-palito'),
   WEB_ORIGIN: origin.default('http://localhost:3000'),
+  PUSH_PILOT_ENABLED:z.enum(['true','false']).default('false').transform(value=>value==='true'),
+  EXPO_ACCESS_TOKEN:z.string().min(12).optional(),
+  CALVES_ENABLED: z.enum(['true','false']).default('false').transform(value=>value==='true'),
+  VACCINES_ENABLED: z.enum(['true','false']).default('false').transform(value=>value==='true'),
+  AREA_ALERTS_ENABLED: z.enum(['true','false']).default('false').transform(value=>value==='true'),
+  PARTNERSHIPS_ENABLED: z.enum(['true','false']).default('false').transform(value=>value==='true'),
+  BANGLA_VOICE_ENABLED: z.enum(['true','false']).default('false').transform(value=>value==='true'),
   HEALTHCARE_NO_CHARGE_PILOT: z.enum(['true','false']).default('false').transform(value=>value==='true'),
   FINANCE_SANDBOX_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
   PAYMENT_PROVIDER: z.enum(['disabled', 'sandbox']).default('disabled'),
@@ -53,6 +60,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   }
   const config = result.data;
   const deploymentTier: DeploymentTier = config.DEPLOYMENT_TIER ?? config.NODE_ENV;
+  if (config.PUSH_PILOT_ENABLED && (!config.EXPO_ACCESS_TOKEN || deploymentTier === 'production' || config.NOTIFICATION_CHANNEL_MODE === 'sandbox')) {
+    throw new ConfigurationError('Push pilot requires explicit credentials and a non-production, non-simulated tier');
+  }
   if (config.NODE_ENV === 'production' && !['staging', 'production'].includes(deploymentTier)) {
     throw new ConfigurationError('Production NODE_ENV allows only staging or production DEPLOYMENT_TIER');
   }
@@ -77,6 +87,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
         config.FINANCE_SANDBOX_ENABLED ||
         config.NOTIFICATION_CHANNEL_MODE === 'sandbox' ||
         config.SANDBOX_WEBHOOK_SECRET ||
+        config.PARTNERSHIPS_ENABLED ||
         config.EXTENSIONS_SANDBOX_ENABLED
       )
     ) {

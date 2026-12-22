@@ -16,6 +16,14 @@ import type { AccountPrincipal } from "../identity/accounts.js";
 import { dateOnly, parseMinorUnits } from "../platform/data-contracts.js";
 import { OutboxWorkerService } from "../ops/outbox.worker.js";
 import type {
+  PushDeviceDto,
+  AreaDto,
+  WarningDto,
+  ProposalDto,
+  ProjectActionDto,
+  InvestorReviewDto,
+  VaccineReportDto,
+  VaccineVisitDto,
   AmendmentDto,
   AnimalDto,
   AnimalEditDto,
@@ -28,6 +36,7 @@ import type {
   VetProfileDto,
   VetsPageDto,
 } from "./dto.js";
+import { areas } from "./areas.js";
 type Tx = Prisma.TransactionClient;
 const active = ["REQUESTED", "ACCEPTED", "IN_PROGRESS"] as const;
 const json = <T>(value: T): T =>
@@ -186,6 +195,22 @@ export class CareService {
   ) {
     const [kind, id] = operation.split(":");
     const d = payload as { animalId?: string; farmId?: string };
+    if (kind === "investor.review") {
+      await this.reviewAdmin(tx, p);
+      return;
+    }
+    if (
+      kind === "investor.apply" ||
+      kind === "project.create" ||
+      kind === "project.action"
+    )
+      return;
+    if (kind === "push.device" || kind === "push.revoke") return;
+    if (kind === "area.set") return;
+    if (kind === "warning.publish") {
+      await this.vet(tx, p);
+      return;
+    }
     if (kind === "farm.create") return;
     if (kind === "vet.availability" || kind === "vet.profile") {
       await this.vet(tx, p);
@@ -440,6 +465,34 @@ export class CareService {
         }))
       )
         throw new NotFoundException();
+      if (d.calfOrigin || d.motherId || d.birthWeightKg) {
+        if (!this.config.CALVES_ENABLED)
+          throw new ServiceUnavailableException();
+        if (
+          !d.calfOrigin ||
+          !["cattle", "buffalo"].includes(d.species) ||
+          (d.birthWeightKg != null && Number(d.birthWeightKg) <= 0)
+        )
+          throw new BadRequestException();
+        if (d.motherId) {
+          await this.lock(tx, d.motherId);
+          const mother = await tx.animal.findFirst({
+            where: {
+              id: d.motherId,
+              ownerId: p.userId,
+              farmId: d.farmId,
+              sex: "female",
+              species: d.species,
+              status: "ACTIVE",
+              birthDate: { lt: birth },
+            },
+          });
+          if (!mother) throw new NotFoundException();
+          const young = await tx.$queryRaw<Array<{ animal_id: string }>>`
+            SELECT animal_id FROM palito.calves WHERE animal_id=${mother.id}::uuid AND matured_at IS NULL`;
+          if (young.length) throw new ConflictException();
+        }
+      }
       const animal = await tx.animal.create({
         data: {
           farmId: d.farmId,
@@ -454,6 +507,12 @@ export class CareService {
           estimateMinor: amount,
         },
       });
+      if (d.calfOrigin) {
+        await tx.$executeRaw`INSERT INTO palito.calves(animal_id,mother_id,origin,birth_weight)
+          VALUES (${animal.id}::uuid,${d.motherId ?? null}::uuid,${d.calfOrigin},${d.birthWeightKg ?? null}::numeric)`;
+        await tx.$executeRaw`INSERT INTO palito.growth_measurements(animal_id,version,kg)
+          VALUES (${animal.id}::uuid,${animal.version},${d.weightKg}::numeric)`;
+      }
       await tx.ownershipHistory.create({
         data: {
           animalId: animal.id,
@@ -472,7 +531,48 @@ export class CareService {
         where: { id: animal.farmId },
         select: { name: true, district: true, address: true },
       });
-      return json({ animal, farm });
+      const vaccines = this.config.VACCINES_ENABLED
+        ? await tx.$queryRaw<
+            Array<{
+              id: string;
+              vaccine: string;
+              verified: boolean;
+              administered: string | null;
+              due: Date | null;
+              enabled: boolean | null;
+            }>
+          >`
+        SELECT r.id,coalesce(v.vaccine,r.note) AS vaccine,r.source='VET' AS verified,
+          CASE WHEN v.record_id IS NULL THEN (r.signed_at AT TIME ZONE 'Asia/Dhaka')::date::text
+               ELSE v.administered_on::text END AS administered,
+          COALESCE(v.next_due,m.due_at) AS due,m.enabled
+        FROM palito.health_records r LEFT JOIN palito.vaccine_entries v ON r.id=v.record_id
+        LEFT JOIN palito.care_reminders m ON m.record_id=r.id
+        WHERE r.animal_id=${id}::uuid AND (v.record_id IS NOT NULL OR r.kind='vaccination')
+        ORDER BY r.created_at DESC`
+        : undefined;
+      if (!this.config.CALVES_ENABLED || animal.ownerId !== p.userId)
+        return json({ animal, farm, vaccines, calf:undefined, growth:undefined, offspring:undefined });
+      const [calf] = await tx.$queryRaw<
+        Array<{
+          origin: string;
+          mother: string | null;
+          birthWeight: string | null;
+          maturedAt: Date | null;
+        }>
+      >`
+        SELECT c.origin,c.birth_weight::text AS "birthWeight",c.matured_at AS "maturedAt",m.name AS mother
+        FROM palito.calves c LEFT JOIN palito.animals m ON c.mother_id=m.id AND m.owner_id=${p.userId}::uuid
+        WHERE c.animal_id=${id}::uuid`;
+      const offspring = await tx.$queryRaw<Array<{ id: string; name: string }>>`
+        SELECT a.id,a.name FROM palito.calves c JOIN palito.animals a ON c.animal_id=a.id
+        WHERE c.mother_id=${id}::uuid AND a.owner_id=${p.userId}::uuid ORDER BY a.birth_date DESC`;
+      const growth = calf
+        ? await tx.$queryRaw<Array<{ kg: string; measuredAt: Date }>>`
+        SELECT kg::text AS kg,measured_at AS "measuredAt" FROM palito.growth_measurements
+        WHERE animal_id=${id}::uuid ORDER BY version DESC`
+        : [];
+      return json({ animal, farm, calf, offspring, growth, vaccines });
     });
   }
   async records(p: AccountPrincipal, id: string, q: PageDto) {
@@ -569,7 +669,28 @@ export class CareService {
           },
         });
         if (!changed.count) throw new ConflictException();
-        await this.event(tx, p, id, "ANIMAL_EDITED");
+        if (d.mature) {
+          if (!this.config.CALVES_ENABLED)
+            throw new ServiceUnavailableException();
+          const count =
+            await tx.$executeRaw`UPDATE palito.calves SET matured_at=now()
+            WHERE animal_id=${id}::uuid AND matured_at IS NULL`;
+          if (!count) throw new ConflictException();
+        }
+        if (
+          this.config.CALVES_ENABLED &&
+          Number(animal.weightKg) !== Number(d.weightKg)
+        ) {
+          await tx.$executeRaw`INSERT INTO palito.growth_measurements(animal_id,version,kg)
+            SELECT animal_id,${version + 1}::int,${d.weightKg}::numeric FROM palito.calves WHERE animal_id=${id}::uuid`;
+        }
+        await this.event(
+          tx,
+          p,
+          id,
+          "ANIMAL_EDITED",
+          d.mature ? { mature: true } : {},
+        );
         return { id, version: version + 1 };
       },
     );
@@ -589,6 +710,9 @@ export class CareService {
       async (tx) => {
         await this.lock(tx, id);
         const animal = await this.patient(tx, p, id, true);
+        const commitments = await tx.$queryRaw<Array<{ animal_id: string }>>`
+          SELECT animal_id FROM palito.project_animals WHERE animal_id=${id}::uuid AND NOT released`;
+        if (commitments.length) throw new ConflictException();
         if (
           animal.status !== "ACTIVE" ||
           (await tx.appointment.count({
@@ -603,6 +727,523 @@ export class CareService {
         if (!changed.count) throw new ConflictException();
         await this.event(tx, p, id, "ANIMAL_ARCHIVED", { reason });
         return { id, version: version + 1 };
+      },
+    );
+  }
+  private partnerships() {
+    if (
+      !this.config.PARTNERSHIPS_ENABLED ||
+      this.config.DEPLOYMENT_TIER === "production"
+    )
+      throw new ServiceUnavailableException();
+  }
+  private async reviewAdmin(tx: Tx, p: AccountPrincipal) {
+    if (
+      !p.memberships.some((m) => m.role === "ADMIN") ||
+      !(await tx.membership.findFirst({
+        where: {
+          userId: p.userId,
+          role: "ADMIN",
+          status: "ACTIVE",
+          organization: { kind: "PLATFORM", status: "ACTIVE" },
+        },
+      }))
+    )
+      throw new ForbiddenException();
+  }
+  applyInvestor(p: AccountPrincipal, key: string | undefined) {
+    this.partnerships();
+    return this.command(p, key, "investor.apply", {}, async (tx) => {
+      const created = await tx.$executeRaw`INSERT INTO palito.investors(user_id)
+        SELECT user_id FROM palito.local_areas WHERE user_id=${p.userId}::uuid ON CONFLICT DO NOTHING`;
+      if (!created) throw new ConflictException();
+      return { status: "pending" };
+    });
+  }
+  reviewInvestor(
+    p: AccountPrincipal,
+    key: string | undefined,
+    id: string,
+    d: InvestorReviewDto,
+  ) {
+    this.partnerships();
+    return this.command(p, key, "investor.review", { id, d }, async (tx) => {
+      await this.reviewAdmin(tx, p);
+      if (id === p.userId) throw new ForbiddenException();
+      const updated =
+        await tx.$executeRaw`UPDATE palito.investors SET reviewed_by=${p.userId}::uuid,status=${d.decision}
+        WHERE user_id=${id}::uuid AND status='pending'`;
+      if (!updated) throw new ConflictException();
+      await tx.auditEvent.create({
+        data: {
+          actorId: p.userId,
+          actorKind: "USER",
+          action: "INVESTOR_REVIEW",
+          targetKind: "INVESTOR",
+          targetId: id,
+          metadata: { decision: d.decision },
+        },
+      });
+      return { id };
+    });
+  }
+  private projectScope(user: string) {
+    return Prisma.sql`(j.farmer_id=${user}::uuid OR j.investor_id=${user}::uuid OR
+      (j.stage='open' AND EXISTS(SELECT 1 FROM palito.investors i JOIN palito.local_areas l ON l.user_id=i.user_id
+        WHERE i.user_id=${user}::uuid AND i.status='approved' AND l.district=j.district)))`;
+  }
+  async projects(p: AccountPrincipal) {
+    this.partnerships();
+    return this.db.prisma.$transaction(async (tx) => {
+      const user = p.userId;
+      const [me] = await tx.$queryRaw<
+        Array<{ status: string | null; district: string }>
+      >`
+        SELECT i.status,l.district FROM palito.local_areas l LEFT JOIN palito.investors i ON i.user_id=l.user_id
+        WHERE l.user_id=${user}::uuid`;
+      const admin = p.memberships.some((m) => m.role === "ADMIN");
+      if (admin) await this.reviewAdmin(tx, p);
+      const pending = admin
+        ? await tx.$queryRaw`SELECT u.id,u.display_name AS name,l.district FROM palito.investors i
+        JOIN palito.users u ON i.user_id=u.id JOIN palito.local_areas l ON l.user_id=u.id
+        WHERE i.status='pending' AND u.status='ACTIVE' AND u.id<>${user}::uuid ORDER BY u.id LIMIT 100`
+        : [];
+      const items = await tx.$queryRaw`
+        SELECT j.id,j.title,j.stage,j.terms,j.months,j.district,j.requested::text,j.contribution::text,j.version,
+          j.farmer_id=${user}::uuid AS mine,j.photo_id IS NOT NULL AS photo,
+          (SELECT count(*)::int FROM palito.project_animals a WHERE a.project_id=j.id) AS animals,
+          (SELECT display_name FROM palito.users WHERE id=j.farmer_id) AS farmer,
+          (SELECT display_name FROM palito.users WHERE id=j.investor_id) AS investor,
+          EXISTS(SELECT 1 FROM palito.project_interest s WHERE s.project_id=j.id AND s.investor_id=${user}::uuid) AS interested,
+          CASE WHEN j.farmer_id=${user}::uuid AND j.stage='open' THEN
+            (SELECT json_agg(json_build_object('id',u.id,'name',u.display_name)) FROM palito.project_interest s
+              JOIN palito.users u ON s.investor_id=u.id WHERE s.project_id=j.id AND u.status='ACTIVE') END AS applicants,
+          CASE WHEN j.stage IN ('active','finished') THEN
+            (SELECT json_agg(json_build_object('kind',t.kind,'note',t.note,'amount',t.amount::text,'date',t.created_at)
+             ORDER BY t.created_at DESC) FROM palito.project_updates t WHERE t.project_id=j.id) END AS updates
+        FROM palito.projects j WHERE ${this.projectScope(user)}
+        ORDER BY (j.farmer_id=${user}::uuid OR coalesce(j.investor_id=${user}::uuid,false)) DESC,j.created_at DESC LIMIT 100`;
+      return { me: me ?? null, pending, items };
+    });
+  }
+  async projectPhoto(p: AccountPrincipal, id: string) {
+    this.partnerships();
+    const [photo] = await this.db.prisma.$queryRaw<
+      Array<{ bytes: Uint8Array }>
+    >`
+      SELECT f.bytes FROM palito.projects j JOIN palito.private_files f ON f.id=j.photo_id
+        JOIN palito.animals a ON a.id=f.animal_id AND a.owner_id=j.farmer_id
+      WHERE j.id=${id}::uuid AND ${this.projectScope(p.userId)} AND f.status='READY' AND f.purpose='animal-photo'
+        AND f.owner_at_upload_id=j.farmer_id AND f.bytes IS NOT NULL`;
+    if (!photo) throw new NotFoundException();
+    return sharp(photo.bytes)
+      .resize({ width: 720, withoutEnlargement: true })
+      .png()
+      .toBuffer();
+  }
+  propose(p: AccountPrincipal, key: string | undefined, d: ProposalDto) {
+    this.partnerships();
+    return this.command(p, key, "project.create", d, async (tx) => {
+      const user = p.userId,
+        id = randomUUID();
+      if (
+        !(await tx.farm.findFirst({ where: { id: d.farmId, ownerId: user } }))
+      )
+        throw new NotFoundException();
+      const ids = [...new Set(d.animalIds)].sort();
+      if (ids.length !== d.animalIds.length) throw new BadRequestException();
+      for (const animalId of ids) {
+        await this.lock(tx, animalId);
+        const animal = await this.patient(tx, p, animalId, true);
+        if (
+          animal.status !== "ACTIVE" ||
+          animal.farmId !== d.farmId ||
+          (await tx.collateralReservation.findFirst({
+            where: { animalId, status: { in: ["ACTIVE", "HELD"] } },
+          }))
+        )
+          throw new ConflictException();
+      }
+      if (
+        d.photoId &&
+        !(await tx.privateFile.findFirst({
+          where: {
+            id: d.photoId,
+            ownerAtUploadId: user,
+            status: "READY",
+            purpose: "animal-photo",
+            animal: { farmId: d.farmId, ownerId: user },
+          },
+        }))
+      )
+        throw new NotFoundException();
+      const created = await tx.$executeRaw`INSERT INTO palito.projects
+        (id,farmer_id,district,farm_id,title,requested,contribution,terms,months,photo_id)
+        SELECT ${id}::uuid,user_id,district,${d.farmId}::uuid,${d.title.trim()},${d.requested}::bigint,
+        ${d.contribution}::bigint,${d.terms.trim()},${d.months},${d.photoId ?? null}::uuid FROM palito.local_areas WHERE user_id=${user}::uuid`;
+      if (!created) throw new ConflictException();
+      for (const animalId of ids) {
+        const linked =
+          await tx.$executeRaw`INSERT INTO palito.project_animals(project_id,animal_id)
+          VALUES (${id}::uuid,${animalId}::uuid) ON CONFLICT DO NOTHING`;
+        if (!linked) throw new ConflictException();
+      }
+      return { id, version: 1 };
+    });
+  }
+  projectAction(
+    p: AccountPrincipal,
+    key: string | undefined,
+    id: string,
+    version: number,
+    d: ProjectActionDto,
+  ) {
+    this.partnerships();
+    return this.command(
+      p,
+      key,
+      "project.action",
+      { id, version, d },
+      async (tx) => {
+        const user = p.userId;
+        const [row] = await tx.$queryRaw<
+          Array<{
+            version: number;
+            stage: string;
+            owner: string;
+            partner: string | null;
+            district: string;
+          }>
+        >`
+        SELECT j.version,j.stage,j.farmer_id AS owner,j.investor_id AS partner,j.district FROM palito.projects j
+        WHERE j.id=${id}::uuid AND ${this.projectScope(user)} FOR UPDATE`;
+        if (!row) throw new NotFoundException();
+        if (row.version !== version) throw new ConflictException();
+        const owner = row.owner === user;
+        const action = d.action;
+        if (action === "interest") {
+          if (owner || row.stage !== "open") throw new ForbiddenException();
+          const created =
+            await tx.$executeRaw`INSERT INTO palito.project_interest(project_id,investor_id)
+          VALUES (${id}::uuid,${user}::uuid) ON CONFLICT DO NOTHING`;
+          if (!created) throw new ConflictException();
+        } else if (action === "accept" || action === "cancel") {
+          if (!owner || row.stage !== "open") throw new ForbiddenException();
+          if (action === "accept") {
+            if (!d.investorId) throw new BadRequestException();
+            const matched =
+              await tx.$executeRaw`UPDATE palito.projects SET stage='active',investor_id=${d.investorId}::uuid,version=version+1
+            WHERE id=${id}::uuid AND EXISTS(SELECT 1 FROM palito.project_interest s
+              JOIN palito.investors i ON i.user_id=s.investor_id JOIN palito.users u ON u.id=i.user_id
+              JOIN palito.local_areas l ON l.user_id=i.user_id
+              WHERE s.project_id=${id}::uuid AND s.investor_id=${d.investorId}::uuid AND l.district=${row.district}
+                AND i.status='approved' AND u.status='ACTIVE')`;
+            if (!matched) throw new ConflictException();
+          } else
+            await tx.$executeRaw`UPDATE palito.projects SET stage='cancelled',version=version+1 WHERE id=${id}::uuid`;
+        } else {
+          if (
+            row.stage !== "active" ||
+            (!owner && row.partner !== user) ||
+            (action === "outcome" && !owner)
+          )
+            throw new ForbiddenException();
+          if (
+            !d.note?.trim() ||
+            (action === "expense" && (!d.amount || BigInt(d.amount) === 0n))
+          )
+            throw new BadRequestException();
+          await tx.$executeRaw`INSERT INTO palito.project_updates(project_id,actor_id,kind,note,amount)
+          VALUES (${id}::uuid,${user}::uuid,${action},${d.note.trim()},${d.amount ?? null}::bigint)`;
+          await tx.$executeRaw`UPDATE palito.projects SET version=version+1,stage=${action === "outcome" ? "finished" : "active"} WHERE id=${id}::uuid`;
+        }
+        if (action === "outcome" || action === "cancel")
+          await tx.$executeRaw`UPDATE palito.project_animals SET released=true WHERE project_id=${id}::uuid`;
+        await tx.auditEvent.create({
+          data: {
+            actorId: user,
+            actorKind: "USER",
+            action: "PROJECT_ACTION",
+            targetKind: "PROJECT",
+            targetId: id,
+            metadata: { action, version },
+          },
+        });
+        return { id };
+      },
+    );
+  }
+  pushDevice(p: AccountPrincipal, key: string | undefined, d: PushDeviceDto) {
+    if (!this.config.PUSH_PILOT_ENABLED && d.enabled)
+      throw new ServiceUnavailableException();
+    return this.command(p, key, "push.device", d, async (tx) => {
+      if (!d.enabled) {
+        await tx.pushDevice.deleteMany({
+          where: { token: d.token, userId: p.userId },
+        });
+      } else {
+        const prefs = await tx.notificationPreference.findUnique({
+          where: { userId: p.userId },
+        });
+        if (!prefs?.pushEnabled) throw new ForbiddenException();
+        const data = {
+          userId: p.userId,
+          spoken: d.spoken,
+          updatedAt: new Date(),
+        };
+        await tx.pushDevice.upsert({
+          where: { token: d.token },
+          update: data,
+          create: { ...data, token: d.token },
+        });
+      }
+      return { enabled: d.enabled, handle: createHash("sha256").update(d.token).digest("hex") };
+    });
+  }
+  revokeDevice(p: AccountPrincipal, key: string | undefined, handle: string) {
+    return this.command(p, key, "push.revoke", { handle }, async (tx) => {
+      await tx.$executeRaw`DELETE FROM palito.push_devices WHERE user_id=${p.userId}::uuid
+        AND encode(sha256(convert_to(token,'UTF8')), 'hex')=${handle}`;
+      return { enabled: false };
+    });
+  }
+  async areas(p: AccountPrincipal) {
+    if (!this.config.AREA_ALERTS_ENABLED && !this.config.PARTNERSHIPS_ENABLED)
+      throw new ServiceUnavailableException();
+    const [current] = await this.db.prisma.$queryRaw<
+      Array<{ area: string; version: number }>
+    >`
+      SELECT area,version FROM palito.local_areas WHERE user_id=${p.userId}::uuid`;
+    return { items: areas, current: current ?? null };
+  }
+  setArea(p: AccountPrincipal, key: string | undefined, d: AreaDto) {
+    if (!this.config.AREA_ALERTS_ENABLED && !this.config.PARTNERSHIPS_ENABLED)
+      throw new ServiceUnavailableException();
+    const area = areas.find((a) => a.code === d.area);
+    if (!area) throw new BadRequestException();
+    return this.command(p, key, "area.set", d, async (tx) => {
+      const count =
+        d.version === 0
+          ? await tx.$executeRaw`INSERT INTO palito.local_areas(user_id,area,district)
+          VALUES (${p.userId}::uuid,${area.code},${area.district}) ON CONFLICT DO NOTHING`
+          : await tx.$executeRaw`UPDATE palito.local_areas SET area=${area.code},district=${area.district},version=version+1
+          WHERE user_id=${p.userId}::uuid AND version=${d.version}`;
+      if (!count) throw new ConflictException();
+      return { version: d.version + 1 };
+    });
+  }
+  async warnings(p: AccountPrincipal) {
+    if (!this.config.AREA_ALERTS_ENABLED)
+      throw new ServiceUnavailableException();
+    const items = await this.db.prisma.$queryRaw`
+      SELECT o.id,o.area,o.district,o.district_wide AS "districtWide",o.vet_id=${p.userId}::uuid AS mine,
+        r.state,r.version,r.species,r.disease,r.precaution,r.severity,r.issued_at AS "issuedAt"
+      FROM palito.outbreaks o
+      JOIN LATERAL (SELECT * FROM palito.outbreak_revisions WHERE outbreak_id=o.id ORDER BY version DESC LIMIT 1) r ON true
+      LEFT JOIN palito.local_areas a ON a.user_id=${p.userId}::uuid
+      WHERE o.vet_id=${p.userId}::uuid OR (o.district=a.district AND (o.district_wide OR o.area=a.area))
+      ORDER BY r.issued_at DESC LIMIT 100`;
+    return { items };
+  }
+  publishWarning(
+    p: AccountPrincipal,
+    key: string | undefined,
+    d: WarningDto,
+    id?: string,
+    version = 0,
+  ) {
+    if (!this.config.AREA_ALERTS_ENABLED)
+      throw new ServiceUnavailableException();
+    const area = areas.find((a) => a.code === d.area);
+    const closed = ["resolved", "withdrawn"].includes(d.state);
+    if (!area || (!id && closed)) throw new BadRequestException();
+    return this.command(
+      p,
+      key,
+      "warning.publish",
+      { id: id ?? null, version, d },
+      async (tx) => {
+        await this.vet(tx, p);
+        const uuid = id ?? randomUUID();
+        if (id) {
+          const [before] = await tx.$queryRaw<
+            Array<{ version: number; state: string }>
+          >`
+          SELECT r.version,r.state FROM palito.outbreaks o JOIN palito.outbreak_revisions r ON o.id=r.outbreak_id
+          WHERE o.id=${id}::uuid AND o.vet_id=${p.userId}::uuid AND o.area=${d.area}
+          AND o.district_wide=${d.districtWide} ORDER BY r.version DESC LIMIT 1`;
+          if (!before) throw new NotFoundException();
+          if (
+            before.version !== version ||
+            ["resolved", "withdrawn"].includes(before.state)
+          )
+            throw new ConflictException();
+        } else {
+          await tx.$executeRaw`INSERT INTO palito.outbreaks(id,vet_id,area,district,district_wide)
+          VALUES (${uuid}::uuid,${p.userId}::uuid,${area.code},${area.district},${d.districtWide})`;
+        }
+        const inserted =
+          await tx.$executeRaw`INSERT INTO palito.outbreak_revisions
+        (outbreak_id,version,state,disease,species,severity,precaution,private_finding)
+        VALUES (${uuid}::uuid,${version + 1},${d.state},${d.disease},${d.species},${d.severity},${d.precaution},${d.finding.trim()})
+        ON CONFLICT DO NOTHING`;
+        if (!inserted) throw new ConflictException();
+        await tx.auditEvent.create({
+          data: {
+            actorId: p.userId,
+            actorKind: "USER",
+            action: "WARNING_REVISION",
+            targetKind: "OUTBREAK",
+            targetId: uuid,
+            metadata: { version: version + 1, state: d.state },
+          },
+        });
+        await tx.$executeRaw`INSERT INTO palito.outbox_events(topic,dedupe_key,aggregate_kind,aggregate_id,payload)
+        SELECT ${closed ? "AREA_CLOSED" : "AREA_WARNING"}, ${"warning:" + uuid + ":" + (version + 1) + ":"}||a.user_id::text,
+          'outbreak',${uuid}::uuid,jsonb_build_object('recipientId',a.user_id,'linkKind','outbreak','linkId',${uuid}::uuid)
+        FROM palito.local_areas a JOIN palito.users u ON a.user_id=u.id
+        WHERE u.status='ACTIVE' AND a.district=${area.district} AND (${d.districtWide} OR a.area=${area.code})
+        ON CONFLICT DO NOTHING`;
+        return { id: uuid, version: version + 1 };
+      },
+    );
+  }
+  async vaccineSchedule(p: AccountPrincipal) {
+    if (!this.config.VACCINES_ENABLED) throw new ServiceUnavailableException();
+    const items = await this.db.prisma.$queryRaw`
+      SELECT a.id,a.name,v.vaccine,m.due_at AS due FROM palito.care_reminders m
+      JOIN palito.vaccine_entries v ON v.record_id=m.record_id
+      JOIN palito.animals a ON a.id=m.animal_id
+      WHERE a.owner_id=${p.userId}::uuid AND m.owner_id=a.owner_id AND m.enabled AND a.status='ACTIVE'
+      ORDER BY m.due_at LIMIT 100`;
+    return { items };
+  }
+  reportVaccine(
+    p: AccountPrincipal,
+    id: string,
+    key: string | undefined,
+    d: VaccineReportDto,
+  ) {
+    if (!this.config.VACCINES_ENABLED) throw new ServiceUnavailableException();
+    return this.command(p, key, `animal.vaccine:${id}`, d, async (tx) => {
+      await this.lock(tx, id);
+      const animal = await this.patient(tx, p, id, true);
+      if (animal.status !== "ACTIVE") throw new ConflictException();
+      let given: Date;
+      try {
+        given = dateOnly(d.administeredOn);
+      } catch {
+        throw new BadRequestException();
+      }
+      if (given < animal.birthDate || given.getTime() > Date.now() + 21600000)
+        throw new BadRequestException();
+      const record = await tx.healthRecord.create({
+        data: {
+          animalId: id,
+          authorId: p.userId,
+          kind: "observation",
+          source: "FARMER",
+          note: "Self-reported vaccination: " + d.vaccine.trim(),
+        },
+      });
+      await tx.$executeRaw`INSERT INTO palito.vaccine_entries(record_id,animal_id,vaccine,administered_on)
+        VALUES (${record.id}::uuid,${id}::uuid,${d.vaccine.trim()},${d.administeredOn}::date)`;
+      await this.event(tx, p, id, "OBSERVATION_RECORDED", {
+        recordId: record.id,
+      });
+      return { id: record.id };
+    });
+  }
+  vaccineVisit(
+    p: AccountPrincipal,
+    id: string,
+    key: string | undefined,
+    version: number,
+    d: VaccineVisitDto,
+  ) {
+    if (!this.config.VACCINES_ENABLED) throw new ServiceUnavailableException();
+    return this.command(
+      p,
+      key,
+      `consultation.complete:${id}`,
+      { version, vaccineVisit: d },
+      async (tx) => {
+        const before = await tx.appointment.findUnique({ where: { id } });
+        if (!before) throw new NotFoundException();
+        await this.lock(tx, before.animalId);
+        await this.vet(tx, p);
+        const row = await this.appointment(tx, p, id);
+        if (row.vetId !== p.userId) throw new NotFoundException();
+        const animalId = row.animalId;
+        await this.patient(tx, p, animalId);
+        if (
+          !(await tx.careGrant.findFirst({
+            where: {
+              appointmentId: id,
+              farmerId: row.farmerId,
+              revokedAt: null,
+              expiresAt: { gt: new Date() },
+            },
+          }))
+        )
+          throw new NotFoundException();
+        const due = d.nextDue ? instant(d.nextDue) : null;
+        if (
+          (!due && !d.administered) ||
+          (due &&
+            (due.getTime() <= Date.now() ||
+              due.getTime() > Date.now() + 366 * 86400000))
+        )
+          throw new BadRequestException();
+        const changed = await tx.appointment.updateMany({
+          where: { id, version, status: "IN_PROGRESS" },
+          data: { status: "COMPLETED", version: { increment: 1 } },
+        });
+        if (!changed.count) throw new ConflictException();
+        const vaccine = d.vaccine.trim();
+        const record = await tx.healthRecord.create({
+          data: {
+            animalId,
+            appointmentId: id,
+            authorId: p.userId,
+            vetId: p.userId,
+            source: "VET",
+            signedAt: new Date(),
+            kind: d.administered ? "vaccination" : "observation",
+            note: (d.administered ? "Administered: " : "Scheduled: ") + vaccine,
+          },
+        });
+        await tx.$executeRaw`UPDATE palito.care_reminders m SET enabled=false,version=m.version+1
+        FROM palito.vaccine_entries v WHERE m.record_id=v.record_id AND v.animal_id=${animalId}::uuid
+          AND lower(v.vaccine)=lower(${vaccine}) AND m.enabled`;
+        await tx.$executeRaw`INSERT INTO palito.vaccine_entries(record_id,animal_id,vaccine,administered_on,next_due)
+        VALUES (${record.id}::uuid,${animalId}::uuid,${vaccine},
+          CASE WHEN ${d.administered} THEN (now() AT TIME ZONE 'Asia/Dhaka')::date END,${due}::timestamptz)`;
+        if (due)
+          await tx.careReminder.create({
+            data: {
+              animalId,
+              ownerId: row.farmerId,
+              recordId: record.id,
+              dueAt: due,
+            },
+          });
+        await this.event(tx, p, animalId, "CONSULTATION_COMPLETED", {
+          appointmentId: id,
+          recordId: record.id,
+        });
+        await OutboxWorkerService.enqueue(tx, {
+          topic: "VACCINE_UPDATED",
+          dedupeKey: "vaccine:" + record.id,
+          aggregateKind: "animal",
+          aggregateId: animalId,
+          payload: {
+            recipientId: row.farmerId,
+            linkKind: "animal",
+            linkId: animalId,
+          },
+        });
+        return { id, recordId: record.id, version: version + 1 };
       },
     );
   }
@@ -1336,18 +1977,22 @@ export class CareService {
   async prescriptions(p: AccountPrincipal, q: PageDto) {
     const { limit, after } = pageInput(q);
     return this.db.prisma.$transaction(async (tx) => {
-      const isVet = p.memberships.some((membership) => membership.role === "VET");
+      const isVet = p.memberships.some(
+        (membership) => membership.role === "VET",
+      );
       if (isVet) await this.vet(tx, p);
       const cursor = after
         ? Prisma.sql`AND (rx.created_at, rx.id) > (${after.createdAt}, ${after.id}::uuid)`
         : Prisma.empty;
-      const rows = await tx.$queryRaw<{
-        id: string;
-        createdAt: Date;
-        signedAt: Date;
-        animalName: string;
-        animalTag: string;
-      }[]>`
+      const rows = await tx.$queryRaw<
+        {
+          id: string;
+          createdAt: Date;
+          signedAt: Date;
+          animalName: string;
+          animalTag: string;
+        }[]
+      >`
         SELECT rx.id, rx.created_at AS "createdAt", rx.signed_at AS "signedAt",
                animal.name AS "animalName", animal.tag AS "animalTag"
         FROM palito.prescriptions rx

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import {
   AppState,
   Button,
@@ -11,7 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Link, useFocusEffect } from "expo-router";
+import { Link, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
@@ -30,6 +30,11 @@ import {
   type CareView,
 } from "@palito/shared";
 import { colors } from "@/theme";
+const PushDevice = lazy(() => import("./push.native"));
+const VoicePanel = lazy(() => import("./voice.native"));
+const DictationButton = lazy(() =>
+  import("./voice.native").then((m) => ({ default: m.DictationButton })),
+);
 const transport: CareTransport = async <T,>(
   path: string,
   r: CareRequest = {},
@@ -62,7 +67,14 @@ const transport: CareTransport = async <T,>(
 const styles = StyleSheet.create({
   page: { padding: 20, gap: 16, backgroundColor: colors.brandPale },
   sections: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  section: { borderRadius: 8, borderWidth: 1, borderColor: colors.brand, minHeight: 44, justifyContent: "center", paddingHorizontal: 10 },
+  section: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.brand,
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 10,
+  },
   selected: { backgroundColor: colors.brandDark },
   card: { padding: 16, gap: 12, backgroundColor: "white", borderRadius: 14 },
   title: { fontSize: 24, fontWeight: "700", color: "#145734" },
@@ -100,6 +112,21 @@ function EntryForm({
       {fields.map((field) => (
         <View key={field.key} style={{ gap: 8 }}>
           <Text style={styles.text}>{field.label}</Text>
+          {workspace.view.profile?.features?.voice &&
+            ["text", "multiline", "number"].includes(field.type ?? "text") && (
+              <Suspense fallback={null}>
+                <DictationButton
+                  label={field.label}
+                  numeric={field.type === "number"}
+                  onText={(value) =>
+                    setValues((previous) => ({
+                      ...previous,
+                      [field.key]: value,
+                    }))
+                  }
+                />
+              </Suspense>
+            )}
           {field.type === "check" ? (
             <Switch
               accessibilityLabel={field.label}
@@ -175,36 +202,62 @@ function EntryForm({
     </View>
   );
 }
-export default function CareScreen({ operations = false }: { operations?: boolean }) {
+export default function CareScreen({
+  operations = false,
+}: {
+  operations?: boolean;
+}) {
   const [view, setView] = useState<CareView>(careInitialView);
   const [workspace] = useState(
-    () => new (operations ? AdminWorkspace : CareWorkspace)(transport, randomUUID, (v) => setView(v)),
+    () =>
+      new (operations ? AdminWorkspace : CareWorkspace)(
+        transport,
+        randomUUID,
+        (v) => setView(v),
+      ),
   );
+  const { inbox } = useLocalSearchParams<{ inbox?: string }>();
+  const opened = useRef<string | undefined>(undefined);
   const picking = useRef(false);
-  useFocusEffect(useCallback(() => {
-    const active = () => AppState.currentState !== "background" && AppState.currentState !== "inactive";
-    const load = () => {
-      if (active() && !picking.current && getAuth().currentUser)
-        void workspace.act(() => workspace.home());
-    };
-    const unsubscribe = onAuthStateChanged(getAuth(), () => {
-      workspace.clear();
-      load();
-    });
-    const listener = AppState.addEventListener("change", (state) => {
-      if (state === "active") load();
-      else workspace.clear();
-    });
-    const interval = setInterval(() => {
-      if (active() && !picking.current) void workspace.refresh();
-    }, CARE_REFRESH_MS);
-    return () => {
-      unsubscribe();
-      listener.remove();
-      clearInterval(interval);
-      workspace.clear();
-    };
-  }, [workspace]));
+  useFocusEffect(
+    useCallback(() => {
+      const active = () =>
+        AppState.currentState !== "background" &&
+        AppState.currentState !== "inactive";
+      const load = () => {
+        if (active() && !picking.current && getAuth().currentUser)
+          void workspace.act(async () => {
+            await workspace.home();
+            if (
+              !operations &&
+              inbox &&
+              opened.current !== inbox &&
+              workspace.view.profile?.features?.push
+            ) {
+              await workspace.notifications();
+              opened.current = inbox;
+            }
+          });
+      };
+      const unsubscribe = onAuthStateChanged(getAuth(), () => {
+        workspace.clear();
+        load();
+      });
+      const listener = AppState.addEventListener("change", (state) => {
+        if (state === "active") load();
+        else workspace.clear();
+      });
+      const interval = setInterval(() => {
+        if (active() && !picking.current) void workspace.refresh();
+      }, CARE_REFRESH_MS);
+      return () => {
+        unsubscribe();
+        listener.remove();
+        clearInterval(interval);
+        workspace.clear();
+      };
+    }, [workspace, inbox, operations]),
+  );
   async function image() {
     const id = view.uploadAnimalId,
       uid = getAuth().currentUser?.uid;
@@ -215,7 +268,9 @@ export default function CareScreen({ operations = false }: { operations?: boolea
       quality: 0.7,
       exif: false,
       allowsMultipleSelection: false,
-    }).finally(() => { picking.current = false; });
+    }).finally(() => {
+      picking.current = false;
+    });
     if (selected.canceled) {
       if (getAuth().currentUser?.uid === uid)
         await workspace.act(() => workspace.passport(id));
@@ -257,9 +312,15 @@ export default function CareScreen({ operations = false }: { operations?: boolea
                 accessibilityState={{ selected, disabled: view.busy }}
                 disabled={view.busy}
                 style={[styles.section, selected && styles.selected]}
-                onPress={() => void workspace.act(() => workspace.home(section.id))}
+                onPress={() =>
+                  void workspace.act(() => workspace.home(section.id))
+                }
               >
-                <Text style={{ color: selected ? colors.surface : colors.brandDark }}>
+                <Text
+                  style={{
+                    color: selected ? colors.surface : colors.brandDark,
+                  }}
+                >
                   {section.label}
                 </Text>
               </Pressable>
@@ -270,8 +331,21 @@ export default function CareScreen({ operations = false }: { operations?: boolea
       <Text accessibilityRole="header" style={styles.title}>
         {view.title}
       </Text>
+      {view.profile?.features?.voice && (
+        <Suspense fallback={null}>
+          <VoicePanel
+            view={view}
+            workspace={workspace}
+            operations={operations}
+          />
+        </Suspense>
+      )}
       <Button
-        title={operations ? "তথ্য আনুন · Refresh administration" : "তথ্য আনুন · Load / refresh care"}
+        title={
+          operations
+            ? "তথ্য আনুন · Refresh administration"
+            : "তথ্য আনুন · Load / refresh care"
+        }
         disabled={view.busy}
         onPress={() => void workspace.act(() => workspace.home())}
       />
@@ -294,6 +368,12 @@ export default function CareScreen({ operations = false }: { operations?: boolea
           onPress={a.run}
         />
       ))}
+      {view.profile?.features?.push &&
+        view.form?.fields.some((f) => f.key === "pushEnabled") && (
+          <Suspense fallback={null}>
+            <PushDevice workspace={workspace} />
+          </Suspense>
+        )}
       {view.form && (
         <EntryForm
           key={view.form.title}

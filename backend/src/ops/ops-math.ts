@@ -49,6 +49,27 @@ export function minimalNotificationCopy(
   topic: string,
 ): MinimalNotificationTemplate {
   switch (topic) {
+    case "AREA_WARNING":
+      return {
+        category: "AREA_WARNING",
+        title: "এলাকায় রোগের সতর্কতা · Local disease warning",
+        body: "বিস্তারিত জানতে পালিতো খুলুন। · Open Palito to review the local warning.",
+        urgent: true,
+      };
+    case "AREA_CLOSED":
+      return {
+        category: "AREA_WARNING",
+        title: "সতর্কতা শেষ · Warning closed",
+        body: "এলাকার সতর্কতা হালনাগাদ হয়েছে। · Check Palito for the latest status.",
+        urgent: true,
+      };
+    case "VACCINE_UPDATED":
+      return {
+        category: "CARE_REMINDER",
+        title: "টিকা কার্ড · Vaccine card",
+        body: "টিকার তথ্য হালনাগাদ হয়েছে। · Open the animal passport for details.",
+        urgent: false,
+      };
     case "CARE_REMINDER_DUE":
       return {
         category: "CARE_REMINDER",
@@ -96,7 +117,8 @@ export function minimalNotificationCopy(
     case "CONSULTATION_COMPLETED":
       return {
         category: "CARE_EVENT",
-        title: "পরামর্শ ও প্রেসক্রিপশন প্রস্তুত · Consultation & prescription ready",
+        title:
+          "পরামর্শ ও প্রেসক্রিপশন প্রস্তুত · Consultation & prescription ready",
         body: "পশুচিকিৎসক পরামর্শ সম্পন্ন করেছেন। অ্যাপে নিরাপদে প্রেসক্রিপশন দেখুন। · The veterinarian completed the consultation. Sign in to view the record.",
         urgent: false,
       };
@@ -133,14 +155,16 @@ export function minimalNotificationCopy(
     case "LOAN_GRACE_GRANTED":
       return {
         category: "LOAN",
-        title: "কিস্তির সময় বৃদ্ধি (স্যান্ডবক্স) · Sandbox installment grace granted",
+        title:
+          "কিস্তির সময় বৃদ্ধি (স্যান্ডবক্স) · Sandbox installment grace granted",
         body: "ব্যাংক পর্যালোচনার পর আপনার কিস্তির নির্ধারিত তারিখ বৃদ্ধি করা হয়েছে। · Your installment due date was extended after manual bank review.",
         urgent: false,
       };
     case "POLICY_SUBMITTED":
       return {
         category: "INSURANCE",
-        title: "বীমা আবেদন নথিভুক্ত (স্যান্ডবক্স) · Sandbox policy application submitted",
+        title:
+          "বীমা আবেদন নথিভুক্ত (স্যান্ডবক্স) · Sandbox policy application submitted",
         body: "আপনার পশুর বীমা আবেদন পর্যালোচনার জন্য জমা হয়েছে। · Your livestock insurance policy application was submitted.",
         urgent: false,
       };
@@ -154,42 +178,48 @@ export function minimalNotificationCopy(
     case "POLICY_ACTIVATED":
       return {
         category: "INSURANCE",
-        title: "বীমা পলিসি সক্রিয় (স্যান্ডবক্স) · Sandbox policy coverage active",
+        title:
+          "বীমা পলিসি সক্রিয় (স্যান্ডবক্স) · Sandbox policy coverage active",
         body: "প্রিমিয়াম নিশ্চিত হওয়ার পর আপনার স্যান্ডবক্স বীমা পলিসি সক্রিয় হয়েছে। · Your sandbox livestock insurance coverage is now active.",
         urgent: false,
       };
     case "CLAIM_SUBMITTED":
       return {
         category: "INSURANCE",
-        title: "বীমা দাবি জমা (স্যান্ডবক্স) · Sandbox insurance claim submitted",
+        title:
+          "বীমা দাবি জমা (স্যান্ডবক্স) · Sandbox insurance claim submitted",
         body: "প্রমাণসহ বীমা দাবি পর্যালোচনার জন্য নথিভুক্ত হয়েছে। · Your insurance claim and private evidence were recorded for review.",
         urgent: false,
       };
     case "CLAIM_REFERRED_TO_VET":
       return {
         category: "INSURANCE",
-        title: "বীমা দাবির ক্লিনিক্যাল মতামত অনুরোধ · Claim clinical review referral",
+        title:
+          "বীমা দাবির ক্লিনিক্যাল মতামত অনুরোধ · Claim clinical review referral",
         body: "একটি বীমা দাবির জন্য আপনার ক্লিনিক্যাল মতামত অনুরোধ করা হয়েছে। · An insurer referred a livestock claim for your clinical opinion.",
         urgent: false,
       };
     case "CLAIM_VET_REVIEWED":
       return {
         category: "INSURANCE",
-        title: "পশুচিকিৎসকের মতামত সংরক্ষিত · Veterinarian claim opinion recorded",
+        title:
+          "পশুচিকিৎসকের মতামত সংরক্ষিত · Veterinarian claim opinion recorded",
         body: "রেফারকৃত পশুচিকিৎসক বীমা দাবিতে ক্লিনিক্যাল মতামত যুক্ত করেছেন। · The referred veterinarian submitted a signed clinical opinion.",
         urgent: false,
       };
     case "CLAIM_DECIDED":
       return {
         category: "INSURANCE",
-        title: "বীমা দাবির সিদ্ধান্ত (স্যান্ডবক্স) · Sandbox claim decision updated",
+        title:
+          "বীমা দাবির সিদ্ধান্ত (স্যান্ডবক্স) · Sandbox claim decision updated",
         body: "আপনার স্যান্ডবক্স বীমা দাবির পর্যালোচনার সিদ্ধান্ত আপডেট হয়েছে। · A decision was recorded on your sandbox insurance claim.",
         urgent: false,
       };
     case "CLAIM_SETTLED":
       return {
         category: "INSURANCE",
-        title: "বীমা দাবি নিষ্পত্তি (স্যান্ডবক্স) · Sandbox claim settlement posted",
+        title:
+          "বীমা দাবি নিষ্পত্তি (স্যান্ডবক্স) · Sandbox claim settlement posted",
         body: "স্যান্ডবক্স বীমা দাবির অর্থ ঋণ সমন্বয় ও লেজারে নিষ্পত্তি হয়েছে (উত্তোলনযোগ্য অর্থ নয়)। · Sandbox claim settlement allocated debt-first in the ledger.",
         urgent: false,
       };
@@ -203,7 +233,8 @@ export function minimalNotificationCopy(
     case "DEVICE_ALERT_ESCALATION":
       return {
         category: "ESCALATION",
-        title: "৪ ঘণ্টার জরুরি সতর্কতা বৃদ্ধি · 4h overdue device alert escalation",
+        title:
+          "৪ ঘণ্টার জরুরি সতর্কতা বৃদ্ধি · 4h overdue device alert escalation",
         body: "টেলিমেট্রি সতর্কতা ৪ ঘণ্টার বেশি সময় ধরে নিশ্চিত করা হয়নি। দ্রুত পরীক্ষা করুন। · An open device alert was not acknowledged within 4 hours.",
         urgent: true,
       };
@@ -217,7 +248,8 @@ export function minimalNotificationCopy(
     case "ORDER_PAID":
       return {
         category: "COMMERCE",
-        title: "অর্ডার পেমেন্ট নিশ্চিত (স্যান্ডবক্স) · Sandbox order payment confirmed",
+        title:
+          "অর্ডার পেমেন্ট নিশ্চিত (স্যান্ডবক্স) · Sandbox order payment confirmed",
         body: "আপনার অর্ডারের পেমেন্ট স্যান্ডবক্স লেজারে সমন্বয় হয়েছে। · Your sandbox pharmacy order payment has been confirmed.",
         urgent: false,
       };
@@ -231,7 +263,8 @@ export function minimalNotificationCopy(
     case "ORDER_REFUNDED":
       return {
         category: "COMMERCE",
-        title: "অর্ডার বাতিল ও রিফান্ড (স্যান্ডবক্স) · Sandbox order cancelled & refunded",
+        title:
+          "অর্ডার বাতিল ও রিফান্ড (স্যান্ডবক্স) · Sandbox order cancelled & refunded",
         body: "বাতিলকৃত অর্ডারের অর্থ আপনার স্যান্ডবক্স ওয়ালেট লেজারে ফেরত দেওয়া হয়েছে। · Cancelled order funds were returned to your sandbox wallet ledger.",
         urgent: false,
       };

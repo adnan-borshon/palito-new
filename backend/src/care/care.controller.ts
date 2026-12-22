@@ -18,6 +18,15 @@ import type { AuthRequest } from "../platform/auth.js";
 import { CareService, revision } from "./care.service.js";
 import {
   AmendmentDto,
+  RevokeDeviceDto,
+  PushDeviceDto,
+  AreaDto,
+  WarningDto,
+  ProposalDto,
+  ProjectActionDto,
+  InvestorReviewDto,
+  VaccineReportDto,
+  VaccineVisitDto,
   AnimalDto,
   AnimalEditDto,
   BookingDto,
@@ -38,6 +47,108 @@ import {
 @Controller()
 export class CareController {
   constructor(private readonly care: CareService) {}
+  @Get("vaccination-schedule")
+  vaccineSchedule(@Req() r: AuthRequest) {
+    return this.care.vaccineSchedule(r.principal);
+  }
+  @Get("partnerships")
+  projects(@Req() r: AuthRequest) {
+    return this.care.projects(r.principal);
+  }
+  @Post("investors")
+  apply(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") k: string | undefined,
+  ) {
+    return this.care.applyInvestor(r.principal, k);
+  }
+  @Post("investors/:id/review")
+  review(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") k: string | undefined,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() d: InvestorReviewDto,
+  ) {
+    return this.care.reviewInvestor(r.principal, k, id, d);
+  }
+  @Post("partnerships")
+  propose(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") k: string | undefined,
+    @Body() d: ProposalDto,
+  ) {
+    return this.care.propose(r.principal, k, d);
+  }
+  @Post("partnerships/:id/actions")
+  projectAction(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") k: string | undefined,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Headers("if-match") v: string | undefined,
+    @Body() d: ProjectActionDto,
+  ) {
+    return this.care.projectAction(r.principal, k, id, revision(v), d);
+  }
+  @Get("partnerships/:id/photo")
+  async projectPhoto(
+    @Req() r: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Res() res: Response,
+  ) {
+    const bytes = await this.care.projectPhoto(r.principal, id);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.type("image/png").send(bytes);
+  }
+  @Post("me/push-device/revoke")
+  revokeDevice(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") k: string | undefined,
+    @Body() d: RevokeDeviceDto,
+  ) {
+    return this.care.revokeDevice(r.principal, k, d.handle);
+  }
+  @Post("me/push-device")
+  pushDevice(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") k: string | undefined,
+    @Body() d: PushDeviceDto,
+  ) {
+    return this.care.pushDevice(r.principal, k, d);
+  }
+  @Get("local-areas")
+  areas(@Req() r: AuthRequest) {
+    return this.care.areas(r.principal);
+  }
+  @Post("me/area")
+  area(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") key: string | undefined,
+    @Body() d: AreaDto,
+  ) {
+    return this.care.setArea(r.principal, key, d);
+  }
+  @Get("area-warnings")
+  warnings(@Req() r: AuthRequest) {
+    return this.care.warnings(r.principal);
+  }
+  @Post("area-warnings")
+  publish(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") key: string | undefined,
+    @Body() d: WarningDto,
+  ) {
+    return this.care.publishWarning(r.principal, key, d);
+  }
+  @Patch("area-warnings/:id")
+  revise(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") key: string | undefined,
+    @Body() d: WarningDto,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Headers("if-match") v: string | undefined,
+  ) {
+    return this.care.publishWarning(r.principal, key, d, id, revision(v));
+  }
   @Get("farms") farms(@Req() r: AuthRequest, @Query() q: PageDto) {
     return this.care.farms(r.principal, q);
   }
@@ -66,6 +177,25 @@ export class CareController {
     @Body() d: AnimalDto,
   ) {
     return this.care.createAnimal(r.principal, k, d);
+  }
+  @Post("animals/:id/vaccinations/reports")
+  reportVaccine(
+    @Req() r: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Headers("idempotency-key") key: string | undefined,
+    @Body() dto: VaccineReportDto,
+  ) {
+    return this.care.reportVaccine(r.principal, id, key, dto);
+  }
+  @Post("consultations/:id/vaccinations")
+  vaccineVisit(
+    @Req() r: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Headers("idempotency-key") key: string | undefined,
+    @Headers("if-match") v: string | undefined,
+    @Body() dto: VaccineVisitDto,
+  ) {
+    return this.care.vaccineVisit(r.principal, id, key, revision(v), dto);
   }
   @Get("animals/:id/passport") passport(
     @Req() r: AuthRequest,
@@ -211,7 +341,10 @@ export class CareController {
   ) {
     return this.care.complete(r.principal, id, k, revision(v), d);
   }
-  @Get("prescriptions") prescriptions(@Req() r: AuthRequest, @Query() q: PageDto) {
+  @Get("prescriptions") prescriptions(
+    @Req() r: AuthRequest,
+    @Query() q: PageDto,
+  ) {
     return this.care.prescriptions(r.principal, q);
   }
   @Get("prescriptions/:id") prescription(

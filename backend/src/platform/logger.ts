@@ -5,6 +5,10 @@ import type { AppConfig } from './config.js';
 const REDACTED_FIELDS = [
   'password',
   'token',
+  'EXPO_ACCESS_TOKEN',
+  'finding',
+  'terms',
+  'transcript',
   'authorization',
   'cookie',
   'phone',

@@ -1,4 +1,5 @@
 "use client";
+import { BanglaVoice, Dictate } from "./bangla-voice";
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
@@ -65,10 +66,21 @@ function EntryForm({
     >
       <h2 className="text-xl font-semibold">{form.title}</h2>
       {fields.map((field) => (
-        <label className="block space-y-1" key={field.key}>
-          <span>{field.label}</span>
+        <div className="block space-y-1" key={field.key}>
+          <label htmlFor={`field-${field.key}`}>{field.label}</label>
+          {workspace.view.profile?.features?.voice &&
+            ["text", "multiline", "number"].includes(field.type ?? "text") && (
+              <Dictate
+                label={field.label}
+                numeric={field.type === "number"}
+                onValue={(value) =>
+                  setValues((previous) => ({ ...previous, [field.key]: value }))
+                }
+              />
+            )}
           {field.type === "check" ? (
             <input
+              id={`field-${field.key}`}
               className="ml-2"
               type="checkbox"
               required={!field.optional}
@@ -79,6 +91,7 @@ function EntryForm({
             />
           ) : field.type === "select" ? (
             <select
+              id={`field-${field.key}`}
               className="block rounded border p-3 w-full"
               value={values[field.key] ?? field.value}
               onChange={(e) =>
@@ -93,6 +106,7 @@ function EntryForm({
             </select>
           ) : field.type === "multiline" ? (
             <textarea
+              id={`field-${field.key}`}
               className="block rounded border p-3 w-full"
               required={!field.optional}
               maxLength={field.maxLength ?? 4000}
@@ -104,6 +118,7 @@ function EntryForm({
             />
           ) : (
             <input
+              id={`field-${field.key}`}
               className="block rounded border p-3 w-full"
               required={!field.optional}
               type={field.type === "date" ? "date" : "text"}
@@ -115,7 +130,7 @@ function EntryForm({
               }
             />
           )}
-        </label>
+        </div>
       ))}
       {form.medicines && (
         <div className="flex gap-4">
@@ -165,7 +180,11 @@ function EntryForm({
     </form>
   );
 }
-export function CareDashboard({ operations = false }: { operations?: boolean }) {
+export function CareDashboard({
+  operations = false,
+}: {
+  operations?: boolean;
+}) {
   const [view, setView] = useState<CareView>(careInitialView);
   const [workspace] = useState(
     () =>
@@ -207,19 +226,34 @@ export function CareDashboard({ operations = false }: { operations?: boolean }) 
     <main className="min-h-screen bg-emerald-50 text-slate-900">
       <div className="mx-auto max-w-4xl px-5 py-8 space-y-5">
         <nav className="flex flex-wrap gap-5">
-          <Link prefetch={false} href="/identity">Sign-in & account</Link>
-          <Link prefetch={false} href="/identity/staff">Staff MFA sign-in</Link>
-          {operations && <Link prefetch={false} href="/identity/admin">Identity administration</Link>}
-          <Link prefetch={false} href="/finance">স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox</Link>
+          <Link prefetch={false} href="/identity">
+            Sign-in & account
+          </Link>
+          <Link prefetch={false} href="/identity/staff">
+            Staff MFA sign-in
+          </Link>
+          {operations && (
+            <Link prefetch={false} href="/identity/admin">
+              Identity administration
+            </Link>
+          )}
+          <Link prefetch={false} href="/finance">
+            স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox
+          </Link>
           <button
             disabled={view.busy}
             onClick={() => void workspace.act(() => workspace.home())}
           >
-            {operations ? "তথ্য আনুন · Refresh administration" : "তথ্য আনুন · Load / refresh care"}
+            {operations
+              ? "তথ্য আনুন · Refresh administration"
+              : "তথ্য আনুন · Load / refresh care"}
           </button>
         </nav>
         {view.profile && !operations && (
-          <nav aria-label="Care dashboard sections" className="flex flex-wrap gap-2">
+          <nav
+            aria-label="Care dashboard sections"
+            className="flex flex-wrap gap-2"
+          >
             {careSections.map((section) => (
               <button
                 key={section.id}
@@ -227,7 +261,9 @@ export function CareDashboard({ operations = false }: { operations?: boolean }) 
                 aria-pressed={view.section === section.id}
                 disabled={view.busy}
                 className="rounded-lg border border-emerald-700 bg-white px-4 py-2 aria-pressed:bg-emerald-800 aria-pressed:text-white"
-                onClick={() => void workspace.act(() => workspace.home(section.id))}
+                onClick={() =>
+                  void workspace.act(() => workspace.home(section.id))
+                }
               >
                 {section.label}
               </button>
@@ -235,6 +271,13 @@ export function CareDashboard({ operations = false }: { operations?: boolean }) 
           </nav>
         )}
         <h1 className="text-3xl font-bold">{view.title}</h1>
+        {view.profile?.features?.voice && (
+          <BanglaVoice
+            workspace={workspace}
+            view={view}
+            operations={operations}
+          />
+        )}
         {view.profile && <p>{view.profile.displayName}</p>}
         {(view.busy || view.notice) && (
           <p role="status" className="rounded-xl bg-white p-4">
@@ -242,7 +285,9 @@ export function CareDashboard({ operations = false }: { operations?: boolean }) 
           </p>
         )}
         {view.section && !view.busy && !view.notice && !view.cards.length && (
-          <p className="rounded-xl bg-white p-4">এই তালিকা খালি · No records to show.</p>
+          <p className="rounded-xl bg-white p-4">
+            এই তালিকা খালি · No records to show.
+          </p>
         )}
         <div className="flex flex-wrap gap-3">
           {view.actions.map((a) => (

@@ -29,6 +29,12 @@ export class FarmDto {
   @IsString() @Matches(/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/) areaAcres!: string;
 }
 export class AnimalDto {
+  @IsOptional() @IsIn(["born", "purchased"]) calfOrigin?: string;
+  @IsOptional() @IsUUID() motherId?: string;
+  @IsOptional()
+  @IsString()
+  @Matches(/^[0-9]{1,5}(?:\.[0-9]{1,3})?$/)
+  birthWeightKg?: string;
   @IsUUID() farmId!: string;
   @IsString() @Length(1, 120) @Matches(/\S/) name!: string;
   @IsIn(["cattle", "buffalo", "goat", "sheep"]) species!: string;
@@ -44,6 +50,7 @@ export class AnimalDto {
   tag?: string;
 }
 export class AnimalEditDto {
+  @IsOptional() @Equals(true) mature?: boolean;
   @IsString() @Length(1, 120) @Matches(/\S/) name!: string;
   @IsString() @Length(1, 120) @Matches(/\S/) breed!: string;
   @IsString() @Matches(/^(?:0|[1-9]\d{0,4})(?:\.\d{1,3})?$/) weightKg!: string;
@@ -84,6 +91,72 @@ export class MedicineDto {
   @IsString() @Length(1, 200) @Matches(/\S/) frequency!: string;
   @IsInt() @Min(1) @Max(365) days!: number;
 }
+export class InvestorReviewDto {
+  @IsIn(["approved", "declined"]) decision!: string;
+}
+export class ProposalDto {
+  @IsUUID() farmId!: string;
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsUUID("all", { each: true })
+  animalIds!: string[];
+  @IsString() @Length(1, 120) @Matches(/\S/) title!: string;
+  @IsString() @Matches(/^[1-9]\d{0,15}$/) requested!: string;
+  @IsString() @Matches(/^\d{1,16}$/) contribution!: string;
+  @IsInt() @Min(1) @Max(120) months!: number;
+  @IsString() @Length(1, 1500) @Matches(/\S/) terms!: string;
+  @IsOptional() @IsUUID() photoId?: string;
+  @Equals(true) consent!: boolean;
+}
+export class ProjectActionDto {
+  @IsIn([
+    "interest",
+    "accept",
+    "cancel",
+    "progress",
+    "expense",
+    "milestone",
+    "outcome",
+  ])
+  action!: string;
+  @IsOptional() @IsUUID() investorId?: string;
+  @IsOptional() @IsString() @Length(1, 1500) @Matches(/\S/) note?: string;
+  @IsOptional() @IsString() @Matches(/^\d{1,16}$/) amount?: string;
+  @Equals(true) confirm!: boolean;
+}
+export class RevokeDeviceDto {
+  @IsString() @Matches(/^[a-f0-9]{64}$/) handle!: string;
+}
+export class PushDeviceDto {
+  @IsString()
+  @Matches(/^(?:ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{8,180}\]$/)
+  token!: string;
+  @IsBoolean() spoken!: boolean;
+  @IsBoolean() enabled!: boolean;
+}
+export class AreaDto {
+  @IsString() @Length(1, 100) area!: string;
+  @IsInt() @Min(0) version!: number;
+}
+export class WarningDto {
+  @IsString() @Length(1, 100) area!: string;
+  @IsBoolean() districtWide!: boolean;
+  @IsIn(["suspected", "confirmed", "resolved", "withdrawn"]) state!: string;
+  @IsIn(["FMD", "LSD", "PPR", "anthrax", "other"]) disease!: string;
+  @IsIn(["cattle", "goat", "buffalo", "sheep", "all"]) species!: string;
+  @IsIn(["moderate", "high", "critical"]) severity!: string;
+  @IsIn(["contactVet", "contactOffice"]) precaution!: string;
+  @IsString() @Length(1, 1000) @Matches(/\S/) finding!: string;
+}
+export class VaccineReportDto {
+  @IsString() @Matches(/\S/) @Length(1, 120) vaccine!: string;
+  @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) administeredOn!: string;
+}
+export class VaccineVisitDto {
+  @IsString() @Matches(/\S/) @Length(1, 120) vaccine!: string;
+  @IsBoolean() administered!: boolean;
+  @IsOptional() @IsISO8601({ strict: true }) nextDue?: string;
+}
 export class CompletionDto {
   @IsOptional() @IsIn(["checkup", "vaccination", "treatment"]) kind?: string;
   @IsString() @Length(1, 4000) @Matches(/\S/) diagnosis!: string;
@@ -105,7 +178,8 @@ export class ReminderDto {
 export class UploadDto {
   @IsUUID() animalId!: string;
   @IsIn(["animal-photo", "clinical-evidence"]) purpose!:
-    "animal-photo" | "clinical-evidence";
+    | "animal-photo"
+    | "clinical-evidence";
   @IsIn(["image/png", "image/jpeg"]) contentType!: "image/png" | "image/jpeg";
   @IsInt() @Min(1) @Max(1048576) sizeBytes!: number;
 }

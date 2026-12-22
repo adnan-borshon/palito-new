@@ -1,3 +1,4 @@
+import NotificationEntry from "@/features/care/notification-entry";
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -21,6 +22,7 @@ function AppNavigator() {
   if (!fontsReady) return null;
   return <>
     <StatusBar style="dark" />
+    <NotificationEntry />
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
   </>;
 }

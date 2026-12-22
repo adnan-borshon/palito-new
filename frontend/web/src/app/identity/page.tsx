@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult } from 'firebase/auth';
 import { api, csrf, firebaseAuth, IdentityRequestError } from '@/lib/firebase';
 
-type Profile = { displayName: string; locale: string; memberships: { role: string }[] };
+type Profile = { features?:{alerts?:boolean;partnerships?:boolean}; displayName: string; locale: string; memberships: { role: string }[] };
 export default function IdentityPage() {
   const [phone, setPhone] = useState(''); const [code, setCode] = useState('');
   const [name, setName] = useState(''); const [consent, setConsent] = useState(false);
@@ -58,11 +58,11 @@ export default function IdentityPage() {
   const administrator = roles.includes('ADMIN');
   const financeStaff = roles.includes('BANK_STAFF') || roles.includes('INSURER_STAFF');
   return <main className="mx-auto max-w-lg p-8 space-y-5">
-    {profile?.memberships.some(m=>m.role==='ADMIN')&&<Link href="/identity/admin">Identity administration</Link>} <Link href="/identity/account">Account security</Link> <Link href="/identity/staff">Staff invitation / MFA sign-in</Link> <Link href="/demo">নমুনা · Try the demo</Link><h1 className="text-2xl font-bold">পালিতো · Palito sign-in</h1>
+    {profile?.memberships.some(m=>m.role==='ADMIN')&&<Link href="/identity/admin">Identity administration</Link>} <Link href="/identity/account">Account security</Link> <Link href="/identity/staff">Staff invitation / MFA sign-in</Link> <Link href="/demo">নমুনা · Try the demo</Link> <Link href="/pilot-demo">নমুনা খামার · Pilot preview</Link><h1 className="text-2xl font-bold">পালিতো · Palito sign-in</h1>
     {checking ? <p role="status">অপেক্ষা করুন · Checking sign-in…</p> : profile ? <><p>স্বাগতম · Welcome, {profile.displayName}</p>
       <nav className="flex flex-wrap gap-4" aria-label="Verified dashboards">
         {administrator && <Link href="/operations">প্রশাসন · Administration dashboard</Link>}
-        {(!roles.length || roles.includes('VET')) && <Link href="/care">খামার ও চিকিৎসা · Farm & care</Link>}
+        {(!roles.length || roles.includes('VET') || profile?.features?.alerts || profile?.features?.partnerships) && <Link href="/care">খামার ও চিকিৎসা · Farm & care</Link>}
         <Link href="/finance">{financeStaff ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace' : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}</Link>
       </nav>
       <button disabled={busy} onClick={() => void act(logout)}>সাইন আউট · Sign out</button></> : <>

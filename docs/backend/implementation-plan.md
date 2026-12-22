@@ -1,5 +1,16 @@
 # Backend implementation backlog
 
+## M11–M16 pilot
+
+- M11. Calf registration, maternal links, growth, adult transition and Bangla command feasibility.
+- M12. Per-animal cards, farmer reports, signed veterinary schedules, administered doses and boosters.
+- M13. Verified vet warnings to area audiences, inbox and opt-in device alerts.
+- M14. District-based investment opportunities and one investor per agreement, offline payment only.
+- M15. Mobile-first Bangla playback, guided dictation and reviewed commands with accessible web equivalents.
+- M16. Migration upgrade, cross-role, regression, delivery, device and rollback checks.
+
+Only development and controlled pilot preparation are authorized. Keep new features independent and default off. Existing loan rules, staff permissions, production restrictions and demo data isolation continue to apply.
+
 Derived from the uploaded [source plan](source-plan.md), reconciled to source `b31b165bc92f2734776b608aeba241a6b9dd291e` on 2026-11-15. Engineering owns implementation/test evidence; product, clinical and partner policy owners are assigned in decisions. Read traceability for individual PAL IDs and planned acceptance tests. M0–M10 (through extensions M8a–M8e, security QA M9, and deployment preparation & pilot readiness M10) are implemented for review; live production activation remains gated on external provider credentials, partner policies (`B03`–`B13`), and physical-device verification. See `progress.md`, `extensions-m8.md`, `qa-security-m9.md`, and `deployment-pilot-m10.md` for actual evidence/limits.
 
 Release A: identity + healthcare + reliable jobs; finance disabled or explicit sandbox. Release B: finance sandbox after approved terms/ledger/contracts. Release C: independently gated telemetry/AI/calls/commerce/reporting/provider pilot. These groups sequence all requirements; they do not remove any SRS/PAL scope. Initial API and conceptual tables are in architecture/API contracts; schema migrations are M2, not M0.

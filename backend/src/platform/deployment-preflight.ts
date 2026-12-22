@@ -50,6 +50,14 @@ export const EXPECTED_MIGRATION_MANIFEST: readonly MigrationManifestEntry[] = Ob
     id: '20261115000900_extensions_iot_ai_commerce_content',
     sha256: 'dedd9b12299678b0b7a8600418ac8ad3b2231147f977ddf29f26693bfb497cb1',
   },
+  {
+    id: '20261222001000_calf_growth',
+    sha256: 'ec82d8430fbb949d0755d95e1798b7d71480ce4ef3c6ca840147be7acaedd74e',
+  },
+  { id: '20261222001100_vaccine_cards', sha256: 'da6ee162824a06f6d170be7aa595a81a949a041b9a73aa6bcb9ed922bfd64b9c' },
+  { id: '20261222001200_area_warnings', sha256: '204f699825968c1f9c7b357079a8e950cf12857cfc485b3280033e13a72bdfb5' },
+  { id: '20261222001300_local_partnerships', sha256: 'b3256d10434e31a812d4823618eaaaec954ba5513a9b73111f670be67b4ee033' },
+  { id: '20261222001400_opt_in_push', sha256: 'daf429665bfd2533bd0b7ec6fd766c86877ce43f33bb6053b78242982f6e1074' },
 ]);
 
 export const PILOT_OWNERS = Object.freeze({
