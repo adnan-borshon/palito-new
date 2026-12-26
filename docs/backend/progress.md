@@ -1,3 +1,15 @@
+# Cross-device refresh checkpoint · 2026-12-27
+
+Connected web and Expo workspaces now poll an authenticated revision endpoint every three seconds while active. Committed changes reload watched views, and open forms keep their drafts unless access is lost. The server uses account, staff organization and feature scopes to select revisions. Finance still follows the provider gate. Native reconnect retries and browser online events resume refresh without queuing offline writes.
+
+Migration 15 appends PostgreSQL counters without changing the previous 14 migrations. PostgreSQL commits the counters with domain changes and coalesces repeated revisions for the same audience in a transaction. The default sync rate budget is independent of normal API calls. The clean install and upgrade rehearsals passed with all 15 migrations against disposable PostgreSQL 18.7. Integration checks established that revisions coalesce at commit, rollbacks leave them unchanged, and an update remains invisible to a different account.
+
+The final serial integration run passed 26 checks using the Firebase Auth emulator and Edge. It verified that a bearer-authenticated edit appeared in the active web dashboard within five seconds without focus or refresh. The first resource-contended run failed earlier in fixture setup and browser signup. Both checks passed on the serial rerun with improved diagnostics. The native component check also observed a remote farm through polling, and the backend unit checks verified the separate request budget.
+
+Workspace lint and TypeScript checks, backend and Next.js builds, Expo web export, and Android/iOS JavaScript exports passed. Build scans found no retired demo routes or demo repository markers.
+
+Deployment sizing, release credentials, physical-device timing and all other incomplete production milestones still require verification. In particular, this change connects refresh to the existing API screens. The role design migration, secure activation for unlinked accounts, and real AI, video, payment and other provider services remain in the production development plan.
+
 # Production development checkpoint · 2026-12-26
 
 Web and mobile now lead to verified identity. The demo workbench and sample farm are excluded from the application routes. The role design components and test fixtures remain in source for the port to authenticated APIs. Legacy mobile role links open sign-in. Onboarding provisions only a verified farmer UID, handles duplicate signup attempts, and refuses to attach another account with the same contact. Returning farmers use the login flow without posting onboarding. Staff continue to use invitation and MFA. The connected clients respect the server switches for sandbox finance and care extensions.

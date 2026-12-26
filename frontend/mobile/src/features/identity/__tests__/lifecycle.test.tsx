@@ -24,7 +24,7 @@ test('disabled native route does not initialize Firebase or expose cached profil
  process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED='false';await render(<DisabledIdentity/>);expect(screen.getByText('Native sign-in requires a configured development build.')).toBeTruthy();expect(globalThis.fetch).not.toHaveBeenCalled();
 });
 
-test.each(['login', 'signup'] as const)('phone %s only writes onboarding when creating an account', async (mode) => {
+test.each(['login', 'signup', 'activate'] as const)('phone %s uses the correct account flow', async (mode) => {
   mockAuth.currentUser = null;
   const user = { uid: 'alice', getIdToken: async () => 'synthetic-token' };
   const confirmation = {
@@ -42,6 +42,10 @@ test.each(['login', 'signup'] as const)('phone %s only writes onboarding when cr
     await fireEvent.press(screen.getByText(/Create account/));
     await fireEvent.changeText(screen.getByLabelText('Name'), 'Alice');
   }
+  if (mode === 'activate') {
+    await fireEvent.press(screen.getByText(/Activate existing account/));
+    await fireEvent.changeText(screen.getByLabelText('Activation code'), 'a'.repeat(64));
+  }
   await fireEvent.changeText(screen.getByLabelText('Phone'), '+8801700000001');
   await fireEvent(screen.getByLabelText('SMS consent'), 'valueChange', true);
   await fireEvent.press(screen.getByText(/Send code/));
@@ -52,5 +56,10 @@ test.each(['login', 'signup'] as const)('phone %s only writes onboarding when cr
   const requests = jest.mocked(globalThis.fetch).mock.calls;
   const signup = requests.filter(([url]) => String(url).endsWith('/onboarding'));
   expect(signup).toHaveLength(mode === 'signup' ? 1 : 0);
+  const activations = requests.filter(([url]) => String(url).endsWith('/onboarding/activate'));
+  expect(activations).toHaveLength(mode === 'activate' ? 1 : 0);
+  if (mode === 'activate') expect(JSON.parse(String(activations[0]?.[1]?.body))).toEqual({
+    activationCode: 'a'.repeat(64), idToken: 'synthetic-token',
+  });
   expect(requests.some(([url]) => String(url).endsWith('/me'))).toBe(true);
 });

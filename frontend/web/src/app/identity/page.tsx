@@ -7,7 +7,9 @@ import { api, csrf, firebaseAuth, IdentityRequestError } from '@/lib/firebase';
 type Profile = { features?:{alerts?:boolean;partnerships?:boolean;financeSandbox?:boolean}; displayName: string; locale: string; memberships: { role: string }[] };
 export default function IdentityPage() {
   const [phone, setPhone] = useState(''); const [code, setCode] = useState('');
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'activate'>('login');
+  const [activationCode, setActivationCode] = useState('');
+  const canActivate = /^[a-f0-9]{64}$/.test(activationCode.trim().toLowerCase());
   const [name, setName] = useState(''); const [consent, setConsent] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [restore, setRestore] = useState(0);
@@ -30,7 +32,9 @@ export default function IdentityPage() {
   async function act(work: () => Promise<void>) {
     setBusy(true); setMessage('');
     try { await work(); } catch (error) {
-      if (error instanceof IdentityRequestError && error.status === 403) {
+      if (error instanceof IdentityRequestError && error.status === 403 && mode === 'activate') {
+        setMessage('অ্যাক্টিভেশন যাচাই হয়নি। Check the registered phone and activation code, or contact support.');
+      } else if (error instanceof IdentityRequestError && error.status === 403) {
         setMessage('অ্যাকাউন্টে প্রবেশ করা যাচ্ছে না। নতুন হলে অ্যাকাউন্ট তৈরি করুন। If you are new to Palito, create an account. For help with an existing account, contact support.');
       } else if (error instanceof IdentityRequestError && error.status === 409) {
         setMessage('অ্যাকাউন্ট যাচাইয়ে সহায়তা নিন। Contact support to verify your existing account.');
@@ -41,7 +45,7 @@ export default function IdentityPage() {
     finally { setBusy(false); }
   }
   async function send() {
-    if (!consent || !/^\+8801[3-9]\d{8}$/.test(phone)) throw new Error('Invalid phone');
+    if (!consent || !/^\+8801[3-9]\d{8}$/.test(phone) || (mode === 'activate' && !canActivate)) throw new Error('Invalid phone');
     const auth = firebaseAuth();
     captcha.current?.clear();
     captcha.current = new RecaptchaVerifier(auth, 'recaptcha', { size: 'normal' });
@@ -51,10 +55,18 @@ export default function IdentityPage() {
   async function verify() {
     const auth = firebaseAuth();
     try {
-      if (!confirmation.current || !/^\d{6}$/.test(code) || (mode === 'signup' && !name.trim())) throw new Error('Invalid code');
+      if (!confirmation.current || !/^\d{6}$/.test(code) || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)) throw new Error('Invalid code');
       const credential = await confirmation.current.confirm(code);
       const idToken = await credential.user.getIdToken(true);
       if (mode === 'signup') await api('/onboarding', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken, displayName: name.trim(), locale: 'bn' }) });
+      if (mode === 'activate') {
+        await api('/onboarding/activate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken, activationCode: activationCode.trim().toLowerCase() }),
+        });
+        setActivationCode('');
+      }
       await api('/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrf() }, body: JSON.stringify({ idToken }) });
       setProfile(await api('/me')); setCode(''); confirmation.current = null; setSent(false);
     } finally { await signOut(auth); }
@@ -63,6 +75,7 @@ export default function IdentityPage() {
     captcha.current?.clear();
     captcha.current = null;
     confirmation.current = null;
+    if (next !== mode) setActivationCode('');
     setMode(next);
     setSent(false);
     setCode('');
@@ -87,13 +100,19 @@ export default function IdentityPage() {
       {!!message && <button disabled={busy} onClick={() => { setMessage(''); setChecking(true); setRestore(restore + 1); }}>সংযোগ আবার পরীক্ষা · Retry connection</button>}
       <div className="flex flex-wrap gap-4" aria-label="Choose how to continue">
         <button type="button" disabled={busy} aria-pressed={mode === 'login'} onClick={() => selectMode('login')}>সাইন ইন · Sign in</button>
+        <button type="button" disabled={busy} aria-pressed={mode === 'activate'} onClick={() => selectMode('activate')}>অ্যাকাউন্ট সক্রিয় করুন · Activate existing account</button>
         <button type="button" disabled={busy} aria-pressed={mode === 'signup'} onClick={() => selectMode('signup')}>অ্যাকাউন্ট তৈরি করুন · Create account</button>
       </div>
       {mode === 'signup' && <label className="block">নাম · Name<input className="block border p-2 w-full" maxLength={120} value={name} onChange={e => setName(e.target.value)} autoComplete="name" /></label>}
+      {mode === 'activate' && <label className="block">
+        অ্যাক্টিভেশন কোড · Activation code
+        <input type="password" className="block border p-2 w-full" autoComplete="off" maxLength={64}
+          value={activationCode} onChange={e => setActivationCode(e.target.value)} />
+      </label>}
       <label className="block">ফোন · Phone (+880)<input className="block border p-2 w-full" type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" /></label>
       <label className="block"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> I agree to receive a verification SMS. Message rates may apply.</label>
       <div id="recaptcha" />
-      <button disabled={busy || !consent || sent || (mode === 'signup' && !name.trim())} onClick={() => void act(send)}>কোড পাঠান · Send code</button>
+      <button disabled={busy || !consent || sent || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)} onClick={() => void act(send)}>কোড পাঠান · Send code</button>
       {sent && <><label className="block">কোড · Code<input className="block border p-2" inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value)} autoComplete="one-time-code" /></label><button disabled={busy} onClick={() => void act(verify)}>যাচাই করুন · Verify</button><button disabled={busy} onClick={() => selectMode(mode)}>Start again</button></>}
     </>}
     <p role="status">{busy ? 'অপেক্ষা করুন · Please wait…' : message}</p>

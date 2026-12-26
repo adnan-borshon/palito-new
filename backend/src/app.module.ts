@@ -16,6 +16,7 @@ import { Sessions } from './identity/sessions.js';
 import { Staff } from './identity/staff.js';
 import { StaffController } from './identity/staff.controller.js';
 import { IdentityController } from './identity/identity.controller.js';
+import { FarmerActivation, FarmerActivationController } from './identity/farmer-activation.js';
 import { OutboxWorkerService } from './ops/outbox.worker.js';
 import { OpsService } from './ops/ops.service.js';
 import { OpsController } from './ops/ops.controller.js';
@@ -32,6 +33,7 @@ export class AppModule {
       controllers: [
         HealthController,
         IdentityController,
+        FarmerActivationController,
         WorkspaceSyncController,
         StaffController,
         CareController,
@@ -45,6 +47,7 @@ export class AppModule {
         DatabaseService,
         FirebaseIdentity,
         Accounts,
+        FarmerActivation,
         Sessions,
         Staff,
         CareService,

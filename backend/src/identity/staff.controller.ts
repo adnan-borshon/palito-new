@@ -45,7 +45,11 @@ export class StaffController {
           if (otherAdmins === 0) throw new ForbiddenException();
         }
       }
-      await tx.user.update({where:{id},data:{status:body.status,tokensRevokedAfter:new Date()}});
+      const changed = await tx.user.updateMany({
+        where: { id, ...(body.status === 'ACTIVE' ? { firebaseUid: { not: null } } : {}) },
+        data: { status: body.status, tokensRevokedAfter: new Date() },
+      });
+      if (!changed.count) throw new ForbiddenException();
       await tx.webSession.updateMany({where:{user:{id},revokedAt:null},data:{revokedAt:new Date()}});
       await tx.identityAudit.create({data:{actorId:req.principal.userId,subjectId:id,action:`ACCOUNT_${body.status}`}});
     });

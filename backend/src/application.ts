@@ -59,7 +59,7 @@ export function configureApplication(app: INestApplication, config: AppConfig, l
   app.use(rateLimit({
     windowMs: 60000, limit: config.NODE_ENV==='test' ? 1000 : 20,
     standardHeaders:'draft-8',legacyHeaders:false,
-    skip:(request:Request)=>!['/api/v1/recovery-requests','/api/v1/onboarding','/api/v1/sessions','/api/v1/staff/invitations/accept'].includes(request.path),
+    skip:(request:Request)=>!['/api/v1/recovery-requests','/api/v1/onboarding','/api/v1/onboarding/activate','/api/v1/sessions','/api/v1/staff/invitations/accept'].includes(request.path),
     handler:(request:Request,response:Response)=>sendError(response,429,(request as CorrelatedRequest).requestId),
   }));
   app.use('/api/v1/files/:id/content',express.raw({type:['image/png','image/jpeg'],limit:1048576}));

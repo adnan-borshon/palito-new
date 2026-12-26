@@ -80,6 +80,9 @@ enum ValuationStatus {
 }
 
 model User {
+  farmerActivations FarmerActivation[] @relation("ActivationFarmer")
+  activationRequests FarmerActivation[] @relation("ActivationRequester")
+  activationApprovals FarmerActivation[] @relation("ActivationApprover")
   pushDevices PushDevice[]
   localArea LocalArea?
   investor Investor? @relation("InvestorAccount")
@@ -130,7 +133,7 @@ model User {
 
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tokensRevokedAfter DateTime? @map("tokens_revoked_after") @db.Timestamptz(3)
-  firebaseUid String @unique @map("firebase_uid") @db.VarChar(128)
+  firebaseUid String? @unique @map("firebase_uid") @db.VarChar(128)
   displayName String @map("display_name") @db.VarChar(120)
   phoneE164 String? @unique @map("phone_e164") @db.VarChar(16)
   emailNormalized String? @unique @map("email_normalized") @db.VarChar(254)
@@ -1591,5 +1594,26 @@ model PendingWorkspaceRevision {
   subject String @db.VarChar(64)
   @@id([transactionId, topic, subject])
   @@map("pending_workspace_revisions")
+  @@schema("palito")
+}
+
+model FarmerActivation {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  phoneE164 String @map("phone_e164") @db.VarChar(16)
+  caseReference String @map("case_reference") @db.VarChar(64)
+  requestedById String @map("requested_by_id") @db.Uuid
+  approvedById String? @map("approved_by_id") @db.Uuid
+  codeHash String? @unique @map("code_hash") @db.Char(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  approvedAt DateTime? @map("approved_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  user User @relation("ActivationFarmer", fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  requester User @relation("ActivationRequester", fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  approver User? @relation("ActivationApprover", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "farmer_activations_history")
+  @@map("farmer_activations")
   @@schema("palito")
 }

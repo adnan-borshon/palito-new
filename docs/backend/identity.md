@@ -4,6 +4,17 @@ The M3 software now includes Firebase verification, farmer onboarding, web/nativ
 
 Use the [operator runbook](m3-operator-runbook.md) for exact setup, roles, recovery support procedure and live-device acceptance. Actual test evidence is in [progress](progress.md). The initial incomplete M3 checkpoint is preserved separately and is historical.
 
+## Activate an existing farmer account
+
+Farmer records without a sign-in have a pending Palito account with a reserved Bangladesh phone number and a null Firebase UID. They can hold genuine records under that account ID. The normal signup path rejects a phone already reserved by one of these accounts. The activation path preserves the Palito account ID and all records attached to it.
+
+1. Open **Identity administration → Farmer account activation** after staff MFA. Use a pending account's ID from the verified import or reserve a pending account in this panel. Review the ownership evidence and registered phone using your organization's approved support process. Keep the evidence in the support system and provide only its case reference in Palito.
+2. Request activation. A second platform administrator signs in with MFA, checks the case, and approves. A request expires after 48 hours. Approval returns a 24-hour one-time code, stored in Palito only as a digest. Pass the code through the verified private support channel. Staff can cancel an unused code and start a new request if needed.
+3. The farmer chooses **Activate existing account** on the website or mobile app, enters the code, and verifies the registered phone through Firebase OTP. Palito attaches the verified Firebase UID to the pending account and consumes the code in the same transaction. Future sign-ins use the ordinary farmer login. The audit shows provisioning, requests, approvals, cancellation or activation without recording the code.
+
+Activation is for pending farmer records. Resolve disputes and linked-account recovery through the appropriate support process. Existing linked Firebase IDs are immutable, and an account with staff memberships or vet credentials cannot be activated through this flow. Apply migration 16 to an approved database as part of a release. It leaves prior records and Firebase IDs unchanged.
+
+
 ## Authority and account boundaries
 
 Only Firebase's verified UID maps to a Palito account. Client roles, organization claims, phone/email matches and demo controls never grant authority or merge identities. Every protected request checks current account and active organization/membership state. Staff/admin authority requires verified email, password primary, recent SMS MFA and, for vet context, separately verified professional credentials. Phone-primary login cannot acquire staff authority. Initial administrator creation is an offline, default-dry-run, one-time advisory-locked operator command; no public bootstrap or privileged seed exists.

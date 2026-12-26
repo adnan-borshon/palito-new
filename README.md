@@ -4,6 +4,9 @@ Palito is a Bangla-first livestock care platform for farmers, veterinarians, ban
 
 **Start with verified sign-in.** New farmers choose **Create account**. Returning farmers choose **Sign in** and verify their phone number. From your profile, open the workspace for your approved role.
 
+If a support team has already reserved a farmer account, choose **Activate existing account** and verify the registered phone. This requires an approved activation code. See [farmer account activation](docs/backend/identity.md#activate-an-existing-farmer-account).
+
+
 ## Try the livestock pilot locally
 
 Follow the local setup below and [enable the livestock pilot](docs/backend/livestock-pilot.md). Select an area in Farm & care to receive local warnings and find partnerships. The pilot ships disabled. Native voice input and phone alerts need a development build.

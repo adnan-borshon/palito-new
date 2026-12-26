@@ -71,7 +71,7 @@ after(async () => {
 
 test('clean official migrations and idempotent synthetic seed expose typed Prisma data with exact money/date values', async () => {
   const rows=await migrator.query('SELECT migration_name FROM palito._prisma_migrations ORDER BY migration_name');
-  assert.equal(rows.rowCount,15); assert.equal(await prisma.user.count(),4);
+  assert.equal(rows.rowCount,16); assert.equal(await prisma.user.count(),4);
   const animal=await prisma.animal.findUniqueOrThrow({where:{id:ids.animalA}});
   assert.equal(animal.estimateMinor,14000000n); assert.equal(animal.birthDate.toISOString(),'2020-01-01T00:00:00.000Z');
   assert.equal(animal.weightKg.toFixed(3),'450.000');
@@ -348,6 +348,8 @@ if (process.env.FIREBASE_AUTH_EMULATOR_HOST) test('official Firebase emulator + 
   } finally { await app.close(); }
 });
 
+let browserActivation: import('./activation.scenario.js').BrowserActivation | undefined;
+
 if(process.env.FIREBASE_AUTH_EMULATOR_HOST) test('staff invitation, official emulator SMS MFA, first-admin bootstrap, approval, recovery and permission matrix',async()=>{
  const {createApplication}=await import('../../src/application.js');const {loadConfig}=await import('../../src/platform/config.js');const {createLogger}=await import('../../src/platform/logger.js');
  const {bootstrapFirstAdministrator}=await import('../../src/identity/bootstrap-admin.js');const {getAuth}=await import('firebase-admin/auth');const {getApps}=await import('firebase-admin/app');
@@ -436,6 +438,7 @@ if(process.env.FIREBASE_AUTH_EMULATOR_HOST) test('staff invitation, official emu
     assert.deepEqual(farms.body.items.map((farm: { name: string }) => farm.name), [expectedFarm]);
   }
 
+  let reviewer = '';
   for (const [name, phone, role] of [
     ['vet', '+8801700000111', 'VET'],
     ['bank', '+8801700000112', 'BANK_STAFF'],
@@ -447,8 +450,21 @@ if(process.env.FIREBASE_AUTH_EMULATOR_HOST) test('staff invitation, official emu
     assert.deepEqual(primary.body.memberships, []);
     const approved = await request(server).get('/api/v1/me').set('Authorization', `Bearer ${account.token}`).expect(200);
     assert.deepEqual(approved.body.memberships.map((membership: { role: string }) => membership.role), [role]);
+    if (role === 'ADMIN') reviewer = account.token;
   }
   assert.equal(seed().status, 0, 'Reseeding after MFA enrollment must preserve identities');
+
+  assert.ok(reviewer);
+  const { activationScenario } = await import('./activation.scenario.js');
+  browserActivation = await activationScenario({
+    server, prisma, migrator,
+    requester: adminIdentity.token, noMfa: adminIdentity.primary, reviewer,
+    phoneSignIn: async phoneNumber => {
+      const { sessionInfo } = await rest(endpoint('sendVerificationCode'), { phoneNumber });
+      return rest(endpoint('signInWithPhoneNumber'), { sessionInfo, code: await code(sessionInfo) });
+    },
+  });
+
 
  }finally{await app.close();}
 });
@@ -457,7 +473,7 @@ if(process.env.BROWSER_E2E==='true') test('Chromium verified sign-in, care synch
  const {createApplication}=await import('../../src/application.js');const {loadConfig}=await import('../../src/platform/config.js');const {createLogger}=await import('../../src/platform/logger.js');
  const config=loadConfig({...urls(databaseName),AUTH_MODE:'emulator',FIREBASE_PROJECT_ID:'demo-palito',FIREBASE_AUTH_EMULATOR_HOST:process.env.FIREBASE_AUTH_EMULATOR_HOST,HEALTHCARE_NO_CHARGE_PILOT:'true',FINANCE_SANDBOX_ENABLED:'true',PAYMENT_PROVIDER:'sandbox',SANDBOX_WEBHOOK_SECRET:'synthetic-browser-audit-only',EXTENSIONS_SANDBOX_ENABLED:'true',LOG_LEVEL:'silent',CORS_ORIGINS:'http://localhost:3000',RATE_LIMIT_MAX:'1000'});
  const app=await createApplication(config,createLogger(config));await app.listen(4000,'127.0.0.1');
- try{const {careVet}=await import('./care-api.scenario.js');const vet=await careVet(prisma);const {browserJourney}=await import('./browser.scenario.js');await browserJourney(vet);}finally{await app.close();}
+ try{const {careVet}=await import('./care-api.scenario.js');const vet=await careVet(prisma);const {browserJourney}=await import('./browser.scenario.js');await browserJourney(vet, browserActivation);}finally{await app.close();}
 });
 
 test('M4 healthcare: scoped farms, records, two-instance booking race, state machine, immutable prescriptions, private images, consent and transfer',async()=>{

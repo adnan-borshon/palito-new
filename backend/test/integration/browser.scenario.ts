@@ -3,7 +3,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
-export async function browserJourney(vet?:import('./care-browser.scenario.js').BrowserVet){
+export async function browserJourney(vet?:import('./care-browser.scenario.js').BrowserVet, activation?: import('./activation.scenario.js').BrowserActivation){
  const root=fileURLToPath(new URL('../../../../',import.meta.url));
  const child=spawn(process.execPath,[`${root}node_modules/next/dist/bin/next`,'dev','--hostname','127.0.0.1','--port','3000'],{cwd:`${root}frontend/web`,env:{...process.env,NODE_ENV:'development',NEXT_TELEMETRY_DISABLED:'1',PALITO_API_ORIGIN:'http://127.0.0.1:4000',NEXT_PUBLIC_FIREBASE_PROJECT_ID:'demo-palito',NEXT_PUBLIC_FIREBASE_API_KEY:'synthetic-emulator-key',NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:'demo-palito.firebaseapp.com',NEXT_PUBLIC_AUTH_EMULATOR:'true'},stdio:'ignore'});
  let browser;
@@ -22,9 +22,15 @@ export async function browserJourney(vet?:import('./care-browser.scenario.js').B
   const codes=await (await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/emulator/v1/projects/demo-palito/verificationCodes`)).json();
   const code=codes.verificationCodes.find((v:{phoneNumber:string})=>v.phoneNumber==='+8801700000021').code;
   await page.getByLabel('কোড · Code',{exact:true}).fill(code);
-  const exchanged=page.waitForResponse(r=>r.url().endsWith('/api/v1/sessions')&&r.request().method()==='POST'&&r.ok());
+  const onboarded = page.waitForResponse(r => r.url().endsWith('/api/v1/onboarding') && r.request().method() === 'POST');
+  const exchanged=page.waitForResponse(r=>r.url().endsWith('/api/v1/sessions')&&r.request().method()==='POST').catch(() => undefined);
   await page.getByRole('button',{name:'যাচাই করুন · Verify',exact:true}).click();
-  const {idToken:farmerToken}=(await exchanged).request().postDataJSON() as {idToken:string};
+  const onboardingResponse = await onboarded;
+  assert.equal(onboardingResponse.status(), 201, 'Farmer signup must succeed');
+  const sessionResponse = await exchanged;
+  assert.ok(sessionResponse, 'Farmer session exchange response was not received');
+  assert.equal(sessionResponse.status(), 201, 'Farmer session exchange must succeed');
+  const {idToken:farmerToken}=sessionResponse.request().postDataJSON() as {idToken:string};
   await page.getByText('স্বাগতম · Welcome, Browser farmer',{exact:true}).waitFor();
   const cookie=(await context.cookies()).find(c=>c.name==='__Host-palito-session');assert.ok(cookie?.httpOnly&&cookie.secure&&cookie.sameSite==='Strict');
   assert.ok(!(await page.evaluate(()=>document.cookie)).includes('__Host-palito-session'));
@@ -55,6 +61,21 @@ export async function browserJourney(vet?:import('./care-browser.scenario.js').B
   await page.getByText('স্বাগতম · Welcome, Browser farmer',{exact:true}).waitFor();
   page.off('request', trackOnboarding);
   assert.deepEqual(repeatedPaths, []);
+  assert.ok(activation, 'The emulator suite must supply an approved activation');
+  await page.getByRole('button',{name:/Sign out/}).click();
+  await page.getByRole('button',{name:/Activate existing account/}).click();
+  await page.getByLabel(/Activation code/).fill(activation.activationCode);
+  await page.getByLabel('ফোন · Phone (+880)',{exact:true}).fill(activation.phone);
+  await page.getByRole('checkbox').check();
+  const activationChallenge = page.waitForResponse(r => r.url().includes('accounts:sendVerificationCode') && r.ok());
+  await page.getByRole('button',{name:/Send code/}).click();
+  const { sessionInfo: activationSession } = await (await activationChallenge).json();
+  const activationCodes = await (await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/emulator/v1/projects/demo-palito/verificationCodes`)).json();
+  const phoneCode = activationCodes.verificationCodes.find((entry:{sessionInfo:string}) => entry.sessionInfo === activationSession).code;
+  await page.getByLabel('কোড · Code',{exact:true}).fill(phoneCode);
+  await page.getByRole('button',{name:'যাচাই করুন · Verify',exact:true}).click();
+  await page.getByText('স্বাগতম · Welcome, Browser activation farmer',{exact:true}).waitFor();
+  await page.getByRole('button',{name:/Sign out/}).click();
   await page.goto('http://localhost:3000/identity/staff');
   await page.getByLabel('Email',{exact:true}).fill('synthetic-admin@example.test');
   await page.getByLabel('Password',{exact:true}).fill('Synthetic-emulator-password-only-123!');

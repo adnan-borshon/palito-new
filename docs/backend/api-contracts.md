@@ -14,6 +14,13 @@ The API uses PostgreSQL revisions scoped to the owner, relevant staff organizati
 
 A foreground client normally probes every three seconds. Changed revisions reload the active list or passport. Edits in progress defer the reload, and revoked access clears the workspace. A full refresh runs every 30 seconds on watched views to account for time-based changes or views backed by additional data. Web reconnect requests a refresh. Mobile retries failed probes while active and reloads on foreground. Mutations still go directly to the API with the existing version and idempotency rules.
 
+## Farmer account activation
+
+- Platform administrators with current MFA can provision a pending farmer with POST /staff/unlinked-farmers. Allowed fields are displayName, phone and locale. GET /staff/unlinked-farmers lets the same administrators select recent pending records by name and phone suffix.
+- GET and POST /staff/farmer-activations list recent requests and create a request for a pending account. A request takes userId and caseReference. Listings expose the phone suffix and the activation status.
+- POST /staff/farmer-activations/:id/approve requires a different administrator and returns activationCode once. POST /staff/farmer-activations/:id/cancel invalidates an unused request.
+- POST /onboarding/activate accepts activationCode and idToken from a recent Firebase phone sign-in. The verified phone, unlinked pending account, current administrator approvals and unused code must match before access is granted. The web then exchanges the verified token for its regular session cookie. The mobile app uses the verified Firebase token as usual.
+
 ## Common rules
 
 - Allowlist DTO fields and reject unknown fields; never accept a client role/owner/org as authority. A referenced farm/organization is checked against server memberships.
