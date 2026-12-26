@@ -131,9 +131,10 @@ test("formatMinorBdt formats exact integer minor units without floating rounding
 
 test("FinanceWorkspace shows non-withdrawable sandbox disclosure, quotes & submits loans, and reuses idempotency key on retry", async () => {
   const fx = createFixture();
-  assert.match(financeInitialView().disclosure, /sandbox|no real-money/i);
+  assert.equal(financeInitialView().disclosure, "");
 
   await fx.workspace.act(() => fx.workspace.home());
+  assert.match(fx.view.disclosure, /sandbox|no real-money/i);
   assert.equal(fx.view.profile?.userId, "farmer-1");
   assert.ok(fx.view.cards.some((c) => c.lines.some((l) => l.includes("Withdrawable: No"))));
 
@@ -274,4 +275,19 @@ test("FinanceWorkspace supports M7 insurance policy application, premium payment
   assert.ok(
     calls.some((c) => c.path === "/claims" && c.method === "POST"),
   );
+});
+
+test("finance stays unavailable when the signed-in profile disables the sandbox", async () => {
+  const requests: string[] = [];
+  const transport: CareTransport = async <T>(path: string) => {
+    requests.push(path);
+    return { ...farmerProfile, features: { financeSandbox: false } } as T;
+  };
+  const workspace = new FinanceWorkspace(transport, () => "test-finance-key", () => {});
+  await workspace.act(() => workspace.open());
+  assert.deepEqual(requests, ["/me"]);
+  assert.equal(workspace.view.profile, null);
+  assert.deepEqual(workspace.view.actions, []);
+  assert.equal(workspace.view.disclosure, "");
+  assert.match(workspace.view.notice, /service is unavailable/);
 });

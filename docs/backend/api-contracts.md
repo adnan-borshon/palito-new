@@ -6,6 +6,14 @@
 
 Domain contracts remain M0 design. M1 implements only GET `/api/v1/health/live`, GET `/api/v1/health/ready` and development-only GET `/api/openapi.json`, with the common validation/error/request-safeguard boundary; no domain routes/DTOs are implemented. M2 adds the database layer, not additional HTTP endpoints. Prefix `/api/v1`. Methods below complement all command mappings in [command inventory](command-inventory.md) and requirement reads in [traceability](requirements-traceability.md). Exact provider DTOs and financial product fields remain gated by [decisions](decisions.md) before their implementation milestone.
 
+## Cross-device workspace refresh
+
+Authenticated `GET /api/v1/sync/revisions` accepts `workspace=care`, `workspace=finance` or `workspace=operations`. The response contains the caller's `userId` and two opaque strings, `access` and `revision`. The endpoint does not accept account IDs, organization IDs or subscription filters. It uses the same authentication guard as the working screens. Operations requires an active administrator context. Finance remains subject to the existing sandbox gate.
+
+The API uses PostgreSQL revisions scoped to the owner, relevant staff organization, authorized area or published catalog. The revision changes at commit. Rollbacks leave it unchanged. The access string changes when effective memberships or care grants change so clients can discard sensitive data and reopen under current permissions. The existing APIs still enforce permissions and supply the data. Both strings are meant for equality checks only. `SYNC_RATE_LIMIT_MAX` bounds sync probes separately from the interactive request budget. Size the deployed proxy and service limits together for the expected number of foreground sessions.
+
+A foreground client normally probes every three seconds. Changed revisions reload the active list or passport. Edits in progress defer the reload, and revoked access clears the workspace. A full refresh runs every 30 seconds on watched views to account for time-based changes or views backed by additional data. Web reconnect requests a refresh. Mobile retries failed probes while active and reloads on foreground. Mutations still go directly to the API with the existing version and idempotency rules.
+
 ## Common rules
 
 - Allowlist DTO fields and reject unknown fields; never accept a client role/owner/org as authority. A referenced farm/organization is checked against server memberships.

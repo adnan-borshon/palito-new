@@ -12,6 +12,7 @@ import {
   type CareRequest,
   type CareTransport,
 } from "./care.ts";
+import { WorkspaceSync } from "./workspace-sync.ts";
 
 export interface FinanceValuation {
   id: string;
@@ -242,9 +243,9 @@ export function formatMinorBdt(minor: string): string {
 export function financeInitialView(): FinanceView {
   return {
     profile: null,
-    title: "স্যান্ডবক্স ঋণ ও লেজার · Lending & ledger sandbox",
-    notice: "Sign in, then load your financial sandbox workspace.",
-    disclosure: SANDBOX_DISCLOSURE,
+    title: "আর্থিক সেবা · Financial services",
+    notice: "Sign in to check availability.",
+    disclosure: "",
     busy: false,
     cards: [],
     actions: [],
@@ -259,6 +260,7 @@ type InsuranceQueue = "all" | "SUBMITTED" | "ACTIVE" | "claims";
 export class FinanceWorkspace {
   view: FinanceView = financeInitialView();
   private generation = 0;
+  private readonly revisions: WorkspaceSync;
   private keys = new Map<string, string>();
   private identity: string | null = null;
   private loanQueue: LoanQueue = "all";
@@ -274,6 +276,7 @@ export class FinanceWorkspace {
     changed: (view: FinanceView) => void,
   ) {
     this.transport = transport;
+    this.revisions = new WorkspaceSync(transport);
     this.newKey = newKey;
     this.changed = changed;
   }
@@ -285,17 +288,14 @@ export class FinanceWorkspace {
 
   clear() {
     this.generation++;
+    this.revisions.reset();
     this.identity = null;
     this.keys.clear();
     this.reload = null;
     this.loanQueue = "all";
     this.insuranceQueue = "all";
     this.emit({
-      profile: null,
-      cards: [],
-      actions: [],
-      form: null,
-      busy: false,
+      ...financeInitialView(),
       notice: "Reload after signing in.",
     });
   }
@@ -305,6 +305,9 @@ export class FinanceWorkspace {
     const before = await this.transport<CareProfile>("/me");
     if (epoch !== this.generation || (this.identity && this.identity !== before.userId))
       throw new CareFailure(401);
+    if (before.features?.financeSandbox === false) {
+      throw new CareFailure(503);
+    }
     this.identity = before.userId;
     if (path === "/me" && !request) return before as T;
 
@@ -331,6 +334,30 @@ export class FinanceWorkspace {
     return this.act(this.reload);
   }
 
+  sync(force = false) {
+    const userId = this.view.profile?.userId;
+    if (!userId) return;
+    return this.revisions.poll({
+      workspace: "finance",
+      userId,
+      force,
+      refresh: async () => {
+        const reload = this.reload;
+        if (!reload || this.view.form) return false;
+        let refreshed = false;
+        await this.act(async () => {
+          await reload();
+          refreshed = true;
+        });
+        return refreshed;
+      },
+      clear: reload => {
+        this.clear();
+        if (reload) void this.act(() => this.open());
+      },
+    });
+  }
+
   // Keep the automatic refresh on list screens, away from details and forms.
   private list(work: () => Promise<void>) {
     this.reload = work;
@@ -346,7 +373,7 @@ export class FinanceWorkspace {
       if (epoch === this.generation) {
         if (
           error instanceof CareFailure &&
-          [401, 403, 404].includes(error.status)
+          [401, 403, 404, 503].includes(error.status)
         ) {
           this.clear();
         }
@@ -911,6 +938,7 @@ export class FinanceWorkspace {
     this.list(() => this.insuranceHome(queue, cursor, claimCursor));
 
     this.emit({
+      disclosure: SANDBOX_DISCLOSURE,
       profile,
       title: isInsurerStaff
         ? `বীমা ড্যাশবোর্ড · Insurer dashboard · ${queue === "all" ? "Overview" : queue}`

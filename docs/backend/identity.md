@@ -34,7 +34,7 @@ All paths use /api/v1. DTOs reject unknown fields. Read projections are bounded;
 
 ## Client paths
 
-Web `/identity` handles farmer sign-in/session restore, `/identity/staff` handles staff signup/email verification/MFA enrollment/sign-in/invitation acceptance, `/identity/admin` handles organizations/invitations/status/credential/recovery review, and `/identity/account` handles verified phone changes, revocation and assisted recovery. Existing demo role workspaces stay labeled demo until M4 replaces domain repositories.
+Web `/identity` handles farmer sign-in/session restore, `/identity/staff` handles staff signup/email verification/MFA enrollment/sign-in/invitation acceptance, `/identity/admin` handles organizations/invitations/status/credential/recovery review, and `/identity/account` handles verified phone changes, revocation and assisted recovery. The verified website defaults to farmer sign-in. Create account asks for a name and calls onboarding after phone verification. Returning users exchange the Firebase credential for a session without posting onboarding. Web and mobile both require current account authorization before presenting records.
 
 Native `/identity`, `/staff-identity` and `/account-security` implement the corresponding Firebase SDK paths. Disabled routes do not eagerly initialize native Firebase modules. Enabled builds require actual Android/iOS identifiers, ignored provider files and HTTPS API via app.config.js, app/auth Expo plugins and static iOS frameworks. Expo Go auth stays disabled. SDK-adapter tests cover restoration after remount and sign-out; those tests do not establish physical-device persistence/storage/app verification.
 

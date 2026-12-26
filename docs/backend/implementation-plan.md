@@ -1,5 +1,19 @@
 # Backend implementation backlog
 
+## M17–M25 production development
+
+The owner approved replacing user-facing simulations in both clients, retaining the existing visual designs, and testing every external integration before release. Keep the previous demo components available for design reference and isolated tests as their real replacements are built.
+
+- **M17** Move web and mobile entry points to the authenticated API and remove sample routes and fixtures from shipped bundles. Convert existing role designs to use real data.
+- **M18** Preserve the 14 migration files. Add forward migrations for account activation, synchronization and provider-backed business rules. Rehearse preserving legitimate records and excluding fixtures. Complete private storage and restore tests.
+- **M19** Separate farmer phone signup and login. Keep verified staff invitations, MFA, recovery and revocation. Add audited activation for already-owned records that lack a usable identity link.
+- **M20** Add authorized revision polling for online sync within seconds, foreground and reconnect refresh, version checks and duplicate-write protection. Keep offline mutations disabled.
+- **M21** Connect the designed farmer, veterinary, bank, insurer, administrator and investor workflows. Include the calf, vaccination, area warning, partnership and Bangla voice features.
+- **M22** Integrate a merchant-approved gateway with bKash and Nagad for collections and institution-approved payout rails. The wallet displays activity, amounts due and receipts. Funds stay with the provider. Partnership payments remain outside Palito.
+- **M23** Integrate OpenAI advisory assistance, LiveKit calls, push and SMS, private object storage and physical sensor data. Test fulfillment events from authorized operators. Preserve consent and role scoping.
+- **M24** Run production-like access, data integrity, synchronization, recovery, accessibility, device and provider checks. Require live evidence for each approved workflow before release.
+- **M25** Deliver reproducible local setup, environment templates, migration and rollback procedures, and a feature-by-feature readiness report. Cloud deployment follows separately.
+
 ## M11–M16 pilot
 
 - M11. Calf registration, maternal links, growth, adult transition and Bangla command feasibility.

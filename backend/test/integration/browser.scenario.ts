@@ -13,6 +13,7 @@ export async function browserJourney(vet?:import('./care-browser.scenario.js').B
   browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_BROWSER_CHANNEL||undefined,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox']});
   const context=await browser.newContext();const page=await context.newPage();
   await page.goto('http://localhost:3000/identity');
+  await page.getByRole('button',{name:/Create account/}).click();
   await page.getByLabel('নাম · Name',{exact:true}).fill('Browser farmer');
   await page.getByLabel('ফোন · Phone (+880)',{exact:true}).fill('+8801700000021');
   await page.getByRole('checkbox').check();
@@ -33,9 +34,27 @@ export async function browserJourney(vet?:import('./care-browser.scenario.js').B
   // A separate browser identity cannot inherit another browser's cookies or profile.
   const isolated=await browser.newContext();const other=await isolated.newPage();await other.goto('http://localhost:3000/identity');assert.equal(await other.getByText('স্বাগতম · Welcome, Browser farmer',{exact:true}).count(),0);await isolated.close();
   if(vet){const {careBrowserJourney}=await import('./care-browser.scenario.js');await careBrowserJourney(page,browser,vet,farmerToken);await page.goto('http://localhost:3000/identity');await page.getByText('স্বাগতম · Welcome, Browser farmer',{exact:true}).waitFor();}
-  await page.getByRole('button',{name:'সাইন আউট · Sign out',exact:true}).click();await page.getByLabel('নাম · Name',{exact:true}).waitFor();
-  await page.reload();await page.getByLabel('নাম · Name',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'সাইন আউট · Sign out',exact:true}).click();await page.getByLabel('ফোন · Phone (+880)',{exact:true}).waitFor();
+  await page.reload();await page.getByLabel('ফোন · Phone (+880)',{exact:true}).waitFor();
   assert.ok(!(await context.cookies()).some(c=>c.name==='__Host-palito-session'));
+  assert.equal(await page.getByLabel('নাম · Name',{exact:true}).count(), 0);
+  const repeatedPaths: string[] = [];
+  const trackOnboarding = (r: import('playwright').Request) => {
+    if (r.url().endsWith('/api/v1/onboarding')) repeatedPaths.push(r.url());
+  };
+  page.on('request', trackOnboarding);
+  await page.getByLabel('ফোন · Phone (+880)',{exact:true}).fill('+8801700000021');
+  await page.getByRole('checkbox').check();
+  const returningChallenge = page.waitForResponse(r => r.url().includes('accounts:sendVerificationCode') && r.ok());
+  await page.getByRole('button',{name:/Send code/}).click();
+  const returningSession = (await (await returningChallenge).json()).sessionInfo;
+  const returningCodes = await (await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/emulator/v1/projects/demo-palito/verificationCodes`)).json();
+  const returningCode = returningCodes.verificationCodes.find((entry: {sessionInfo:string}) => entry.sessionInfo === returningSession).code;
+  await page.getByLabel('কোড · Code',{exact:true}).fill(returningCode);
+  await page.getByRole('button',{name:/Verify/}).click();
+  await page.getByText('স্বাগতম · Welcome, Browser farmer',{exact:true}).waitFor();
+  page.off('request', trackOnboarding);
+  assert.deepEqual(repeatedPaths, []);
   await page.goto('http://localhost:3000/identity/staff');
   await page.getByLabel('Email',{exact:true}).fill('synthetic-admin@example.test');
   await page.getByLabel('Password',{exact:true}).fill('Synthetic-emulator-password-only-123!');

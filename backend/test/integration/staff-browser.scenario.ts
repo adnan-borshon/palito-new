@@ -44,8 +44,11 @@ export async function staffBrowserJourney(browser: Browser) {
     await page.goto(web);
     await page.waitForURL("**/identity");
     await page.getByRole("heading", { name: "পালিতো · Palito sign-in" }).waitFor();
-    assert.equal(await page.getByRole("link", { name: "নমুনা · Try the demo" }).getAttribute("href"), "/demo");
-    await page.getByLabel("নাম · Name", { exact: true }).focus();
+    assert.equal(await page.getByRole("link", { name: /Try the demo|Pilot preview/ }).count(), 0);
+    for (const path of ["/demo", "/pilot-demo", "/farmer/home"]) {
+      assert.equal((await context.request.get(web + path)).status(), 404);
+    }
+    await page.getByRole("button", { name: /Create account/ }).focus();
     await page.keyboard.press("Tab");
     assert.equal(await page.getByLabel("ফোন · Phone (+880)", { exact: true }).evaluate((input) =>
       input === document.activeElement), true);

@@ -7,6 +7,7 @@ import { HealthController } from './health/health.controller.js';
 import { APP_CONFIG, type AppConfig } from './platform/config.js';
 import { APP_LOGGER } from './platform/logger.js';
 import { DatabaseService } from './platform/database.js';
+import { WorkspaceSyncController } from './platform/workspace-sync.js';
 import { DisabledIdentityVerifier, FirebaseVerifier, IDENTITY_VERIFIER, IdentityGuard } from './platform/auth.js';
 
 import { FirebaseIdentity } from './identity/firebase.js';
@@ -31,6 +32,7 @@ export class AppModule {
       controllers: [
         HealthController,
         IdentityController,
+        WorkspaceSyncController,
         StaffController,
         CareController,
         OpsController,

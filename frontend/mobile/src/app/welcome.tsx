@@ -1,1 +1,1 @@
-export { default } from '@/features/auth/welcome';
+export { default } from './login';

@@ -1,3 +1,15 @@
+# Production development checkpoint · 2026-12-26
+
+Web and mobile now lead to verified identity. The demo workbench and sample farm are excluded from the application routes. The role design components and test fixtures remain in source for the port to authenticated APIs. Legacy mobile role links open sign-in. Onboarding provisions only a verified farmer UID, handles duplicate signup attempts, and refuses to attach another account with the same contact. Returning farmers use the login flow without posting onboarding. Staff continue to use invitation and MFA. The connected clients respect the server switches for sandbox finance and care extensions.
+
+CI checks retired route names and demo repository markers in Next.js, Expo web, Android and iOS JavaScript bundles. The Android and iOS check uses generated test configuration and checks JavaScript artifacts. Its result does not establish native signing, hardware authentication or live delivery.
+
+The local integration suite passed 25 checks using PostgreSQL 18.7, the Firebase Auth emulator and Edge. It exercised concurrent signup, existing-account login without onboarding, web sessions, MFA, staff permissions, care and the previous provider sandbox workflows. The existing concurrent-query deprecation warning from the PostgreSQL driver appeared during insurance testing. All 14 existing migrations are unchanged. The built Next.js site also passed the browser smoke checks at 375 and 1366 pixels using isolated API and speech fixtures.
+
+Workspace lint and TypeScript checks passed. Test suites passed 51 backend, 42 shared, 23 mobile and 3 web checks. The final mobile suite ran with open-handle detection. The backend and Next.js builds, Expo web export, and Android/iOS JavaScript exports passed. The artifact scans found no retired demo routes or demo repository markers in the inspected builds.
+
+The full [production development plan](implementation-plan.md#m17m25-production-development) is in progress. The designed role screens still need real-data integration, and the current timed refresh has not been replaced with the agreed synchronization endpoint. Audited activation for unlinked accounts, approved provider adapters and partner policy, end-to-end live acceptance and physical-device verification are still required. Cloud deployment follows that work.
+
 # M11–M16 local pilot checkpoint · 2026-12-22
 
 The [livestock pilot](livestock-pilot.md) adds calf registration and growth, vaccination cards, area warnings, offline partnerships and Bangla voice controls. The API and worker flags default off. Migrations 10–14 extend the original nine without changing their contents. Both clients share authenticated workflows. The independent sample at /pilot-demo never sends an alert, registers a device or moves funds.

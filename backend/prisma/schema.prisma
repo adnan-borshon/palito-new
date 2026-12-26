@@ -1575,3 +1575,21 @@ model ExtensionCommand {
   @@map("extension_commands")
   @@schema("palito")
 }
+
+model WorkspaceRevision {
+  topic String @db.VarChar(32)
+  subject String @db.VarChar(64)
+  revision BigInt @default(1)
+  @@id([topic, subject])
+  @@map("workspace_revisions")
+  @@schema("palito")
+}
+
+model PendingWorkspaceRevision {
+  transactionId String @map("transaction_id") @db.VarChar(24)
+  topic String @db.VarChar(32)
+  subject String @db.VarChar(64)
+  @@id([transactionId, topic, subject])
+  @@map("pending_workspace_revisions")
+  @@schema("palito")
+}

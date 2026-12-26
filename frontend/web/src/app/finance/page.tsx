@@ -3,7 +3,7 @@ import Link from "next/link";
 import { BanglaVoice, Dictate } from "@/features/bangla-voice";
 import { useEffect, useState } from "react";
 import {
-  CARE_REFRESH_MS,
+  WORKSPACE_SYNC_MS,
   CareFailure,
   type CareForm,
   type CareTransport,
@@ -26,6 +26,7 @@ const transport: CareTransport = async <T,>(path: string, request = {}) => {
   if (r?.body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch(`/api/v1${path}`, {
     method: r?.method ?? "GET",
+    signal: r?.signal,
     headers,
     credentials: "same-origin",
     cache: "no-store",
@@ -148,7 +149,12 @@ export default function FinancePage() {
         void workspace.act(() => workspace.open());
     };
     const refresh = () => {
-      if (document.visibilityState === "visible") void workspace.refresh();
+      if (document.visibilityState === "visible") void workspace.sync();
+    };
+    const reconnect = () => {
+      if (document.visibilityState !== "visible") return;
+      if (workspace.view.profile) void workspace.sync(true);
+      else load();
     };
     const clear = () => workspace.clear();
     const visibility = () =>
@@ -157,13 +163,15 @@ export default function FinancePage() {
     window.addEventListener("pagehide", clear);
     window.addEventListener("pageshow", load);
     window.addEventListener("focus", refresh);
-    const interval = window.setInterval(refresh, CARE_REFRESH_MS);
+    window.addEventListener("online", reconnect);
+    const interval = window.setInterval(refresh, WORKSPACE_SYNC_MS);
     load();
     return () => {
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pagehide", clear);
       window.removeEventListener("pageshow", load);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", reconnect);
       window.clearInterval(interval);
       clear();
     };
@@ -186,15 +194,15 @@ export default function FinancePage() {
             disabled={view.busy}
             onClick={() => void workspace.act(() => workspace.open())}
           >
-            তথ্য আনুন · Load / refresh finance sandbox
+            তথ্য আনুন · Refresh financial services
           </button>
         </nav>
-        <div
+        {view.disclosure && <div
           role="note"
           className="rounded-xl border border-amber-400 bg-amber-100 p-4 text-sm font-medium text-amber-950"
         >
           {view.disclosure}
-        </div>
+        </div>}
         <h1 className="text-3xl font-bold">{view.title}</h1>
         {view.profile?.features?.voice && (
           <BanglaVoice view={view} operations />

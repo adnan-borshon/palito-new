@@ -30,6 +30,7 @@ const fieldLabels = ["Slug", "বাংলা শিরোনাম · Bangla ti
 const categories = ["HEALTH", "NUTRITION", "FINANCE", "INSURANCE", "IOT"];
 
 export class AdminWorkspace extends CareWorkspace {
+  protected override get syncWorkspace(): 'operations' { return 'operations'; }
   private page: AdminSection = "overview";
   private cursor?: string;
 

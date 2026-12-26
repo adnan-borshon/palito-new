@@ -29,9 +29,9 @@ const plusJakartaSans = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'পালিতো · Palito — Livestock Health, Credit & Insurance Platform',
+  title: 'পালিতো · Palito — Livestock Care',
   description:
-    'Integrated livestock health passports, IoT telemetry, 70% LTV collateral lending, veterinary telemedicine, and debt-first insurance settlements.',
+    'Manage livestock records, veterinary care, and farm activity in Palito.',
 };
 
 export const viewport: Viewport = {

@@ -1,0 +1,89 @@
+import type { CareTransport } from "./care.ts";
+
+export const WORKSPACE_SYNC_MS = 3_000;
+const FULL_REFRESH_MS = 30_000;
+type Workspace = "care" | "finance" | "operations";
+
+interface Revision {
+  userId: string;
+  access: string;
+  revision: string;
+}
+
+interface PollOptions {
+  workspace: Workspace;
+  userId: string;
+  refresh: () => Promise<boolean>;
+  clear: (reload: boolean) => void;
+  force?: boolean;
+}
+
+/** Keep revisions and retry state in memory, scoped to the current workspace. */
+export class WorkspaceSync {
+  private pending: AbortController | undefined;
+  private access: string | undefined;
+  private revision: string | undefined;
+  private lastRefresh = 0;
+  private retryAt = 0;
+  private failures = 0;
+
+  private readonly transport: CareTransport;
+
+  constructor(transport: CareTransport) {
+    this.transport = transport;
+  }
+
+  reset() {
+    this.pending?.abort();
+    this.pending = undefined;
+    this.access = undefined;
+    this.revision = undefined;
+    this.lastRefresh = 0;
+    this.retryAt = 0;
+    this.failures = 0;
+  }
+
+  async poll({ workspace, userId, refresh, clear, force }: PollOptions) {
+    if (this.pending || (!force && Date.now() < this.retryAt)) return;
+    const pending = new AbortController();
+    this.pending = pending;
+    const timeout = setTimeout(() => pending.abort(), 6_000);
+    try {
+      const result = await this.transport<Revision>("/sync/revisions?workspace=" + workspace, { signal: pending.signal });
+      if (this.pending !== pending || pending.signal.aborted) return;
+      if (typeof result.userId !== "string" || typeof result.revision !== "string" || typeof result.access !== "string") {
+        throw new Error("Invalid workspace revision");
+      }
+      if (result.userId !== userId || (this.access !== undefined && this.access !== result.access)) {
+        clear(result.userId === userId);
+        return;
+      }
+      this.access = result.access;
+      this.failures = 0;
+      this.retryAt = 0;
+      // Read the revision before reloading. A commit while loading must still
+      // be seen by the next poll. The first poll always establishes a baseline.
+      if (force || result.revision !== this.revision || Date.now() - this.lastRefresh >= FULL_REFRESH_MS) {
+        clearTimeout(timeout);
+        const refreshed = await refresh();
+        if (refreshed && this.pending === pending) {
+          this.revision = result.revision;
+          this.lastRefresh = Date.now();
+        }
+      }
+    } catch (error) {
+      if (this.pending !== pending) return;
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 401 || status === 403) {
+        clear(false);
+        return;
+      }
+      this.failures++;
+      const delay = status === 429 ? 30_000 : Math.min(15_000, WORKSPACE_SYNC_MS * 2 ** (this.failures - 1));
+      this.retryAt = Date.now() + delay;
+    } finally {
+      clearTimeout(timeout);
+      if (this.pending === pending) this.pending = undefined;
+    }
+  }
+}

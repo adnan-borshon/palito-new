@@ -81,8 +81,8 @@ export async function careBrowserJourney(
     }),
   });
   assert.equal(updated.status, 200);
-  await farmer.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await farmer.getByRole("heading", { name: "Browser M4 animal synced · BROWSER-M4", exact: true }).waitFor();
+  // An active browser must see the bearer-authenticated edit without reload or focus events.
+  await farmer.getByRole("heading", { name: "Browser M4 animal synced · BROWSER-M4", exact: true }).waitFor({ timeout: 5_000 });
   await farmer.getByRole("button", { name: "খামার ও পশু · Farms & animals", exact: true }).click();
   await farmer.getByRole("heading", { name: "Browser M4 animal synced · BROWSER-M4", exact: true }).waitFor();
   const context = await browser.newContext();

@@ -86,3 +86,16 @@ test('rate limits reject requests without disabling liveness probes', async () =
     await request(app.getHttpServer()).get('/api/v1/health/live').expect(200);
   } finally { await app.close(); }
 });
+
+test('workspace probes have an independent rate budget and always require authentication', async () => {
+  const { app } = await harness({ controllers: [ProbeController], env: { RATE_LIMIT_MAX: '1', SYNC_RATE_LIMIT_MAX: '2' } });
+  try {
+    const server = app.getHttpServer();
+    const syncPath = '/api/v1/sync/revisions?workspace=care';
+    await request(server).get(syncPath).expect(401);
+    await request(server).get(syncPath).expect(401);
+    await request(server).get(syncPath).expect(429);
+    await request(server).get('/api/v1/probe').expect(401);
+    await request(server).get('/api/v1/probe').expect(429);
+  } finally { await app.close(); }
+});

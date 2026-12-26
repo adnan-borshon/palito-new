@@ -17,6 +17,7 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['silent', 'error', 'warn', 'info', 'debug']).default('info'),
   BODY_LIMIT_BYTES: integer(262144, 1024, 1048576),
   RATE_LIMIT_MAX: integer(120, 1, 10000),
+  SYNC_RATE_LIMIT_MAX: integer(600, 1, 10000),
   RATE_LIMIT_WINDOW_MS: integer(60000, 1000, 3600000),
   DATABASE_TIMEOUT_MS: integer(2000, 100, 10000),
   SWAGGER_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),

@@ -71,12 +71,40 @@ after(async () => {
 
 test('clean official migrations and idempotent synthetic seed expose typed Prisma data with exact money/date values', async () => {
   const rows=await migrator.query('SELECT migration_name FROM palito._prisma_migrations ORDER BY migration_name');
-  assert.equal(rows.rowCount,14); assert.equal(await prisma.user.count(),4);
+  assert.equal(rows.rowCount,15); assert.equal(await prisma.user.count(),4);
   const animal=await prisma.animal.findUniqueOrThrow({where:{id:ids.animalA}});
   assert.equal(animal.estimateMinor,14000000n); assert.equal(animal.birthDate.toISOString(),'2020-01-01T00:00:00.000Z');
   assert.equal(animal.weightKg.toFixed(3),'450.000');
   assert.equal((await prisma.vetCredential.findUniqueOrThrow({where:{userId:ids.vet}})).status,'PENDING');
   const role=await runtime.query('SELECT current_user'); assert.equal(role.rows[0].current_user,'palito_runtime');
+});
+
+test('workspace revisions coalesce committed changes and ignore rolled-back writes', async () => {
+  const read = async (userId: string) => {
+    const { rows } = await runtime.query<{revision: string}>(
+      "SELECT revision FROM palito.workspace_revisions WHERE topic='care' AND subject=$1", [userId],
+    );
+    return BigInt(rows[0]!.revision);
+  };
+  const originalA = await read(ids.farmerA);
+  const originalB = await read(ids.farmerB);
+  const other = new pg.Client({ connectionString: urls(databaseName).DATABASE_URL });
+  await other.connect();
+  try {
+    await other.query('BEGIN');
+    await other.query('UPDATE palito.farms SET name=$1 WHERE id=$2', ['Temporary changed farm', ids.farmA]);
+    assert.equal(await read(ids.farmerA), originalA);
+    await other.query('ROLLBACK');
+    assert.equal(await read(ids.farmerA), originalA);
+    await other.query('BEGIN');
+    await other.query('UPDATE palito.farms SET name=$1 WHERE id=$2', ['Reconciled synthetic farm', ids.farmA]);
+    await other.query('UPDATE palito.farms SET name=$1 WHERE id=$2', ['Synthetic farm A', ids.farmA]);
+    await other.query('COMMIT');
+    assert.equal(await read(ids.farmerA), originalA + 1n);
+    assert.equal(await read(ids.farmerB), originalB);
+    await rejected("UPDATE palito.workspace_revisions SET revision=99", [], '42501');
+    await rejected("SELECT * FROM palito.pending_workspace_revisions", [], '42501');
+  } finally { await other.end(); }
 });
 
 test('database rejects duplicate Firebase identities, organizations/memberships and invalid organization-role combinations', async () => {
@@ -252,12 +280,36 @@ if (process.env.FIREBASE_AUTH_EMULATOR_HOST) test('official Firebase emulator + 
       parts[1] = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(parts[1], 'base64url').toString()), ...change })).toString('base64url');
       await request(server).get('/api/v1/me').set('Authorization', `Bearer ${parts.join('.')}`).expect(401);
     }
-    for (const identity of [alice, bob]) await request(server).post('/api/v1/onboarding').send({ idToken: identity.idToken, displayName: 'Synthetic emulator farmer', locale: 'bn' }).expect(201);
+    await request(server).get('/api/v1/me').set('Authorization', `Bearer ${alice.idToken}`).expect(403);
+    const aliceRequests = await Promise.all(Array.from({ length: 3 }, () =>
+      request(server).post('/api/v1/onboarding')
+        .send({ idToken: alice.idToken, displayName: 'Synthetic emulator farmer', locale: 'bn' })
+        .expect(201),
+    ));
+    assert.equal(new Set(aliceRequests.map(response => response.body.id)).size, 1);
+    await request(server).post('/api/v1/onboarding')
+      .send({ idToken: bob.idToken, displayName: 'Synthetic emulator farmer', locale: 'bn' })
+      .expect(201);
+
     await request(server).post('/api/v1/onboarding').send({ idToken: alice.idToken, displayName: 'Escalate', locale: 'bn', role: 'ADMIN' }).expect(400);
     const a = await request(server).get('/api/v1/me').set('Authorization', `Bearer ${alice.idToken}`).expect(200);
     const b = await request(server).get('/api/v1/me').set('Authorization', `Bearer ${bob.idToken}`).expect(200);
     assert.notEqual(a.body.userId, b.body.userId); assert.deepEqual(a.body.memberships, []);
     assert.ok(!JSON.stringify(a.body).includes(b.body.userId)); assert.ok(!JSON.stringify(a.body).includes(alice.localId));
+    const syncPath = '/api/v1/sync/revisions?workspace=care';
+    const revision = (token: string) => request(server).get(syncPath).set('Authorization', 'Bearer ' + token).expect(200);
+    const aliceRevision = (await revision(alice.idToken)).body;
+    const bobRevision = (await revision(bob.idToken)).body;
+    assert.equal(aliceRevision.userId, a.body.userId);
+    await request(server).get(syncPath).expect(401);
+    await request(server).get(syncPath + '&userId=' + a.body.userId).set('Authorization', 'Bearer ' + bob.idToken).expect(400);
+    await request(server).get('/api/v1/sync/revisions?workspace=operations').set('Authorization', 'Bearer ' + bob.idToken).expect(403);
+    await request(server).get('/api/v1/sync/revisions?workspace=finance').set('Authorization', 'Bearer ' + bob.idToken).expect(403);
+    await prisma.farm.create({ data: { ownerId: a.body.userId, name: 'Sync test farm', district: 'Dhaka', address: 'Test address', areaAcres: '1' } });
+    const aliceAfter = (await revision(alice.idToken)).body;
+    assert.notEqual(aliceAfter.revision, aliceRevision.revision);
+    assert.equal(aliceAfter.access, aliceRevision.access);
+    assert.deepEqual((await revision(bob.idToken)).body, bobRevision);
     const csrf = await request(server).get('/api/v1/sessions/csrf').expect(200);
     const csrfCookie = (csrf.headers['set-cookie'] as unknown as string[])[0]!.split(';')[0]!;
     await request(server).post('/api/v1/sessions').send({ idToken: alice.idToken }).expect(403);

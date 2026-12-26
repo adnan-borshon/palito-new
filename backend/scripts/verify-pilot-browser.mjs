@@ -19,7 +19,7 @@ try {
   for (let i = 0; i < 90; i++) {
     if (server.exitCode !== null) throw Error("Next failed to start");
     if (
-      await fetch(origin + "/pilot-demo").then(
+      await fetch(origin + "/identity").then(
         (r) => r.ok,
         () => false,
       )
@@ -112,26 +112,9 @@ try {
         ),
         "Overflow at " + width + " " + page.url(),
       );
-    await page.goto(origin + "/pilot-demo");
-    for (const tab of [
-      /Calf passport/,
-      /Vaccine card/,
-      /Disease alerts/,
-      /Partnerships/,
-    ]) {
-      await click(tab);
-      const action = page.locator("article button");
-      const before = await action.textContent();
-      await action.click();
-      assert.notEqual(await action.textContent(), before);
-      await click(/আবার শুনুন/);
-      await fits();
+    for (const path of ["/demo", "/pilot-demo", "/farmer/home"]) {
+      assert.equal((await page.request.get(origin + path)).status(), 404);
     }
-    assert.ok(
-      await page.evaluate(
-        () => window.readback.filter((t) => /[অ-হ]/.test(t)).length >= 4,
-      ),
-    );
     const care = async () => {
       const res = await page.goto(origin + "/care");
       assert.match(res.headers()["permissions-policy"], /microphone=\(self\)/);
@@ -174,7 +157,7 @@ try {
     await fits();
     assert.deepEqual(errors, []);
     await page.close();
-    console.log("Passed preview, speech mock, farmer and vet at width", width);
+    console.log("Passed demo route isolation, speech mock, farmer and vet at width", width);
   }
 } finally {
   await browser?.close();

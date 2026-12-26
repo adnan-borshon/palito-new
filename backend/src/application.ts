@@ -37,12 +37,23 @@ export function configureApplication(app: INestApplication, config: AppConfig, l
     exposedHeaders: ['X-Request-Id'],
     maxAge: 600,
   });
+  const isSyncProbe = (request: Request) =>
+    request.method === 'GET' && request.path === '/api/v1/sync/revisions';
+  // Background probes have a separate bounded budget so they cannot exhaust the
+  // allowance for interactive actions from the same connection or proxy.
+  app.use(rateLimit({
+    windowMs: config.RATE_LIMIT_WINDOW_MS,
+    limit: config.SYNC_RATE_LIMIT_MAX,
+    standardHeaders: 'draft-8', legacyHeaders: false,
+    skip: request => !isSyncProbe(request),
+    handler: (request: Request, response: Response) => sendError(response, 429, (request as CorrelatedRequest).requestId),
+  }));
   app.use(rateLimit({
     windowMs: config.RATE_LIMIT_WINDOW_MS,
     limit: config.RATE_LIMIT_MAX,
     standardHeaders: 'draft-8', legacyHeaders: false,
     // In-process limiter is appropriate for the single-instance M1 foundation.
-    skip: (request: Request) => ['GET', 'HEAD'].includes(request.method) && ['/api/v1/health/live', '/api/v1/health/ready'].includes(request.path),
+    skip: (request: Request) => isSyncProbe(request) || (['GET', 'HEAD'].includes(request.method) && ['/api/v1/health/live', '/api/v1/health/ready'].includes(request.path)),
     handler: (request: Request, response: Response) => sendError(response, 429, (request as CorrelatedRequest).requestId),
   }));
   app.use(rateLimit({

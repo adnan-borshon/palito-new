@@ -17,8 +17,7 @@ import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { randomUUID } from "expo-crypto";
 import {
-  AdminWorkspace,
-  CARE_REFRESH_MS,
+  WORKSPACE_SYNC_MS,
   CareFailure,
   careSections,
   CareWorkspace,
@@ -28,7 +27,8 @@ import {
   type CareRequest,
   type CareTransport,
   type CareView,
-} from "@palito/shared";
+} from "@palito/shared/care";
+import { AdminWorkspace } from "@palito/shared/admin-workspace";
 import { colors } from "@/theme";
 const PushDevice = lazy(() => import("./push.native"));
 const VoicePanel = lazy(() => import("./voice.native"));
@@ -57,6 +57,7 @@ const transport: CareTransport = async <T,>(
   if (r.version !== undefined) headers["If-Match"] = String(r.version);
   const response = await fetch(`${origin}/api/v1${path}`, {
     method: r.method ?? "GET",
+    signal: r.signal,
     headers,
     body: r.raw ?? (r.body === undefined ? undefined : JSON.stringify(r.body)),
   });
@@ -248,8 +249,8 @@ export default function CareScreen({
         else workspace.clear();
       });
       const interval = setInterval(() => {
-        if (active() && !picking.current) void workspace.refresh();
-      }, CARE_REFRESH_MS);
+        if (active() && !picking.current) void workspace.sync();
+      }, WORKSPACE_SYNC_MS);
       return () => {
         unsubscribe();
         listener.remove();

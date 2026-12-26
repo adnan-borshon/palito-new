@@ -1,3 +1,6 @@
+import { WorkspaceSync } from "./workspace-sync.ts";
+export { WORKSPACE_SYNC_MS } from "./workspace-sync.ts";
+
 /** Real API projections. This module never imports or serializes DemoState. */
 export interface CareProfile {
   features?: {
@@ -7,6 +10,8 @@ export interface CareProfile {
     alerts: boolean;
     partnerships: boolean;
     voice: boolean;
+    financeSandbox?: boolean;
+    extensionsSandbox?: boolean;
   };
   userId: string;
   displayName: string;
@@ -168,7 +173,6 @@ export interface CarePrescription {
     days: number;
   }[];
 }
-export const CARE_REFRESH_MS = 30_000;
 export const careSections = [
   { id: "home", label: "প্রধান পাতা · Home" },
   { id: "animals", label: "খামার ও পশু · Farms & animals" },
@@ -187,6 +191,7 @@ export interface CarePage<T> {
   nextCursor: string | null;
 }
 export interface CareRequest {
+  signal?: AbortSignal;
   method?: string;
   body?: unknown;
   key?: string;
@@ -302,6 +307,9 @@ export function careInitialView(): CareView {
 export class CareWorkspace {
   view: CareView = careInitialView();
   private generation = 0;
+  private readonly revisions: WorkspaceSync;
+  private liveList: { title: string; reload: () => Promise<void> } | null = null;
+  protected get syncWorkspace(): "care" | "operations" { return "care"; }
   private keys = new Map<string, string>();
   private identity: string | null = null;
   private section: CareSection = "home";
@@ -315,6 +323,7 @@ export class CareWorkspace {
     changed: (view: CareView) => void,
   ) {
     this.transport = transport;
+    this.revisions = new WorkspaceSync(transport);
     this.newKey = newKey;
     this.changed = changed;
   }
@@ -324,6 +333,8 @@ export class CareWorkspace {
   }
   clear() {
     this.generation++;
+    this.revisions.reset();
+    this.liveList = null;
     this.identity = null;
     this.keys.clear();
     this.returnTo = () => this.home();
@@ -464,6 +475,35 @@ export class CareWorkspace {
     if (!this.view.section || this.view.form || this.view.image) return;
     return this.act(() => this.home());
   }
+  sync(force = false) {
+    const userId = this.view.profile?.userId;
+    if (!userId) return;
+    return this.revisions.poll({
+      workspace: this.syncWorkspace,
+      userId,
+      force,
+      refresh: async () => {
+        if (this.view.form || this.view.image) return false;
+        const reload = this.view.section
+          ? () => this.home()
+          : this.liveList?.title === this.view.title ? this.liveList.reload : undefined;
+        if (!reload) return false;
+        let refreshed = false;
+        await this.act(async () => {
+          await reload();
+          refreshed = true;
+        });
+        return refreshed;
+      },
+      clear: reload => {
+        this.clear();
+        if (reload) void this.act(() => this.home());
+      },
+    });
+  }
+  private watchList(reload: () => Promise<void>) {
+    this.liveList = { title: this.view.title, reload };
+  }
   async home(section: CareSection = this.section) {
     this.section = section;
     const {
@@ -592,19 +632,23 @@ export class CareWorkspace {
               this.action("বিজ্ঞপ্তি পছন্দ · Notification prefs", () =>
                 this.preferencesForm(),
               ),
-              this.action("তথ্যভাণ্ডার · Published content", () =>
-                this.publishedContent(),
-              ),
-              ...(animals.length
+              ...(profile.features?.extensionsSandbox
                 ? [
-                    this.action("এআই সহায়তা · AI triage (sandbox)", () =>
-                      this.aiTriageForm(animals),
+                    this.action("তথ্যভাণ্ডার · Published content", () =>
+                      this.publishedContent(),
+                    ),
+                    ...(animals.length
+                      ? [
+                          this.action("এআই সহায়তা · AI triage (sandbox)", () =>
+                            this.aiTriageForm(animals),
+                          ),
+                        ]
+                      : []),
+                    this.action("ফার্মেসি ও অর্ডার · Pharmacy & orders", () =>
+                      this.pharmacyCatalog(),
                     ),
                   ]
                 : []),
-              this.action("ফার্মেসি ও অর্ডার · Pharmacy & orders", () =>
-                this.pharmacyCatalog(),
-              ),
             ]
           : []),
       ],
@@ -1087,6 +1131,7 @@ export class CareWorkspace {
         })),
       ],
     });
+    this.watchList(() => this.passport(id));
   }
   async upload(animalId: string, bytes: ArrayBuffer, contentType: string) {
     if (
@@ -1660,6 +1705,7 @@ export class CareWorkspace {
         actions: [this.action("টিকা কার্ড · Card", () => this.passport(r.id))],
       })),
     });
+    this.watchList(() => this.vaccineSchedule());
   }
   async partnerships() {
     const { me, items, pending } = await this.request<{
@@ -1912,6 +1958,7 @@ export class CareWorkspace {
         })),
       ],
     });
+    this.watchList(() => this.partnerships());
   }
   private async chooseArea() {
     const list = await this.request<AreaList>("/local-areas");
@@ -2099,6 +2146,7 @@ export class CareWorkspace {
         };
       }),
     });
+    this.watchList(() => this.areaWarnings());
   }
   async notifications(cursor = "", unreadOnly = false) {
     const page = await this.request<{
@@ -2173,6 +2221,7 @@ export class CareWorkspace {
                 ],
       })),
     });
+    this.watchList(() => this.notifications(cursor, unreadOnly));
   }
   async preferencesForm() {
     const prefs = await this.request<CareNotificationPrefs>(
@@ -2250,6 +2299,7 @@ export class CareWorkspace {
         actions: [],
       })),
     });
+    this.watchList(() => this.publishedContent());
   }
   async aiTriageForm(animals: CareAnimal[]) {
     this.form(
@@ -2348,6 +2398,7 @@ export class CareWorkspace {
         })),
       ],
     });
+    this.watchList(() => this.pharmacyCatalog());
   }
 }
 /** Small portable encoder avoids Node Buffer in native/browser bundles. */

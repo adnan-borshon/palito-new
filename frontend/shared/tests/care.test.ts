@@ -69,6 +69,13 @@ test("care workspace keeps real transport separate, validates forms, and retains
   assert.equal(fx.view.form, null);
   assert.ok(!fx.calls.some((c) => c.path.includes("demo")));
 });
+test("care does not offer disabled extension workflows", async () => {
+  const fx = fixture();
+  await fx.workspace.act(() => fx.workspace.home());
+  const actions = fx.view.actions.map(action => action.label).join(" ");
+  assert.doesNotMatch(actions, /Published content|AI triage|Pharmacy/);
+  assert.match(actions, /Add farm|Notifications/);
+});
 test("account changes invalidate workspace before a write and background clear fences pending reads", async () => {
   const fx = fixture();
   await fx.workspace.act(() => fx.workspace.home());
@@ -233,7 +240,7 @@ test("care workspace loads M8 published content, submits bounded AI triage, and 
   const animalId = "00000000-0000-4000-8000-000000000301";
   const transport: CareTransport = async <T>(path: string, request?: CareRequest) => {
     calls.push({ path, method: request?.method, body: request?.body });
-    if (path === "/me") return profile as T;
+    if (path === "/me") return { ...profile, features: { extensionsSandbox: true } } as T;
     if (path.startsWith("/animals?")) {
       return {
         items: [{ id: animalId, name: "Lal", tag: "TAG-1", species: "cattle", status: "ACTIVE", weightKg: "250" }],

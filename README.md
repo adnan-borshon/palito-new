@@ -2,13 +2,11 @@
 
 Palito is a Bangla-first livestock care platform for farmers, veterinarians, banks, insurers and administrators. The Next.js web app and Expo mobile app share TypeScript workflows. The NestJS API stores business records in PostgreSQL and uses Firebase for identity.
 
-**Start with verified sign-in.** From your profile, open the dashboard for your approved role. Use **Try the demo** for a device-local preview.
+**Start with verified sign-in.** New farmers choose **Create account**. Returning farmers choose **Sign in** and verify their phone number. From your profile, open the workspace for your approved role.
 
-## Try the livestock pilot
+## Try the livestock pilot locally
 
-After installing dependencies, run `npm run dev:web` and open [Sample farm](http://localhost:3000/pilot-demo). On mobile, open the demo and choose the sample farm. The preview uses fictional records and resets when you leave.
-
-For the connected workflows, follow the local setup below and [enable the livestock pilot](docs/backend/livestock-pilot.md). Select an area in Farm & care to receive local warnings and find partnerships. The pilot ships disabled. Native voice input and phone alerts need a development build.
+Follow the local setup below and [enable the livestock pilot](docs/backend/livestock-pilot.md). Select an area in Farm & care to receive local warnings and find partnerships. The pilot ships disabled. Native voice input and phone alerts need a development build.
 
 ## Start locally with PostgreSQL
 
@@ -91,7 +89,7 @@ Run `npm run db:seed:local` from the repository root, then set `SEED_SYNTHETIC=f
 | Insurance staff | `insurer@palito.example`, MFA phone `+8801700000113` |
 | Administrator | `admin@palito.example`, MFA phone `+8801700000114` |
 
-- **Farmer:** Open [Palito](http://localhost:3000). The app opens verified sign-in. Enter a name and the sample phone number, consent and request a code. Get the code from the Auth emulator terminal, then open **Farm & care**. You can also skip the seed and sign up with a different synthetic phone to start with an empty farm list.
+- **Farmer:** Open [Palito](http://localhost:3000). The app opens verified sign-in. Enter the sample phone number, consent and request a code. Get the code from the Auth emulator terminal, then open **Farm & care**. You can skip the seed, choose **Create account** and sign up with a synthetic phone to start with an empty farm list.
 - **Staff:** Open [staff sign-in](http://localhost:3000/identity/staff). Sign in with the sample email and your local staff password. On the first visit, enter the matching MFA phone, choose **Enroll SMS MFA** and verify the code from the emulator terminal. Sign in again, verify the MFA sign-in code and choose **Open staff session**. Sample memberships are already active. The emulator handles both verification flows locally.
 
 ### 5. Verify that records persist
@@ -106,14 +104,12 @@ The verified dashboard on both clients uses the Palito API as its data source. P
 - Verified veterinarians can manage availability, open consented visits, and sign consultations and prescriptions. Staff access requires the existing MFA sign-in.
 - Bank staff can review their organization's loan applications, active loans and settlements. Insurer staff can review policy applications, policies and claims. Staff balances and transfers shown in the finance workspace are sandbox records.
 - Administrators can review system health, users, educational drafts, audits and reports. The operations workspace requires a verified administrator session.
-- Open dashboard lists refresh every 30 seconds and reload when the client returns to the foreground. Use the workspace's **Refresh** action to update immediately. Saved changes go to PostgreSQL. Local demo records stay on their original device.
+- Open dashboards check for committed changes every three seconds while the app is active. Lists update when their data changes, and clients reload on return to the foreground. Use the workspace's **Refresh** action to update immediately. Saved changes go to PostgreSQL.
 
 ## Other entry points
 
 | Goal | How to start |
 |---|---|
-| Explore mobile role designs with local examples | `npm start` starts Expo. `npm run web` opens the Expo browser preview. |
-| Explore the web role demo | Run `npm run dev:web`, open `/demo` and follow the labeled demo sign-in. |
 | Review bank loans or insurer policies and claims | Sign in as sample staff with MFA, then open **Bank & insurance workspace**. The sample staff accounts start with empty queues until a farmer submits records. |
 | Open administration | Sign in as the sample administrator with MFA. **Administration dashboard** opens system health, users, content, audit and reports. Users, content and reports require the extensions sandbox. |
 | Use verified native sign-in | Use a configured native development build, platform Firebase files and a reachable HTTPS API. See the [identity guide](docs/backend/identity.md). |
@@ -121,7 +117,6 @@ The verified dashboard on both clients uses the Palito API as its data source. P
 
 ## Troubleshooting
 
-- **I see role switching or the fixed demo code.** Open `http://localhost:3000/identity`. Use `npm run dev:web` for Next.js.
 - **Sign-in or API calls fail.** Confirm the emulator and API terminals are running, check database readiness, and restart the API and Next.js after editing env files. Use `localhost:3000` consistently for the web session.
 - **The API is alive but readiness returns 503.** Check Docker is running, run `npm run db:up --workspace @palito/backend`, and check bootstrap and migration output. Keep the generated credentials paired with their Docker volume.
 - **Stop and resume.** Stop the terminals with Ctrl+C. Run `npm run db:down --workspace @palito/backend` to stop PostgreSQL and retain the development volume. Start it again with the same db:up command. Stop the Auth emulator with Ctrl+C so it saves its export. Use the import option above when restarting it.

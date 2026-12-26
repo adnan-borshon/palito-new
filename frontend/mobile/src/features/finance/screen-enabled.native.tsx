@@ -12,15 +12,17 @@ import { Link, useFocusEffect } from "expo-router";
 import { getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
 import { randomUUID } from "expo-crypto";
 import {
-  CARE_REFRESH_MS,
+  WORKSPACE_SYNC_MS,
   CareFailure,
-  FinanceWorkspace,
-  financeInitialView,
   type CareForm,
   type CareRequest,
   type CareTransport,
+} from "@palito/shared/care";
+import {
+  FinanceWorkspace,
+  financeInitialView,
   type FinanceView,
-} from "@palito/shared";
+} from "@palito/shared/finance-workspace";
 
 const VoicePanel = lazy(() => import("../care/voice.native"));
 const DictationButton = lazy(() =>
@@ -48,6 +50,7 @@ const transport: CareTransport = async <T,>(
   if (r.version !== undefined) headers["If-Match"] = String(r.version);
   const response = await fetch(`${origin}/api/v1${path}`, {
     method: r.method ?? "GET",
+    signal: r.signal,
     headers,
     body: r.body === undefined ? undefined : JSON.stringify(r.body),
   });
@@ -178,8 +181,8 @@ export default function FinanceScreen() {
         else workspace.clear();
       });
       const interval = setInterval(() => {
-        if (active()) void workspace.refresh();
-      }, CARE_REFRESH_MS);
+        if (active()) void workspace.sync();
+      }, WORKSPACE_SYNC_MS);
       return () => {
         unsubscribe();
         listener.remove();
@@ -197,9 +200,11 @@ export default function FinanceScreen() {
       <Link href="/identity">Sign-in & account</Link>
       <Link href="/staff-identity">Bank / staff MFA sign-in</Link>
       <Link href="/care">খামার ও চিকিৎসা · Farm & care</Link>
-      <View style={styles.disclosure}>
-        <Text style={styles.text}>{view.disclosure}</Text>
-      </View>
+      {view.disclosure ? (
+        <View style={styles.disclosure}>
+          <Text style={styles.text}>{view.disclosure}</Text>
+        </View>
+      ) : null}
       <Text accessibilityRole="header" style={styles.title}>
         {view.title}
       </Text>
@@ -209,7 +214,7 @@ export default function FinanceScreen() {
         </Suspense>
       )}
       <Button
-        title="তথ্য আনুন · Load / refresh finance sandbox"
+        title="তথ্য আনুন · Refresh financial services"
         disabled={view.busy}
         onPress={() => void workspace.act(() => workspace.open())}
       />

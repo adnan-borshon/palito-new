@@ -5,15 +5,14 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { DemoProvider } from '@/providers/demo';
 import { colors } from '@/theme';
 import { useAppFonts } from '@/theme/use-app-fonts';
 
 void SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
-  return <SafeAreaProvider><View style={styles.frame}><View style={styles.canvas}><DemoProvider>
+  return <SafeAreaProvider><View style={styles.frame}><View style={styles.canvas}>
     <AppNavigator />
-  </DemoProvider></View></View></SafeAreaProvider>;
+  </View></View></SafeAreaProvider>;
 }
 
 function AppNavigator() {

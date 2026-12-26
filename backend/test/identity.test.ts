@@ -56,6 +56,25 @@ test('onboarding maps only verified Bangladesh phone UID; no privileged fields o
   await assert.rejects(service.onboard(token({ firebase: { sign_in_provider: 'password', identities: {} } }), 'Alice', 'bn'));
   set({ ...user, status: 'SUSPENDED' }); await assert.rejects(service.onboard(token(), 'Alice', 'bn'));
 });
+test('signup refuses a phone conflict owned by a different database identity', async () => {
+  const collision = Object.assign(new Error('Unique field conflict'), { code: 'P2002' });
+  const checks: unknown[] = [];
+  const service = new Accounts({
+    prisma: {
+      user: {
+        findUnique: async ({ where }: { where: unknown }) => {
+          checks.push(where);
+          return null;
+        },
+        create: async () => { throw collision; },
+      },
+    },
+  } as unknown as DatabaseService);
+
+  await assert.rejects(service.onboard(token(), 'Alice', 'bn'), error => error === collision);
+  assert.deepEqual(checks, [{ firebaseUid: 'alice' }, { firebaseUid: 'alice' }]);
+});
+
 test('CSRF requires exact origin and matching unpredictable cookie/header; duplicate cookies denied', () => {
   const sessions = new Sessions({} as DatabaseService, testConfig());
   const csrf = 'a'.repeat(64);

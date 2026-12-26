@@ -1,5 +1,7 @@
 # M10 deployment preparation and controlled pilot readiness report
 
+> The nine-migration count below is the historical M10 baseline. The livestock additions and the workspace refresh migration brought the active manifest to 15 files. Always run preflight and migrate against a disposable database first. See [current verification](progress.md).
+
 Updated 2026-11-19. Milestone 10 prepares Palito for controlled staging/pilot rehearsal and production deployment governance without activating paid infrastructure, running production database migrations, launching real SMS/OTP campaigns, or transferring real funds.
 
 ## 1. Environment separation & least-privilege credential matrix

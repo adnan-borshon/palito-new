@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import {
   CareWorkspace,
-  CARE_REFRESH_MS,
+  WORKSPACE_SYNC_MS,
   careSections,
   careInitialView,
   CareFailure,
@@ -28,6 +28,7 @@ const transport: CareTransport = async <T,>(path: string, request = {}) => {
   if (r?.contentType) headers["Content-Type"] = r.contentType;
   const response = await fetch(`/api/v1${path}`, {
     method: r?.method ?? "GET",
+    signal: r?.signal,
     headers,
     credentials: "same-origin",
     cache: "no-store",
@@ -200,7 +201,12 @@ export function CareDashboard({
         void workspace.act(() => workspace.home());
     };
     const refresh = () => {
-      if (document.visibilityState === "visible") void workspace.refresh();
+      if (document.visibilityState === "visible") void workspace.sync();
+    };
+    const reconnect = () => {
+      if (document.visibilityState !== "visible") return;
+      if (workspace.view.profile) void workspace.sync(true);
+      else load();
     };
     const clear = () => workspace.clear();
     const onVisibility = () => {
@@ -211,13 +217,15 @@ export function CareDashboard({
     window.addEventListener("pagehide", clear);
     window.addEventListener("pageshow", load);
     window.addEventListener("focus", refresh);
-    const interval = window.setInterval(refresh, CARE_REFRESH_MS);
+    window.addEventListener("online", reconnect);
+    const interval = window.setInterval(refresh, WORKSPACE_SYNC_MS);
     load();
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", clear);
       window.removeEventListener("pageshow", load);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", reconnect);
       window.clearInterval(interval);
       clear();
     };

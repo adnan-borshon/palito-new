@@ -1,5 +1,6 @@
 import {beforeEach,afterEach,test,expect,jest} from '@jest/globals';
 import {render,screen,waitFor,fireEvent} from '@testing-library/react-native';
+import { signInWithPhoneNumber } from '@react-native-firebase/auth';
 import Identity from '../screen-enabled.native';
 import DisabledIdentity from '../screen.native';
 const mockAuth:{currentUser:{uid:string;getIdToken:()=>Promise<string>}|null}={currentUser:null};
@@ -21,4 +22,35 @@ test('SDK session restores profile after component remount and SDK sign-out clea
 });
 test('disabled native route does not initialize Firebase or expose cached profile',async()=>{
  process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED='false';await render(<DisabledIdentity/>);expect(screen.getByText('Native sign-in requires a configured development build.')).toBeTruthy();expect(globalThis.fetch).not.toHaveBeenCalled();
+});
+
+test.each(['login', 'signup'] as const)('phone %s only writes onboarding when creating an account', async (mode) => {
+  mockAuth.currentUser = null;
+  const user = { uid: 'alice', getIdToken: async () => 'synthetic-token' };
+  const confirmation = {
+    confirm: jest.fn(async () => {
+      mockAuth.currentUser = user;
+      mockListener?.();
+      return { user };
+    }),
+  } as unknown as Awaited<ReturnType<typeof signInWithPhoneNumber>>;
+  jest.mocked(signInWithPhoneNumber).mockResolvedValueOnce(confirmation);
+
+  await render(<Identity />);
+  expect(screen.queryByLabelText('Name')).toBeNull();
+  if (mode === 'signup') {
+    await fireEvent.press(screen.getByText(/Create account/));
+    await fireEvent.changeText(screen.getByLabelText('Name'), 'Alice');
+  }
+  await fireEvent.changeText(screen.getByLabelText('Phone'), '+8801700000001');
+  await fireEvent(screen.getByLabelText('SMS consent'), 'valueChange', true);
+  await fireEvent.press(screen.getByText(/Send code/));
+  await fireEvent.changeText(await screen.findByLabelText('Code'), '987654');
+  await fireEvent.press(screen.getByText(/Verify$/));
+
+  await screen.findByText('স্বাগতম · Alice');
+  const requests = jest.mocked(globalThis.fetch).mock.calls;
+  const signup = requests.filter(([url]) => String(url).endsWith('/onboarding'));
+  expect(signup).toHaveLength(mode === 'signup' ? 1 : 0);
+  expect(requests.some(([url]) => String(url).endsWith('/me'))).toBe(true);
 });

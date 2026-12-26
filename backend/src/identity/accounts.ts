@@ -26,14 +26,37 @@ export class Accounts {
     const phone = identity.firebase.sign_in_provider === 'phone' ? identity.phone_number : undefined;
     if (!phone || !/^\+8801[3-9]\d{8}$/.test(phone)) throw new ForbiddenException();
     // UID is the only linking key. Never link by editable phone/email or import demo identities.
-    const existing = await this.db.prisma.user.findUnique({ where: { firebaseUid: identity.uid } });
-    if (existing) {
-      if(existing.tokensRevokedAfter && identity.auth_time*1000<=existing.tokensRevokedAfter.getTime())throw new UnauthorizedException();
-      if (existing.status !== 'ACTIVE') throw new ForbiddenException();
-      return { id: existing.id, status: existing.status };
+    const findVerifiedAccount = () => this.db.prisma.user.findUnique({
+      where: { firebaseUid: identity.uid },
+      select: { id: true, status: true, tokensRevokedAfter: true },
+    });
+    const existing = await findVerifiedAccount();
+    if (existing) return registeredFarmer(existing, identity.auth_time);
+
+    try {
+      return await this.db.prisma.user.create({
+        data: { firebaseUid: identity.uid, displayName, locale, phoneE164: phone, status: 'ACTIVE' },
+        select: { id: true, status: true },
+      });
+    } catch (error) {
+      // Two signup submissions may race. Only the verified UID can recover the winning row.
+      if ((error as { code?: string } | null)?.code !== 'P2002') throw error;
+      const registered = await findVerifiedAccount();
+      if (!registered) throw error;
+      return registeredFarmer(registered, identity.auth_time);
     }
-    const user = await this.db.prisma.user.create({ data: { firebaseUid: identity.uid, displayName, locale, phoneE164: phone, status: 'ACTIVE' } });
-    return { id: user.id, status: user.status };
   }
 }
+
+function registeredFarmer(
+  account: { id: string; status: string; tokensRevokedAfter: Date | null },
+  authTime: number,
+) {
+  if (account.tokensRevokedAfter && authTime * 1000 <= account.tokensRevokedAfter.getTime()) {
+    throw new UnauthorizedException();
+  }
+  if (account.status !== 'ACTIVE') throw new ForbiddenException();
+  return { id: account.id, status: account.status };
+}
+
 export type AccountPrincipal = Awaited<ReturnType<Accounts['principal']>>;

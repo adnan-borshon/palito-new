@@ -49,6 +49,7 @@ jobs:
       - run: npm exec --yes --ignore-scripts --package firebase-tools@15.36.0 -- firebase emulators:exec --config backend/firebase.json --project demo-palito --only auth "npm run test:backend:integration"
       - run: npm run build:web
       - run: npm run export:web
+      - run: node backend/scripts/verify-client-builds.mjs
       - run: npm audit --omit=dev --audit-level=high
   native-android-compile:
     runs-on: ubuntu-latest
@@ -66,6 +67,9 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node frontend/mobile/scripts/native-test-config.mjs
+      - run: npx expo export --platform android --platform ios --no-bytecode --output-dir .expo/verify-native
+        working-directory: frontend/mobile
+      - run: node backend/scripts/verify-client-builds.mjs --native
       - run: npx expo prebuild --platform android --no-install
         working-directory: frontend/mobile
       - run: ./gradlew :app:assembleDebug --no-daemon --max-workers=2 -Porg.gradle.jvmargs=-Xmx4g -PreactNativeArchitectures=arm64-v8a

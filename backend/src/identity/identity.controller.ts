@@ -48,6 +48,8 @@ export class IdentityController {
     return { ...safe, features: {
       push:c.PUSH_PILOT_ENABLED, calves: c.CALVES_ENABLED, vaccines: c.VACCINES_ENABLED, alerts: c.AREA_ALERTS_ENABLED,
       partnerships: c.PARTNERSHIPS_ENABLED, voice: c.BANGLA_VOICE_ENABLED,
+      financeSandbox: c.FINANCE_SANDBOX_ENABLED,
+      extensionsSandbox: c.EXTENSIONS_SANDBOX_ENABLED,
     } }; }
   @Get('me/memberships') memberships(@Req() request: AuthRequest) { return { items: request.principal.memberships, nextCursor: null }; }
 }

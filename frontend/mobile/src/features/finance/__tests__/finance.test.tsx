@@ -126,7 +126,7 @@ afterEach(() => {
 test("native finance sandbox displays non-withdrawable ledger balance, submits wallet repayment, and clears on sign-out", async () => {
   await render(<FinanceScreen />);
   await fireEvent.press(
-    screen.getByText("তথ্য আনুন · Load / refresh finance sandbox"),
+    screen.getByText("তথ্য আনুন · Refresh financial services"),
   );
   await waitFor(() => expect(screen.getByText("Farmer")).toBeTruthy());
   expect(

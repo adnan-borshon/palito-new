@@ -41,6 +41,8 @@ const profile = {
 };
 const appointments: Record<string, unknown>[] = [];
 const writes: { path: string; body: unknown }[] = [];
+const farms: { id: string; name: string; district: string; address: string; areaAcres: string; version: number }[] = [];
+let revision = "initial";
 beforeEach(() => {
   process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED = "true";
   process.env.EXPO_PUBLIC_PALITO_API_ORIGIN = "https://api.palito.test";
@@ -48,6 +50,8 @@ beforeEach(() => {
   profile.memberships = [];
   appointments.length = 0;
   writes.length = 0;
+  farms.length = 0;
+  revision = 'initial';
   mockAuth.currentUser = {
     uid: "farmer",
     getIdToken: async () => "synthetic-sdk-token",
@@ -59,6 +63,10 @@ beforeEach(() => {
       const path = String(input).split("/api/v1")[1]!;
       let value: unknown = { items: [], nextCursor: null };
       if (path === "/me") value = profile;
+      else if (path === "/sync/revisions?workspace=care")
+        value = { revision, userId: profile.userId, access: "same-scope" };
+      else if (path.startsWith("/farms?"))
+        value = { items: farms, nextCursor: null };
       else if (path.startsWith("/appointments?"))
         value = { items: appointments, nextCursor: null };
       else if (path.startsWith("/prescriptions?"))
@@ -213,4 +221,26 @@ test("native administration hides operational actions without an administrator s
     "https://api.palito.test/api/v1/me",
     expect.objectContaining({ headers: { Authorization: "Bearer synthetic-sdk-token" } }),
   );
+});
+
+test("native foreground polling refreshes a remotely created farm", async () => {
+  jest.useFakeTimers();
+  try {
+    const view = await render(<CareScreen />);
+    await screen.findByText("Farmer");
+    await act(() => jest.advanceTimersByTimeAsync(3_000));
+    farms.push({ id: "remote", name: "Farm added on the web", district: "Dhaka", address: "Remote farm", areaAcres: "1", version: 1 });
+    revision = "changed";
+    await act(() => jest.advanceTimersByTimeAsync(3_000));
+
+    expect(screen.getByText("Farm added on the web")).toBeTruthy();
+    const requests = jest.mocked(globalThis.fetch).mock.calls;
+    const probes = requests.filter(([url]) => String(url).endsWith("/sync/revisions?workspace=care"));
+    expect(probes.length).toBeGreaterThan(0);
+    expect(probes[0]?.[1]?.headers).toEqual(expect.objectContaining({ Authorization: "Bearer synthetic-sdk-token" }));
+    expect(writes).toHaveLength(0);
+    await view.unmount();
+  } finally {
+    jest.useRealTimers();
+  }
 });
