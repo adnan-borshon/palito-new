@@ -12,11 +12,32 @@ export interface CareProfile {
     voice: boolean;
     financeSandbox?: boolean;
     extensionsSandbox?: boolean;
+    vetAdvisory?: boolean;
+    consultationVideo?: boolean;
+    telemetry?: boolean;
   };
   userId: string;
   displayName: string;
   memberships: { role: string; organizationId?: string }[];
 }
+type VetAdvisory = {
+  id: string;
+  status: "QUEUED" | "COMPLETED" | "UNAVAILABLE";
+  guidanceText: string;
+  uncertaintyNote: string;
+  createdAt: string;
+};
+type SensorView = {
+  status: "UNPAIRED" | "WAITING" | "CONNECTED" | "DISCONNECTED";
+  activeBinding: { id: string; lastObservedAt: string | null;
+    device: { serialNumber: string; reportingIntervalSeconds: number } } | null;
+  sampleCount: number;
+  missingSampleRatio: number | null;
+  items: { id: string; observedAt: string; temperatureC: string;
+    heartRateBpm: number; activityIndex: number; batteryPct: number }[];
+};
+type SensorAlert = { id: string; title: string; summary: string; createdAt: string; status: string; version: number;
+  animal?: { id: string; name: string; tag: string } };
 type LocalProject = {
   id: string;
   title: string;
@@ -227,7 +248,7 @@ export interface CareField {
   key: string;
   label: string;
   value: string;
-  type?: "text" | "multiline" | "number" | "date" | "check" | "select";
+  type?: "text" | "multiline" | "number" | "date" | "check" | "select" | "secret";
   options?: { value: string; label: string }[];
   optional?: boolean;
   maxLength?: number;
@@ -248,7 +269,14 @@ export interface CareForm {
   medicines?: boolean;
   submit: (values: Record<string, string>) => Promise<void>;
 }
+export interface CareMetric {
+  kind: "farm" | "animal" | "visit" | "request";
+  label: string;
+  value: number;
+}
+
 export interface CareView {
+  overview?: CareMetric[];
   section: CareSection | null;
   profile: CareProfile | null;
   title: string;
@@ -260,6 +288,14 @@ export interface CareView {
   image: string | null;
   uploadAnimalId: string | null;
   uploadOwner: boolean;
+  videoCall: CareVideoCall | null;
+}
+export interface CareVideoCall {
+  appointmentId: string;
+  roomId: string;
+  serverUrl: string;
+  token: string;
+  closesAt: string;
 }
 const CONSENT =
   "I allow this assigned vet to read this animal’s passport, history, visit address and current-owner files until 72 hours after the appointment ends. I can withdraw access at any time.";
@@ -301,6 +337,7 @@ export function careInitialView(): CareView {
     image: null,
     uploadAnimalId: null,
     uploadOwner: false,
+    videoCall: null,
   };
 }
 /** Memory-only workspace with generation fencing for sign-out/background/account changes. */
@@ -477,7 +514,7 @@ export class CareWorkspace {
   }
   sync(force = false) {
     const userId = this.view.profile?.userId;
-    if (!userId) return;
+    if (!userId || this.view.videoCall) return;
     return this.revisions.poll({
       workspace: this.syncWorkspace,
       userId,
@@ -500,6 +537,56 @@ export class CareWorkspace {
         if (reload) void this.act(() => this.home());
       },
     });
+  }
+  async joinVideo(appointmentId: string) {
+    try {
+      const connection = await this.write<Omit<CareVideoCall, "appointmentId">>(
+        `/consultations/${appointmentId}/video`,
+      );
+      this.emit({ videoCall: { appointmentId, ...connection } });
+    } catch (error) {
+      if (error instanceof CareFailure && error.status === 409) {
+        this.emit({ notice: "Video opens five minutes before an approved visit. Check the visit time and care consent." });
+        return;
+      }
+      throw error;
+    }
+  }
+
+  leaveVideo(notice = "") {
+    this.emit({ videoCall: null, notice });
+  }
+
+  watchVideoAccess(call: CareVideoCall) {
+    let stopped = false;
+    let checkTimer: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
+    const check = async () => {
+      if (stopped || this.view.videoCall !== call) return;
+      const timeLeft = Date.parse(call.closesAt) - Date.now();
+      const deadline = setTimeout(() => controller.abort(), Math.max(0, Math.min(timeLeft, 6_000)));
+      try {
+        const access = await this.transport<{ allowed: boolean }>(
+          `/consultations/${call.appointmentId}/video/${call.roomId}`,
+          { signal: controller.signal },
+        );
+        if (stopped || this.view.videoCall !== call) return;
+        if (!access.allowed || timeLeft <= 0 || controller.signal.aborted) throw new CareFailure(403);
+        checkTimer = setTimeout(check, Math.min(3_000, Date.parse(call.closesAt) - Date.now()));
+      } catch (error) {
+        if (stopped || this.view.videoCall !== call) return;
+        if (error instanceof CareFailure && error.status === 401) this.clear();
+        this.leaveVideo("ভিডিও বন্ধ হয়েছে · Video access ended. Reopen the appointment to join again.");
+      } finally {
+        clearTimeout(deadline);
+      }
+    };
+    void check();
+    return () => {
+      stopped = true;
+      controller.abort();
+      clearTimeout(checkTimer);
+    };
   }
   private watchList(reload: () => Promise<void>) {
     this.liveList = { title: this.view.title, reload };
@@ -549,10 +636,23 @@ export class CareWorkspace {
         prescriptions,
       };
     });
+    const requests = appointments.filter(visit => visit.status === "REQUESTED").length;
+    const activeVisits = appointments.filter(visit => ["ACCEPTED", "IN_PROGRESS"].includes(visit.status)).length;
+    const overview: CareMetric[] = isVet
+      ? [
+          { kind: "request", label: "নতুন অনুরোধ · Visit requests", value: requests },
+          { kind: "visit", label: "চলমান ভিজিট · Active visits", value: activeVisits },
+        ]
+      : [
+          { kind: "farm", label: "আমার খামার · Farms", value: farms.length },
+          { kind: "animal", label: "সক্রিয় পশু · Active animals", value: animals.filter(animal => animal.status === "ACTIVE").length },
+          { kind: "visit", label: "খোলা ভিজিট · Open visits", value: requests + activeVisits },
+        ];
     this.returnTo = () => this.home();
     this.emit({
       section,
       profile,
+      overview: section === "home" ? overview : undefined,
       title:
         section === "home"
           ? isVet
@@ -629,15 +729,20 @@ export class CareWorkspace {
               this.action("বিজ্ঞপ্তি · Notifications", () =>
                 this.notifications(),
               ),
+              ...(profile.features?.telemetry && !isVet
+                ? [this.action("সেন্সর সতর্কতা · Sensor alerts", () => this.sensorAlerts())] : []),
               this.action("বিজ্ঞপ্তি পছন্দ · Notification prefs", () =>
                 this.preferencesForm(),
               ),
+              ...(profile.features?.vetAdvisory && !isVet
+                ? [this.action("এআই পশু পরিচর্যা · Veterinary advisory", () => this.vetAdvisories())]
+                : []),
               ...(profile.features?.extensionsSandbox
                 ? [
                     this.action("তথ্যভাণ্ডার · Published content", () =>
                       this.publishedContent(),
                     ),
-                    ...(animals.length
+                    ...(animals.length && !profile.features?.vetAdvisory
                       ? [
                           this.action("এআই সহায়তা · AI triage (sandbox)", () =>
                             this.aiTriageForm(animals),
@@ -921,6 +1026,8 @@ export class CareWorkspace {
         this.action("সব খামার · Back to workspace", () => this.home()),
         ...(owner.ownerId === profile.userId
           ? [
+              ...(profile.features?.telemetry && owner.status === "ACTIVE"
+                ? [this.action("পশুর সেন্সর · Animal sensor", () => this.animalSensor(id, owner.name))] : []),
               ...(passport.vaccines && owner.status === "ACTIVE"
                 ? [
                     this.action(
@@ -1133,6 +1240,72 @@ export class CareWorkspace {
     });
     this.watchList(() => this.passport(id));
   }
+  async animalSensor(animalId: string, name: string) {
+    const sensor = await this.request<SensorView>(`/animals/${animalId}/telemetry`);
+    const binding = sensor.activeBinding;
+    const statuses: Record<SensorView["status"], string> = {
+      UNPAIRED: "সেন্সর যুক্ত নেই · No sensor paired",
+      WAITING: "প্রথম রিডিংয়ের অপেক্ষায় · Waiting for the first reading",
+      CONNECTED: "সাম্প্রতিক রিডিং পাওয়া গেছে · Recent reading received",
+      DISCONNECTED: "নতুন রিডিং আসছে না · Sensor readings have stopped",
+    };
+    const pair = async () => this.form("সেন্সর যুক্ত করুন · Pair sensor", [
+      { ...f("deviceId", "ডিভাইস আইডি · Device ID"), maxLength: 36 },
+      { ...f("pairingCode", "একবার ব্যবহারযোগ্য কোড · One-time pairing code", "", "secret"), maxLength: 64 },
+    ], async values => {
+      const deviceId = required(values, "deviceId");
+      const provisioningSecret = required(values, "pairingCode");
+      if (!/^[a-f0-9]{64}$/.test(provisioningSecret)) throw new CareFailure(400);
+      await this.write(`/animals/${animalId}/device-bindings`, { deviceId, provisioningSecret });
+      await this.animalSensor(animalId, name);
+    });
+    const unpair = async () => this.form("সেন্সর বিচ্ছিন্ন করুন · Unpair sensor", [
+      f("confirm", "আবার যুক্ত করতে নতুন কোড লাগবে · Pairing again requires a new code", "false", "check"),
+    ], async () => {
+      await this.write(`/device-bindings/${binding!.id}`, {}, undefined, "DELETE");
+      await this.animalSensor(animalId, name);
+    });
+    this.emit({ section: null, title: `${name} · সেন্সর / Sensor`, form: null, image: null, uploadAnimalId: null,
+      actions: [this.action("পাসপোর্ট · Back to passport", () => this.passport(animalId)),
+        this.action("সেন্সর সতর্কতা · Sensor alerts", () => this.sensorAlerts()),
+        binding ? this.action("বিচ্ছিন্ন করুন · Unpair", unpair) : this.action("যুক্ত করুন · Pair sensor", pair)],
+      cards: [{ id: "sensor-status", title: statuses[sensor.status], lines: binding ? [
+        binding.device.serialNumber,
+        ...(binding.lastObservedAt ? [`সর্বশেষ · Last reading ${careTime(binding.lastObservedAt)}`] : []),
+        `গত সর্বোচ্চ ৭ দিনে · Readings in up to 7 days ${sensor.sampleCount}`,
+        ...(sensor.missingSampleRatio !== null ? [`প্রত্যাশিত রিডিং অনুপস্থিত · Missed intervals ${Math.round(sensor.missingSampleRatio * 100)}%`] : []),
+      ] : [], actions: [] }, ...sensor.items.map(item => ({ id: item.id, title: careTime(item.observedAt), lines: [
+        `সেন্সরের তাপমাত্রা · Sensor temperature ${item.temperatureC} °C`,
+        `হৃদস্পন্দন · Heart rate ${item.heartRateBpm} bpm`,
+        `চলাচল সূচক · Activity index ${item.activityIndex}/100`,
+        `ব্যাটারি · Battery ${item.batteryPct}%`,
+      ], actions: [] }))],
+    });
+    this.watchList(() => this.animalSensor(animalId, name));
+  }
+
+  async sensorAlerts(cursor?: string) {
+    const alerts = await this.request<CarePage<SensorAlert>>(`/alerts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
+    this.emit({ section: null, title: "সেন্সর সতর্কতা · Sensor alerts", form: null, image: null, uploadAnimalId: null,
+      actions: [this.action("ফিরে যান · Back to workspace", () => this.home()),
+        ...(alerts.nextCursor ? [this.action("পরবর্তী · Next", () => this.sensorAlerts(alerts.nextCursor!))] : [])],
+      cards: alerts.items.length ? alerts.items.map(alert => this.sensorAlertCard(alert, () => this.sensorAlerts(cursor)))
+        : [{ id: "sensor-alert-empty", title: "কোনো সেন্সর সতর্কতা নেই · No sensor alerts", lines: [], actions: [] }],
+    });
+    this.watchList(() => this.sensorAlerts(cursor));
+  }
+
+  private sensorAlertCard(alert: SensorAlert, refresh: () => Promise<void>): CareCard {
+    const animal = alert.animal;
+    return { id: alert.id, title: alert.title, lines: [...(animal ? [`${animal.name} · ${animal.tag}`] : []), alert.summary, careTime(alert.createdAt),
+      alert.status === "ACKNOWLEDGED" ? "স্বীকৃত · Acknowledged" : "পর্যালোচনা বাকি · Needs review"],
+      actions: [...(animal ? [this.action("পশুর সেন্সর · Animal sensor", () => this.animalSensor(animal.id, animal.name))] : []),
+        ...(alert.status === "ACKNOWLEDGED" ? [] : [this.action("স্বীকার করুন · Acknowledge", async () => {
+        await this.write(`/alerts/${alert.id}/acknowledgement`, {}, alert.version);
+        await refresh();
+      })])] };
+  }
+
   async upload(animalId: string, bytes: ArrayBuffer, contentType: string) {
     if (
       !["image/png", "image/jpeg"].includes(contentType) ||
@@ -1422,6 +1595,10 @@ export class CareWorkspace {
       ],
       actions: [
         this.action("Patient passport", () => this.passport(row.animalId)),
+        ...(profile.features?.consultationVideo && row.mode === "video" &&
+          (owner || vet) && ["ACCEPTED", "IN_PROGRESS"].includes(row.status)
+          ? [this.action("ভিডিওতে যোগ দিন · Join video consultation", () => this.joinVideo(row.id))]
+          : []),
         ...(active
           ? [
               this.action("Cancel appointment", async () =>
@@ -2211,6 +2388,11 @@ export class CareWorkspace {
                   await this.areaWarnings();
                 }),
               ]
+            : item.linkKind === "device_alert" && this.view.profile?.features?.telemetry
+              ? [this.action("সেন্সর সতর্কতা · View sensor alerts", async () => {
+                if (!item.readAt) await this.write("/notifications/read", { ids: [item.id] });
+                await this.sensorAlerts();
+              })]
             : item.readAt
               ? []
               : [
@@ -2347,6 +2529,81 @@ export class CareWorkspace {
       },
     );
   }
+  private async vetAdvisories() {
+    const data = await this.authenticated(async read => {
+      const history = await read<{ items: VetAdvisory[] }>("/ai/requests");
+      const animals = await this.all<CareAnimal>("/animals", read);
+      return { items: history.items, animals: animals.filter(animal => animal.status === "ACTIVE") };
+    });
+    this.showVetAdvisories(data.items, data.animals);
+  }
+
+  private showVetAdvisories(items: VetAdvisory[], animals: CareAnimal[]) {
+    const labels = {
+      QUEUED: "অপেক্ষায় · Queued",
+      COMPLETED: "পরামর্শ প্রস্তুত · Guidance ready",
+      UNAVAILABLE: "পরামর্শ পাওয়া যায়নি · Guidance unavailable",
+    };
+    this.returnTo = () => this.vetAdvisories();
+    this.emit({
+      section: null,
+      title: "এআই পশু পরিচর্যা · Veterinary advisory",
+      form: null,
+      image: null,
+      notice: "",
+      actions: [
+        this.action("কর্মক্ষেত্রে ফিরুন · Back to workspace", () => this.home("home")),
+        this.action("পশু চিকিৎসক · Find a vet", () => this.directory(animals)),
+        ...(animals.length
+          ? [this.action("লক্ষণ লিখুন · Describe signs", async () => this.vetAdvisoryForm(items, animals, "TEXT"))]
+          : []),
+        ...(animals.length && this.view.profile?.features?.voice
+          ? [this.action("লক্ষণ বলুন · Review dictated signs", async () => this.vetAdvisoryForm(items, animals, "VOICE"))]
+          : []),
+        ...(animals.some(animal => animal.photoFileId)
+          ? [this.action("পশুর ছবি সংযুক্ত করুন · Use an animal photo", async () =>
+              this.vetAdvisoryForm(items, animals, "PHOTO"))]
+          : []),
+      ],
+      cards: items.map(item => ({
+        id: item.id,
+        title: labels[item.status],
+        lines: [careTime(item.createdAt), item.guidanceText, item.uncertaintyNote],
+        actions: [],
+      })),
+    });
+    this.watchList(() => this.vetAdvisories());
+  }
+
+  private vetAdvisoryForm(items: VetAdvisory[], activeAnimals: CareAnimal[], modality: "TEXT" | "VOICE" | "PHOTO") {
+    const options = modality === "PHOTO" ? activeAnimals.filter(animal => animal.photoFileId) : activeAnimals;
+    const disclosure = modality === "PHOTO"
+      ? "পশুটির সংরক্ষিত ছবি ও লিখিত লক্ষণ OpenAI-কে পাঠাতে সম্মত। · I agree to send the animal’s saved photo and observations to OpenAI. Use a photo showing the animal only."
+      : "এই লক্ষণগুলো OpenAI-কে পাঠাতে সম্মত। · I agree to send these observations to OpenAI. Include animal signs only.";
+    this.form(
+      "এআই পরামর্শের অনুরোধ · Request veterinary advisory",
+      [
+        select("animalId", "পশু · Animal", options.map(animal => ({ value: animal.id, label: animal.name }))),
+        { ...f("observations", "পশুর লক্ষণ · Animal signs", "", "multiline"), maxLength: 2000 },
+        ...(modality === "VOICE"
+          ? [f("confirmed", "লেখাটি যাচাই করেছি · I reviewed the transcript", "false", "check")]
+          : []),
+        f("consent", disclosure, "false", "check"),
+      ],
+      async values => {
+        const animal = options.find(candidate => candidate.id === values.animalId);
+        if (!animal) throw new CareFailure(400);
+        const item = await this.write<VetAdvisory>("/ai/requests", {
+          animalId: animal.id, modality, promptText: values.observations,
+          locale: "bn", providerConsentVersion: "openai-advisory-v1",
+          ...(modality === "VOICE" ? { transcriptText: values.observations, transcriptConfirmed: true } : {}),
+          ...(modality === "PHOTO" ? { mediaFileId: animal.photoFileId } : {}),
+        });
+        this.showVetAdvisories([item, ...items.filter(previous => previous.id !== item.id)], activeAnimals);
+      },
+    );
+  }
+
   async pharmacyCatalog() {
     const [productsPage, ordersPage] = await Promise.all([
       this.request<{

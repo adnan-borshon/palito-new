@@ -1,3 +1,65 @@
+# Physical livestock sensor checkpoint · 2026-12-28
+
+Migration 20 adds an independent sensor mode with one-time pairing, revocable gateway credentials and a reporting interval. The animal owner can pair or unpair a device in either client's passport and review received readings, reporting coverage and battery alerts. Devices can recover their last accepted sequence over the HTTPS gateway contract. Physical alerts cover battery maintenance. Sharing with veterinarians and other partners requires separate consent and policy approval.
+
+On disposable PostgreSQL 18.7, the clean install and the upgrade and drift checks passed with 20 migrations. The sensor lifecycle passed in a focused rerun after correcting the fixture to meet the existing livestock tag constraint. It exercised credential separation, authorized pairing, an identical concurrent retry, a changed replay, owner-only synchronization, a battery alert and acknowledgement, disconnect and recovery, ownership transfer, rotation and retirement. The preceding serial run passed the other 24 database integration checks. Its S3-specific case was skipped because no S3 service was configured for that run.
+
+A local backup and restore verified all 20 migration rows, one sensor, two binding records, two readings, one maintenance alert and its outbox and delivery records. The restored snapshot matched the source hashes for those tables and preserved runtime-role restrictions.
+
+The [sensor runbook](runbook.md#physical-livestock-sensors) records the gateway contract and the required acceptance on a compatible physical sensor. Operator policy, clinical thresholds and approved hardware measurements remain release requirements.
+
+# Private object storage checkpoint · 2026-12-27
+
+Migration 19 adds an immutable object location for finalized private images. Palito keeps verified inline bytes until the worker confirms an S3-compatible copy. Existing PostgreSQL files stay readable and can be promoted with an explicit backfill setting. The application applies the existing access rules to private file downloads, partnership photos and advisory attachments. The default storage remains PostgreSQL while the hosted bucket is selected.
+
+PostgreSQL 18.7 and loopback SeaweedFS 4.59 verified conditional write replay after an interrupted promotion, byte preservation, anonymous read denial, account-scoped downloads and partnership thumbnails. The advisory regression processed a backfilled image with intercepted OpenAI responses. The backup/restore rehearsal matched 19 migration records, restored one inline image and one object reference, checked the referenced object's bytes against its stored SHA-256, and verified the ledger balance and runtime-role restrictions.
+
+All 29 PostgreSQL, Firebase emulator and Edge integration checks passed across the serial run and the focused staff MFA and browser rerun. The listener test passed startup, HTTP readiness and shutdown. The 131 workspace tests passed across the backend, shared, web and mobile test runs. Lint and workspace type checking passed. The dependency audit reported 21 moderate findings and zero high or critical findings.
+
+The deployment and rollback order, configuration and restore rehearsal are in the [private storage runbook](runbook.md#private-object-storage). Approved-host verification and a joint recovery of the PostgreSQL snapshot and bucket data are release requirements.
+
+# Video consultation checkpoint · 2026-12-27
+
+Palito's website and native app can open a LiveKit consultation for the assigned farmer and veterinarian while the video appointment and care consent are active. The browser and app enable the microphone and camera when the participant chooses them. The backend assigns two room identities and short-lived credentials, and the clients check access during the call.
+
+Migration 18 adds the consultation room record. Withdrawal of consent and changes that end the consultation close its room in the care transaction and enqueue provider removal of both participants. A worker also closes expired rooms and rooms that lose eligibility. LiveKit Cloud stays disabled by default.
+
+The serial PostgreSQL, Firebase emulator and Edge integration suite passed 28 checks. The video case verified admission, scoped tokens and durable revocation with intercepted provider administration calls. A checksum-verified LiveKit 1.14.1 server bound to loopback carried synthetic camera and microphone media between two Edge sessions at 375 and 1366 pixels. Leaving and rejoining worked, and both sessions disconnected after the authorization fixture withdrew access. Expo configuration introspection confirmed Android camera and microphone permissions and both iOS purpose strings.
+
+The PostgreSQL restore matched 18 migrations, preserved a closed video room and its pending revocation job, and verified the ledger and runtime access constraints. The npm audit reported zero high or critical findings and 21 moderate entries in the existing glob and minimatch chains, including the added Expo config plugin's dependency on Expo.
+
+Workspace lint, type checking and 131 tests passed. Backend, Next.js and Expo exports passed, including the retired-demo scans and 18-migration preflight. The native JavaScript exports are approximately 3.5 MB on Android and 3.3 MB on iOS, an increase of about 1.2 MB per platform with the media SDK.
+
+LiveKit Cloud eviction, old-token rejection and calls on physical Android and iOS devices remain release checks. [Video runbook](runbook.md#livekit-video-consultations)
+
+# Veterinary advisory checkpoint · 2026-12-27
+
+The authenticated web and mobile care workspaces now support the OpenAI veterinary advisory when explicitly configured. A farmer can review text or dictated signs, or attach an owned animal photo. Each submission requires consent. The worker verifies scope before sending and accepts a limited set of observation categories from OpenAI. Palito displays fixed Bangla or English guidance and a path to a verified veterinarian. The API exposes status and guidance from the account's own records.
+
+Migration 17 adds the advisory queue records and publishes status changes to the existing care revision feed. The database serializes the 20-per-account daily allowance and preserves terminal results. The worker makes one timed provider attempt per request, and terminal states clear the symptom text from the application database. Idempotent retries return the current state of the same request.
+
+The serial PostgreSQL, Firebase emulator and Edge suite passed 27 checks with intercepted OpenAI responses. A separate regression passed for consent, account and photo scope, request-budget concurrency, idempotent replay after completion, provider error and expired leases. The built web client passed the 375 px and 1366 px checks for consent and queued-to-ready sync. The restore rehearsal matched all 17 migration records, queued and completed advisory rows, private file bytes and the balanced ledger fixture.
+
+Workspace lint, type checking and 130 workspace tests passed. Next.js and Expo builds passed, including Android and iOS JavaScript exports. The client artifact scans passed for retired demo routes, and the browser and native bundles contained the advisory flow without OpenAI key identifiers or test keys.
+
+The [advisory runbook](runbook.md#openai-veterinary-advisory) describes the disabled-by-default configuration, failure recovery and release checks. The OpenAI project, model budget, veterinary guidance review, and live provider and physical-device acceptance are pending.
+
+# Account activation and connected dashboards checkpoint · 2026-12-27
+
+An administrator can reserve the existing farmer record after verifying ownership through the support process. A second active platform administrator with MFA approves the request. The farmer supplies the one-time code and verifies the registered phone with Firebase. Activation keeps the existing user ID and related records. The API stores only the code hash. Migration 16 preserves the earlier migration files and prevents reassignment of a linked Firebase UID.
+
+The web and Expo care, finance and operations screens share Palito's branded navigation and record layout. Navigation uses the authenticated profile and server feature switches. The farmer and vet care overviews use account-scoped farms, animals and appointments. Finance remains limited to the existing sandbox gate. Additional role-specific screen ports are tracked in [M21](implementation-plan.md#m17m25-production-development).
+
+With PostgreSQL 18.7, the Firebase Auth emulator and Edge, all 26 integration checks passed. They cover the clean and upgrade migration paths, expired, mismatched and cancelled activation, concurrent one-time redemption, retained farm ownership, account isolation, browser activation, staff MFA and cross-device care refresh. The built Next.js site also passed the responsive farmer and vet smoke checks at 375 and 1366 pixels with controlled API and speech responses.
+
+The local backup and restore used the PostgreSQL 18.7 command-line utilities. It matched all 16 migration records, five identity records, one activation, two farms, two animals, two ownership history rows, one private image, 11 revision counters, an outbox job and a balanced two-leg transaction. It verified private-file read access for the runtime role and denial of migration-history reads and ledger entry deletes. Hosted-tier and nonlocal inputs were rejected before connecting.
+
+Workspace lint and TypeScript checks passed, as did 127 workspace tests (52 backend, 47 shared, 25 mobile and 3 web). The backend build, Next.js build, Expo web export and Android/iOS JavaScript exports passed. The test-tier deployment preflight verified all 16 migration checksums. Scans of the built clients found no retired demo routes or demo repository markers.
+
+The npm dependency audit initially reported two critical and two high findings. Targeted dependency updates cleared both severities while retaining the current Expo and Prisma versions. Prisma's transitive MySQL client uses an explicit override for its patched version. The audit still reports 20 moderate findings associated with the glob and minimatch dependency chains. With the updated lockfile, all 26 integration tests passed again, the patched WebSocket driver passed a loopback connection and message check, and the Next.js and Expo builds passed the browser and artifact checks.
+
+Full release still requires the approved payment gateway and payout rails, approved banking and insurance rules, OpenAI, LiveKit, live OTP, SMS, push and object storage acceptance, physical sensor and Android/iOS checks, and a hosted recovery rehearsal. See [the production development plan](implementation-plan.md#m17m25-production-development) for the remaining scope.
+
 # Cross-device refresh checkpoint · 2026-12-27
 
 Connected web and Expo workspaces now poll an authenticated revision endpoint every three seconds while active. Committed changes reload watched views, and open forms keep their drafts unless access is lost. The server uses account, staff organization and feature scopes to select revisions. Finance still follows the provider gate. Native reconnect retries and browser online events resume refresh without queuing offline writes.

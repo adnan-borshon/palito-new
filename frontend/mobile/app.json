@@ -25,9 +25,9 @@
     },
     "plugins": [
       "expo-router",
-      ["expo-audio",{"enableBackgroundPlayback":false,"enableBackgroundRecording":false,"microphonePermission":"Allow Palito to hear a command when you tap the microphone."}],
+      ["expo-audio",{"enableBackgroundPlayback":false,"enableBackgroundRecording":false,"microphonePermission":"Speak during a veterinary video consultation or when you choose voice assistance."}],
       ["expo-notifications",{"sounds":["./assets/voice/area.wav","./assets/voice/notice.wav"]}],
-      ["expo-speech-recognition",{"microphonePermission":"Allow Palito to hear a command or dictate a field when you tap the microphone.","speechRecognitionPermission":"Convert your spoken Bangla to text for review."}],
+      ["expo-speech-recognition",{"microphonePermission":"Speak during a veterinary video consultation or when you choose voice assistance.","speechRecognitionPermission":"Convert your spoken Bangla to text for review."}],
       [
         "expo-splash-screen",
         {
@@ -51,8 +51,8 @@
         "expo-image-picker",
         {
           "photosPermission": "Select a private animal photo or care evidence.",
-          "cameraPermission": false,
-          "microphonePermission": "Allow Palito to hear commands when you choose voice assistance."
+          "cameraPermission": "Share your camera during a veterinary video consultation.",
+          "microphonePermission": "Speak during a veterinary video consultation or when you choose voice assistance."
         }
       ]
     ],

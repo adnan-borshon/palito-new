@@ -33,6 +33,7 @@ import {
   ProductsPageDto,
   ProvisionDeviceDto,
   SaveContentDto,
+  SensorCredentialsDto,
   SetCartItemDto,
 } from "./dto.js";
 import { ExtensionsService } from "./extensions.service.js";
@@ -53,6 +54,17 @@ export class ExtensionsController {
     @Body() d: ProvisionDeviceDto,
   ) {
     return this.extensions.provisionDevice(r.principal, key, d);
+  }
+
+  @Put("devices/:id/credentials")
+  rotateSensorCredentials(@Req() r: AuthRequest, @Param("id", ParseUUIDPipe) id: string,
+    @Headers("idempotency-key") key: string | undefined, @Body() d: SensorCredentialsDto) {
+    return this.extensions.rotateSensorCredentials(r.principal, id, key, d);
+  }
+
+  @Delete("devices/:id")
+  retireSensor(@Req() r: AuthRequest, @Param("id", ParseUUIDPipe) id: string, @Headers("idempotency-key") key: string | undefined) {
+    return this.extensions.retireSensor(r.principal, id, key);
   }
 
   @Post("animals/:id/device-bindings")
@@ -85,6 +97,12 @@ export class ExtensionsController {
     @Body() d: IngestTelemetryDto,
   ) {
     return this.extensions.ingestTelemetry(id, secret, d);
+  }
+
+  @Get("devices/:id/session")
+  @Public()
+  sensorSession(@Param("id", ParseUUIDPipe) id: string, @Headers("x-palito-device-secret") secret: string | undefined) {
+    return this.extensions.sensorSession(id, secret);
   }
 
   @Get("animals/:id/telemetry")

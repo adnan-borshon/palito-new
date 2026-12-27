@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import type { Logger } from 'pino';
 import { CareService } from './care/care.service.js';
 import { CareController } from './care/care.controller.js';
+import { ConsultationVideoController, ConsultationVideoService } from './care/consultation-video.js';
 import { HealthController } from './health/health.controller.js';
 import { APP_CONFIG, type AppConfig } from './platform/config.js';
 import { APP_LOGGER } from './platform/logger.js';
@@ -37,6 +38,7 @@ export class AppModule {
         WorkspaceSyncController,
         StaffController,
         CareController,
+        ConsultationVideoController,
         OpsController,
         FinanceController,
         ExtensionsController,
@@ -51,6 +53,7 @@ export class AppModule {
         Sessions,
         Staff,
         CareService,
+        ConsultationVideoService,
         OutboxWorkerService,
         OpsService,
         FinanceService,

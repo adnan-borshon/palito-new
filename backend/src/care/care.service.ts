@@ -12,6 +12,7 @@ import sharp from "sharp";
 import { Prisma } from "../generated/prisma/client.js";
 import { DatabaseService } from "../platform/database.js";
 import { APP_CONFIG, type AppConfig } from "../platform/config.js";
+import { PRIVATE_FILE_STORE_TOPIC, PrivateFileStorage, type PrivateFileContent } from "../platform/private-file-storage.js";
 import type { AccountPrincipal } from "../identity/accounts.js";
 import { dateOnly, parseMinorUnits } from "../platform/data-contracts.js";
 import { OutboxWorkerService } from "../ops/outbox.worker.js";
@@ -121,10 +122,14 @@ function page<T extends { id: string; createdAt: Date }>(
 }
 @Injectable()
 export class CareService {
+  private readonly privateFiles: PrivateFileStorage;
+
   constructor(
     private readonly db: DatabaseService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
-  ) {}
+  ) {
+    this.privateFiles = new PrivateFileStorage(config);
+  }
   private async command<T>(
     p: AccountPrincipal,
     key: string | undefined,
@@ -828,18 +833,23 @@ export class CareService {
   }
   async projectPhoto(p: AccountPrincipal, id: string) {
     this.partnerships();
-    const [photo] = await this.db.prisma.$queryRaw<
-      Array<{ bytes: Uint8Array }>
-    >`
-      SELECT f.bytes FROM palito.projects j JOIN palito.private_files f ON f.id=j.photo_id
-        JOIN palito.animals a ON a.id=f.animal_id AND a.owner_id=j.farmer_id
-      WHERE j.id=${id}::uuid AND ${this.projectScope(p.userId)} AND f.status='READY' AND f.purpose='animal-photo'
-        AND f.owner_at_upload_id=j.farmer_id AND f.bytes IS NOT NULL`;
-    if (!photo) throw new NotFoundException();
-    return sharp(photo.bytes)
+    const photo = await this.projectPhotoAccess(p, id);
+    const bytes = await this.readPrivateContent(photo);
+    if (photo.objectKey) await this.projectPhotoAccess(p, id);
+    return sharp(bytes)
       .resize({ width: 720, withoutEnlargement: true })
       .png()
       .toBuffer();
+  }
+  private async projectPhotoAccess(p: AccountPrincipal, id: string) {
+    const [photo] = await this.db.prisma.$queryRaw<PrivateFileContent[]>`
+      SELECT f.id,f.bytes,f.sha256,f.object_key AS "objectKey",f.object_store AS "objectStore"
+      FROM palito.projects j JOIN palito.private_files f ON f.id=j.photo_id
+        JOIN palito.animals a ON a.id=f.animal_id AND a.owner_id=j.farmer_id
+      WHERE j.id=${id}::uuid AND ${this.projectScope(p.userId)} AND f.status='READY' AND f.purpose='animal-photo'
+        AND f.owner_at_upload_id=j.farmer_id`;
+    if (!photo) throw new NotFoundException();
+    return photo;
   }
   propose(p: AccountPrincipal, key: string | undefined, d: ProposalDto) {
     this.partnerships();
@@ -2241,6 +2251,12 @@ export class CareService {
       if (animal.ownerId !== file.ownerAtUploadId)
         throw new NotFoundException();
       await tx.privateFile.update({ where: { id }, data: { status: "READY" } });
+      if (this.config.PRIVATE_FILE_STORAGE === "s3") {
+        await OutboxWorkerService.enqueue(tx, {
+          topic: PRIVATE_FILE_STORE_TOPIC, dedupeKey: `private-file-store:${id}`,
+          aggregateKind: "private_file", aggregateId: id, payload: {},
+        });
+      }
       await this.event(tx, p, file.animalId, "PRIVATE_FILE_READY", {
         fileId: id,
       });
@@ -2329,10 +2345,17 @@ export class CareService {
     });
   }
   async download(p: AccountPrincipal, id: string) {
-    return this.db.prisma.$transaction(async (tx) => {
-      const file = await this.fileAccess(tx, p, id);
-      if (file.status !== "READY" || !file.bytes) throw new NotFoundException();
-      return Buffer.from(file.bytes);
-    });
+    const file = await this.db.prisma.$transaction(tx => this.fileAccess(tx, p, id));
+    if (file.status !== "READY") throw new NotFoundException();
+    const bytes = await this.readPrivateContent(file);
+    if (file.objectKey) await this.db.prisma.$transaction(tx => this.fileAccess(tx, p, id));
+    return bytes;
+  }
+  private async readPrivateContent(file: PrivateFileContent) {
+    try {
+      return await this.privateFiles.read(file);
+    } catch {
+      throw new ServiceUnavailableException("Private file storage is temporarily unavailable.");
+    }
   }
 }

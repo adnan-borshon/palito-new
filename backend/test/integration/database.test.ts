@@ -55,7 +55,8 @@ test('real listener handles SIGTERM and releases its TCP listener and database c
   let output = ''; child.stdout.on('data', value => { output += value.toString(); });
   const exited = once(child, 'exit');
   try {
-    const deadline = Date.now() + 10000;
+    // Cold package loading on CI has a separate budget from the shutdown assertion.
+    const deadline = Date.now() + 60_000;
     while (!output.includes('application_started') && Date.now() < deadline && child.exitCode === null) await new Promise(resolve => setTimeout(resolve, 25));
     assert.ok(output.includes('application_started'), 'API must start before shutdown check');
     const response = await fetch(`http://127.0.0.1:${port}/api/v1/health/ready`);

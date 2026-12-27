@@ -17,6 +17,47 @@ import {
   validateTelemetryWindow,
 } from "../src/extensions/extensions-math.js";
 import { harness } from "./helpers.js";
+import { requestAdvisory } from "../src/extensions/vet-advisory.js";
+import { loadConfig } from "../src/platform/config.js";
+
+test("OpenAI advisory is opt-in and requires authentication, credentials and a model", () => {
+  const env = { NODE_ENV: "test", DATABASE_URL: "postgresql://localhost/palito_test" };
+  assert.equal(loadConfig(env).AI_ADVISORY_PROVIDER, "disabled");
+  assert.throws(() => loadConfig({ ...env, AI_ADVISORY_PROVIDER: "openai" }), /advisory requires/);
+  const config = loadConfig({
+    ...env, AI_ADVISORY_PROVIDER: "openai", OPENAI_API_KEY: "test-openai-key-not-real",
+    OPENAI_ADVISORY_MODEL: "test-model", AUTH_MODE: "firebase", FIREBASE_PROJECT_ID: "palito-test-advisory",
+  });
+  assert.equal(config.AI_ADVISORY_PROVIDER, "openai");
+  assert.equal(config.EXTENSIONS_SANDBOX_ENABLED, false);
+});
+
+test("OpenAI advisory uses strict classification and returns only reviewed Bangla or English text", async () => {
+  const config = { AI_ADVISORY_PROVIDER: "openai" as const, OPENAI_API_KEY: "test-openai-key-not-real" };
+  const input = { model: "test-model", locale: "en", observations: "Reduced appetite", photo: {
+    contentType: "image/png", bytes: new Uint8Array([1, 2, 3]),
+  } };
+  const payload = (piece: object, status = "completed") =>
+    Response.json({ status, output: [{ type: "message", content: [piece] }] });
+  const answer = await requestAdvisory(config, input, 500, async (url, req) => {
+    assert.equal(url, "https://api.openai.com/v1/responses");
+    const body = JSON.parse(String(req?.body));
+    assert.equal(req?.redirect, "error");
+    assert.equal(body.store, false);
+    assert.equal(body.text.format.strict, true);
+    assert.equal(body.input[0].content[1].image_url, "data:image/png;base64,AQID");
+    return payload({ type: "output_text", text: '{"priority":"urgent_contact","observations":["appetite"]}' });
+  });
+  assert.match(answer ?? "", /Contact a veterinarian as soon as possible\.\nChanges in feed or water intake/);
+  for (const [content, status] of [
+    [{ type: "refusal", refusal: "refused" }, "completed"],
+    [{ type: "output_text", text: '{"priority":"contact_vet","observations":["prescribe"]}' }, "completed"],
+    [{ type: "output_text", text: '{"priority":"contact_vet","observations":["appetite"]}' }, "incomplete"],
+  ] as const) {
+    assert.equal(await requestAdvisory(config, input, 500, async () => payload(content, status)), null);
+  }
+  assert.equal(await requestAdvisory(config, input, 500, async () => new Response(null, { status: 429 })), null);
+});
 
 test("extensions-math: validateTelemetryWindow rejects future clock skew and stale >24h readings", () => {
   const now = new Date("2026-11-19T12:00:00.000Z");

@@ -1,121 +1,202 @@
-/* global process, URL, console */
 import pg from "pg";
+import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-/**
- * Local-only M5/M6 backup, restore, outbox, and ledger integrity rehearsal.
- * Never targets production databases; requires explicit loopback PostgreSQL URLs.
- */
-async function rehearse() {
-  const nodeEnv = process.env.NODE_ENV ?? "development";
-  if (!["development", "test"].includes(nodeEnv)) {
-    throw new Error("Backup/restore rehearsal is forbidden outside development/test");
+const verifiedTables = [
+  "_prisma_migrations", "users", "memberships", "farms", "animals",
+  "ownership_history", "health_records", "private_files", "audit_events",
+  "farmer_activations", "vet_advisory_requests", "consultation_video_rooms",
+  "workspace_revisions", "outbox_events", "job_attempts",
+  "devices", "device_bindings", "telemetry_readings", "device_alerts",
+  "ledger_transactions", "ledger_entries",
+];
+
+function localDatabase(value) {
+  const url = new URL(value);
+  if (!["postgres:", "postgresql:"].includes(url.protocol) ||
+      !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+    throw new Error("Rehearsal accepts loopback PostgreSQL instances only");
   }
+  return {
+    host: url.hostname.replace(/^\[|\]$/g, ""),
+    port: Number(url.port || 5432),
+    database: decodeURIComponent(url.pathname.slice(1)),
+    user: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+  };
+}
 
-  const adminUrl = process.env.DATABASE_ADMIN_URL;
-  const sourceUrl = process.env.DATABASE_URL;
-  if (!adminUrl || !sourceUrl) {
-    process.stderr.write(
-      "Backup/restore rehearsal requires loopback DATABASE_ADMIN_URL and DATABASE_URL in development/test.\n",
-    );
-    process.exitCode = 1;
-    return;
-  }
-
-  const adminParsed = new URL(adminUrl);
-  const sourceParsed = new URL(sourceUrl);
-  for (const url of [adminParsed, sourceParsed]) {
-    if (
-      !["postgres:", "postgresql:"].includes(url.protocol) ||
-      !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-    ) {
-      throw new Error("Rehearsal accepts loopback PostgreSQL instances only");
-    }
-  }
-
-  const sourceDb = decodeURIComponent(sourceParsed.pathname.slice(1));
-  if (!/^(palito_dev|palito_test)[a-zA-Z0-9_]*$/.test(sourceDb)) {
-    throw new Error("Source database name must match palito_dev* or palito_test*");
-  }
-
-  const pgDumpCheck = spawnSync("pg_dump", ["--version"], { encoding: "utf8" });
-  const pgRestoreCheck = spawnSync("pg_restore", ["--version"], { encoding: "utf8" });
-  if (pgDumpCheck.status !== 0 || pgRestoreCheck.status !== 0) {
-    throw new Error("pg_dump and pg_restore binaries are required in PATH");
-  }
-
-  const workdir = mkdtempSync(join(tmpdir(), "palito-rehearsal-"));
-  const dumpFile = join(workdir, "palito.dump");
-  const restoreDb = `palito_restore_rehearsal_${Date.now()}`;
-  const adminClient = new pg.Client({ connectionString: adminUrl });
-
-  try {
-    const dumpRes = spawnSync(
-      "pg_dump",
-      ["--format=custom", "--no-owner", "--file", dumpFile, adminUrl.replace(/\/[^/]+$/, `/${sourceDb}`)],
-      { encoding: "utf8" },
-    );
-    if (dumpRes.status !== 0) {
-      throw new Error(`pg_dump failed: ${dumpRes.stderr || dumpRes.stdout}`);
-    }
-
-    await adminClient.connect();
-    await adminClient.query(`CREATE DATABASE ${pg.escapeIdentifier(restoreDb)}`);
-
-    const restoreUrl = new URL(adminUrl);
-    restoreUrl.pathname = `/${restoreDb}`;
-    const restoreRes = spawnSync(
-      "pg_restore",
-      ["--dbname", restoreUrl.toString(), "--no-owner", "--clean", "--if-exists", dumpFile],
-      { encoding: "utf8" },
-    );
-    if (restoreRes.status !== 0) {
-      throw new Error(`pg_restore failed: ${restoreRes.stderr || restoreRes.stdout}`);
-    }
-
-    const verifyClient = new pg.Client({ connectionString: restoreUrl.toString() });
-    await verifyClient.connect();
-    try {
-      const migrations = await verifyClient.query(
-        "SELECT COUNT(*)::int AS count FROM palito._prisma_migrations",
-      );
-      const unbalanced = await verifyClient.query(`
-        SELECT t.id
-        FROM palito.ledger_transactions t
-        LEFT JOIN palito.ledger_entries e ON e.transaction_id = t.id
-        GROUP BY t.id
-        HAVING COALESCE(SUM(CASE WHEN e.direction = 'DEBIT' THEN e.amount_minor ELSE 0 END), 0)
-            <> COALESCE(SUM(CASE WHEN e.direction = 'CREDIT' THEN e.amount_minor ELSE 0 END), 0)
-      `);
-      const outbox = await verifyClient.query(
-        "SELECT COUNT(*)::int AS count FROM palito.outbox_events",
-      );
-
-      console.log(
-        JSON.stringify({
-          rehearsal: "ok",
-          restoredDatabase: restoreDb,
-          migrationCount: migrations.rows[0]?.count ?? 0,
-          outboxEventCount: outbox.rows[0]?.count ?? 0,
-          unbalancedTransactions: unbalanced.rowCount ?? 0,
-        }),
-      );
-      if ((unbalanced.rowCount ?? 0) > 0) {
-        throw new Error("Restored database contains unbalanced ledger transactions");
-      }
-    } finally {
-      await verifyClient.end();
-    }
-  } finally {
-    await adminClient
-      .query(`DROP DATABASE IF EXISTS ${pg.escapeIdentifier(restoreDb)} WITH (FORCE)`)
-      .catch(() => {});
-    await adminClient.end().catch(() => {});
-    rmSync(workdir, { recursive: true, force: true });
+function runUtility(command, options, connection) {
+  const env = Object.fromEntries(Object.entries(process.env)
+    .filter(([key]) => !key.toUpperCase().startsWith("PG")));
+  const result = spawnSync(command, [
+    "--no-password", "--host", connection.host, "--port", String(connection.port),
+    "--username", connection.user, ...options,
+  ], { env: { ...env, PGPASSWORD: connection.password }, encoding: "utf8", windowsHide: true });
+  if (result.status !== 0) {
+    const detail = result.error?.code ?? result.signal ?? result.status;
+    throw new Error(`${command} failed (${detail}). Check the local client version and database permissions.`);
   }
 }
 
-await rehearse();
+async function inspect(client) {
+  await client.query("SET LOCAL TIME ZONE 'UTC'");
+  await client.query("SET LOCAL bytea_output = 'hex'");
+  const summary = {};
+  for (const table of verifiedTables) {
+    const result = await client.query(`
+      SELECT count(*)::text AS count,
+        encode(sha256(convert_to(coalesce(string_agg(digest, '' ORDER BY digest), ''), 'UTF8')), 'hex') AS digest
+      FROM (
+        SELECT encode(sha256(convert_to(to_jsonb(record)::text, 'UTF8')), 'hex') AS digest
+        FROM palito.${pg.escapeIdentifier(table)} AS record
+      ) AS fingerprints
+    `);
+    summary[table] = result.rows[0];
+  }
+  const { rows: [ledger] } = await client.query(`
+    SELECT count(*)::text AS unbalanced FROM (
+      SELECT t.id FROM palito.ledger_transactions t
+      LEFT JOIN palito.ledger_entries e ON e.transaction_id = t.id
+      GROUP BY t.id
+      HAVING count(e.id) < 2
+          OR coalesce(sum(e.amount_minor) FILTER (WHERE e.direction = 'DEBIT'), 0)
+          <> coalesce(sum(e.amount_minor) FILTER (WHERE e.direction = 'CREDIT'), 0)
+    ) AS discrepancies
+  `);
+  if (ledger.unbalanced !== "0") throw new Error("Unbalanced ledger transactions found during rehearsal");
+  const { rows: [privileges] } = await client.query(`
+    SELECT
+      has_table_privilege('palito_runtime', 'palito.private_files', 'SELECT') AS read_files,
+      has_table_privilege('palito_runtime', 'palito._prisma_migrations', 'SELECT') AS read_migrations,
+      has_table_privilege('palito_runtime', 'palito.ledger_entries', 'DELETE') AS delete_ledger
+  `);
+  if (!privileges.read_files || privileges.read_migrations || privileges.delete_ledger) {
+    throw new Error("Runtime database privileges do not match the restore requirements");
+  }
+  return summary;
+}
+
+async function verifyObjectReferences(client) {
+  const { rows: [first] } = await client.query(`
+    SELECT id FROM palito.private_files WHERE object_key IS NOT NULL ORDER BY id LIMIT 1
+  `);
+  if (!first) return 0;
+  const endpoint = process.env.PRIVATE_FILE_S3_ENDPOINT;
+  const url = endpoint ? new URL(endpoint) : null;
+  if (!url || !["http:", "https:"].includes(url.protocol) ||
+      !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || endpoint !== url.origin) {
+    throw new Error("Restored object references require a matching loopback S3 endpoint");
+  }
+  const { PrivateFileStorage } = await import("../dist/platform/private-file-storage.js");
+  const store = new PrivateFileStorage({
+    PRIVATE_FILE_S3_ENDPOINT: endpoint,
+    PRIVATE_FILE_S3_REGION: process.env.PRIVATE_FILE_S3_REGION,
+    PRIVATE_FILE_S3_BUCKET: process.env.PRIVATE_FILE_S3_BUCKET,
+  });
+  let lastId = first.id;
+  let verified = 0;
+  for (;;) {
+    const { rows } = await client.query(`
+      SELECT id, bytes, sha256, object_key AS "objectKey", object_store AS "objectStore"
+      FROM palito.private_files WHERE id >= $1 AND object_key IS NOT NULL
+      ORDER BY id OFFSET $2 LIMIT 25
+    `, [lastId, verified ? 1 : 0]);
+    if (!rows.length) return verified;
+    for (const row of rows) await store.read(row);
+    verified += rows.length;
+    lastId = rows.at(-1).id;
+  }
+}
+
+async function rehearse() {
+  if (!["development", "test"].includes(process.env.NODE_ENV ?? "development") ||
+      !["development", "test"].includes(process.env.DEPLOYMENT_TIER ?? "development")) {
+    throw new Error("Backup/restore rehearsal is forbidden outside development/test");
+  }
+  if (!process.env.DATABASE_ADMIN_URL || !process.env.DATABASE_URL) {
+    throw new Error("Rehearsal requires loopback DATABASE_ADMIN_URL and DATABASE_URL");
+  }
+  const admin = localDatabase(process.env.DATABASE_ADMIN_URL);
+  const source = localDatabase(process.env.DATABASE_URL);
+  if (admin.host !== source.host || admin.port !== source.port ||
+      !/^(palito_dev|palito_test)[a-zA-Z0-9_]*$/.test(source.database)) {
+    throw new Error("Rehearsal requires a Palito development/test database on the specified administrator's instance");
+  }
+  const workdir = mkdtempSync(join(tmpdir(), "palito-rehearsal-"));
+  const dumpFile = join(workdir, "palito.dump");
+  const restoreDb = `palito_restore_rehearsal_${randomUUID().replaceAll("-", "")}`;
+  const restoreIdentifier = pg.escapeIdentifier(restoreDb);
+  const adminClient = new pg.Client(admin);
+  let created = false;
+  try {
+    const sourceAdmin = { ...admin, database: source.database };
+    const sourceClient = new pg.Client(sourceAdmin);
+    let expected;
+    try {
+      await sourceClient.connect();
+      await sourceClient.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const { rows: [{ snapshot }] } = await sourceClient.query("SELECT pg_export_snapshot() AS snapshot");
+      expected = await inspect(sourceClient);
+      runUtility("pg_dump", [
+        "--format=custom", "--file", dumpFile,
+        "--dbname", source.database, "--snapshot", snapshot,
+      ], sourceAdmin);
+      await sourceClient.query("COMMIT");
+    } finally {
+      await sourceClient.end();
+    }
+
+    await adminClient.connect();
+    await adminClient.query(`CREATE DATABASE ${restoreIdentifier} TEMPLATE template0`);
+    created = true;
+    const restore = { ...admin, database: restoreDb };
+    runUtility("pg_restore", ["--dbname", restoreDb, "--single-transaction", dumpFile], restore);
+    const verifyClient = new pg.Client(restore);
+    let verifiedObjects;
+    try {
+      await verifyClient.connect();
+      await verifyClient.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const actual = await inspect(verifyClient);
+      for (const table of verifiedTables) {
+        if (actual[table].count !== expected[table].count ||
+            actual[table].digest !== expected[table].digest) {
+          throw new Error(`Restored contents differ from the backup snapshot for ${table}`);
+        }
+      }
+      verifiedObjects = await verifyObjectReferences(verifyClient);
+      await verifyClient.query("COMMIT");
+    } finally {
+      await verifyClient.end();
+    }
+    await adminClient.query(`DROP DATABASE ${restoreIdentifier} WITH (FORCE)`);
+    created = false;
+    console.log(JSON.stringify({
+      rehearsal: "ok",
+      matchedRows: Object.fromEntries(verifiedTables.map(table => [table, expected[table].count])),
+      unbalancedTransactions: 0,
+      verifiedObjects,
+    }));
+  } finally {
+    try {
+      if (created) await adminClient.query(`DROP DATABASE ${restoreIdentifier} WITH (FORCE)`);
+    } finally {
+      await adminClient.end();
+      rmSync(workdir, { recursive: true, force: true });
+    }
+  }
+}
+
+try {
+  await rehearse();
+} catch (error) {
+  // Report controlled errors only. SQL and utility output can contain private values.
+  const message = ["SyntaxError", "TypeError"].includes(error.name) || error.code
+    ? "Check the local database URLs, migrated schema and administrator permissions."
+    : error.message;
+  process.stderr.write(`Backup/restore rehearsal failed. ${message}\n`);
+  process.exitCode = 1;
+}

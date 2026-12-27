@@ -76,6 +76,46 @@ test("care does not offer disabled extension workflows", async () => {
   assert.doesNotMatch(actions, /Published content|AI triage|Pharmacy/);
   assert.match(actions, /Add farm|Notifications/);
 });
+
+test("sensor passport pairs with a one-time code and renders only readings returned by the API", async () => {
+  const deviceId = "50000000-0000-4000-8000-000000000042";
+  const animalId = "animal-with-sensor";
+  const pairingCode = "a".repeat(64);
+  let paired = false;
+  let view: CareView;
+  const transport: CareTransport = async <T>(path: string, command?: CareRequest) => {
+    if (path === "/me") return { ...profile, features: { telemetry: true } } as T;
+    if (path === "/alerts") return { items: [{ id: "alert", title: "Sensor battery low", summary: "Check the battery",
+      status: "OPEN", createdAt: "2026-12-27T09:00:00Z", version: 1,
+      animal: { id: animalId, name: "Maya", tag: "PAL-314" } }], nextCursor: null } as T;
+    if (path === `/animals/${animalId}/device-bindings`) {
+      assert.equal(command?.method, "POST");
+      assert.deepEqual(command?.body, { deviceId, provisioningSecret: pairingCode });
+      paired = true;
+      return { id: "binding" } as T;
+    }
+    assert.equal(path, `/animals/${animalId}/telemetry`);
+    return paired ? { status: "CONNECTED", activeBinding: { id: "binding", lastObservedAt: "2026-12-27T09:00:00Z",
+      device: { serialNumber: "PAL-42", reportingIntervalSeconds: 60 } }, sampleCount: 3, missingSampleRatio: 0.25,
+      items: [{ id: "sample", observedAt: "2026-12-27T09:00:00Z", temperatureC: "37.14", heartRateBpm: 83, activityIndex: 21, batteryPct: 46 }] } as T
+      : { status: "UNPAIRED", activeBinding: null, items: [] } as T;
+  };
+  const workspace = new CareWorkspace(transport, () => "sensor-test-command", v => { view = v; });
+  await workspace.animalSensor(animalId, "Maya");
+  assert.match(view!.cards[0]!.title, /No sensor paired/);
+  view!.actions.find(action => action.label.includes("Pair sensor"))!.run();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view!.form?.fields.find(field => field.key === "pairingCode")?.type, "secret");
+  await workspace.submit({ deviceId, pairingCode });
+  assert.match(view!.cards[0]!.lines.join(" "), /PAL-42.*Missed intervals 25%/);
+  assert.match(view!.cards[1]!.lines.join(" "), /37\.14 °C.*46%/);
+  assert.equal(view!.form, null);
+  await workspace.sensorAlerts();
+  assert.ok(view!.cards[0]!.lines.includes("Maya · PAL-314"));
+  view!.cards[0]!.actions.find(action => action.label.includes("Animal sensor"))!.run();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(view!.title, /Maya.*Sensor/);
+});
 test("account changes invalidate workspace before a write and background clear fences pending reads", async () => {
   const fx = fixture();
   await fx.workspace.act(() => fx.workspace.home());
@@ -313,4 +353,77 @@ test("care workspace loads M8 published content, submits bounded AI triage, and 
     promptText: "Reduced appetite since morning",
   });
   assert.ok(calls.some((c) => c.path === "/ai/requests" && c.method === "POST"));
+});
+
+test("live veterinary advisory requires photo consent and refreshes a queued result from the server", async () => {
+  const animalId = "00000000-0000-4000-8000-000000000301";
+  const photoId = "00000000-0000-4000-8000-000000000401";
+  const submitted: unknown[] = [];
+  let status = "QUEUED";
+  const item = () => ({
+    id: "advisory", status, guidanceText: status === "QUEUED" ? "Waiting" : "Contact a veterinarian.",
+    uncertaintyNote: "Advisory assistance.", createdAt: "2026-12-27T12:00:00Z",
+  });
+  const transport: CareTransport = async <T>(path: string, request?: CareRequest) => {
+    if (path === "/me") return { ...profile, features: { vetAdvisory: true } } as T;
+    if (path.startsWith("/sync/revisions")) return { userId: profile.userId, access: "scope", revision: status } as T;
+    if (path.startsWith("/animals?")) return {
+      items: [{ id: animalId, name: "Lal", status: "ACTIVE", photoFileId: photoId }], nextCursor: null,
+    } as T;
+    if (path === "/ai/requests" && request?.method === "POST") {
+      submitted.push(request.body);
+      return item() as T;
+    }
+    if (path === "/ai/requests") return { items: submitted.length ? [item()] : [] } as T;
+    return { items: [], nextCursor: null } as T;
+  };
+  const workspace = new CareWorkspace(transport, () => "advisory-request-1", () => {});
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await workspace.act(() => workspace.home());
+  workspace.view.actions.find(action => action.label.includes("Veterinary advisory"))!.run();
+  await settle();
+  workspace.view.actions.find(action => action.label.includes("Use an animal photo"))!.run();
+  await settle();
+  await workspace.submit({ animalId, observations: "Reduced appetite", consent: "false" });
+  assert.equal(submitted.length, 0);
+  await workspace.submit({ animalId, observations: "Reduced appetite", consent: "true" });
+  assert.deepEqual(submitted, [{
+    animalId, modality: "PHOTO", promptText: "Reduced appetite", locale: "bn",
+    providerConsentVersion: "openai-advisory-v1", mediaFileId: photoId,
+  }]);
+  assert.match(workspace.view.cards[0]!.title, /Queued/);
+  await workspace.sync(true);
+  status = "COMPLETED";
+  await workspace.sync();
+  assert.match(workspace.view.cards[0]!.title, /Guidance ready/);
+  assert.ok(workspace.view.actions.some(action => action.label.includes("Find a vet")));
+});
+
+test("video joins only an enabled appointment and is cleared when room authorization is withdrawn", async () => {
+  const calls: string[] = [];
+  const transport: CareTransport = async <T>(path: string, request?: CareRequest) => {
+    calls.push(path);
+    if (path === "/me") return { ...profile, features: { consultationVideo: true } } as T;
+    if (path.startsWith("/appointments?")) return { items: [{
+      id: "video-visit", animalId: "animal", farmerId: profile.userId, vetId: "vet", mode: "video",
+      status: "ACCEPTED", reason: "Examine movement", startsAt: new Date().toISOString(),
+    }], nextCursor: null } as T;
+    if (path === "/consultations/video-visit/video" && request?.method === "POST") return {
+      roomId: "room", serverUrl: "wss://local-fixture.livekit.cloud", token: "fixture-token",
+      closesAt: new Date(Date.now() + 60_000).toISOString(),
+    } as T;
+    if (path === "/consultations/video-visit/video/room") throw new CareFailure(403);
+    return { items: [], nextCursor: null } as T;
+  };
+  const workspace = new CareWorkspace(transport, () => "video-test-key", () => {});
+  await workspace.home();
+  workspace.view.cards[0]!.actions.find(action => action.label.includes("Join video consultation"))!.run();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(workspace.view.videoCall?.roomId, "room");
+  const stop = workspace.watchVideoAccess(workspace.view.videoCall!);
+  await new Promise(resolve => setImmediate(resolve));
+  stop();
+  assert.ok(calls.includes("/consultations/video-visit/video/room"));
+  assert.equal(workspace.view.videoCall, null);
+  assert.match(workspace.view.notice, /Video access ended/);
 });

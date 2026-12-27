@@ -33,6 +33,7 @@
     "admin:bootstrap": "npm run build && node --env-file-if-exists=.env scripts/bootstrap-admin.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1197.0",
     "@nestjs/common": "12.5.0",
     "@nestjs/core": "12.5.0",
     "@nestjs/platform-express": "12.5.0",
@@ -45,6 +46,7 @@
     "express-rate-limit": "8.7.4",
     "firebase-admin": "14.5.1",
     "helmet": "8.3.0",
+    "livekit-server-sdk": "2.21.0",
     "pg": "8.23.1",
     "pino": "10.4.0",
     "reflect-metadata": "0.2.2",

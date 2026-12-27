@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
   Button,
@@ -11,7 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Link, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
@@ -30,7 +30,9 @@ import {
 } from "@palito/shared/care";
 import { AdminWorkspace } from "@palito/shared/admin-workspace";
 import { colors } from "@/theme";
+import { WorkspaceActions, WorkspaceHeader, WorkspaceOverview, WorkspaceRecords } from "../workspace-layout.native";
 const PushDevice = lazy(() => import("./push.native"));
+const ConsultationVideo = lazy(() => import("./consultation-video.native"));
 const VoicePanel = lazy(() => import("./voice.native"));
 const DictationButton = lazy(() =>
   import("./voice.native").then((m) => ({ default: m.DictationButton })),
@@ -66,7 +68,7 @@ const transport: CareTransport = async <T,>(
   return (r.binary ? await response.arrayBuffer() : await response.json()) as T;
 };
 const styles = StyleSheet.create({
-  page: { padding: 20, gap: 16, backgroundColor: colors.brandPale },
+  page: { padding: 20, gap: 16, backgroundColor: colors.background },
   sections: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   section: {
     borderRadius: 8,
@@ -157,6 +159,7 @@ function EntryForm({
               value={values[field.key] ?? ""}
               onChangeText={(v) => setValues({ ...values, [field.key]: v })}
               editable={!busy}
+              secureTextEntry={field.type === "secret"}
               multiline={field.type === "multiline"}
               keyboardType={field.type === "number" ? "decimal-pad" : "default"}
               autoCapitalize="none"
@@ -226,7 +229,7 @@ export default function CareScreen({
         AppState.currentState !== "background" &&
         AppState.currentState !== "inactive";
       const load = () => {
-        if (active() && !picking.current && getAuth().currentUser)
+        if (active() && !picking.current && !workspace.view.videoCall && getAuth().currentUser)
           void workspace.act(async () => {
             await workspace.home();
             if (
@@ -246,7 +249,7 @@ export default function CareScreen({
       });
       const listener = AppState.addEventListener("change", (state) => {
         if (state === "active") load();
-        else workspace.clear();
+        else if (state === "background" || !workspace.view.videoCall) workspace.clear();
       });
       const interval = setInterval(() => {
         if (active() && !picking.current) void workspace.sync();
@@ -259,6 +262,11 @@ export default function CareScreen({
       };
     }, [workspace, inbox, operations]),
   );
+  const call = view.videoCall;
+  const leaveVideo = useCallback((notice?: string) => {
+    if (workspace.view.videoCall === call) workspace.leaveVideo(notice);
+  }, [workspace, call]);
+  useEffect(() => call ? workspace.watchVideoAccess(call) : undefined, [workspace, call]);
   async function image() {
     const id = view.uploadAnimalId,
       uid = getAuth().currentUser?.uid;
@@ -294,14 +302,22 @@ export default function CareScreen({
       );
     });
   }
+  if (call) return (
+    <Suspense fallback={<Button title="Cancel video connection" onPress={() => leaveVideo()} />}>
+      <ConsultationVideo call={call} leave={leaveVideo} />
+    </Suspense>
+  );
   return (
     <ScrollView
       contentContainerStyle={styles.page}
       keyboardShouldPersistTaps="handled"
     >
-      <Link href="/identity">Sign-in & account</Link>
-      <Link href="/staff-identity">Staff MFA sign-in</Link>
-      <Link href="/finance">স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox</Link>
+      <WorkspaceHeader area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={view.busy}
+        refresh={{
+          label: operations ? "তথ্য আনুন · Refresh administration" : "তথ্য আনুন · Load / refresh care",
+          run: () => void workspace.act(() => workspace.home()),
+        }}
+      />
       {view.profile && !operations && (
         <View accessibilityRole="tablist" style={styles.sections}>
           {careSections.map((section) => {
@@ -329,9 +345,9 @@ export default function CareScreen({
           })}
         </View>
       )}
-      <Text accessibilityRole="header" style={styles.title}>
-        {view.title}
-      </Text>
+      {view.section === "home" && !operations && !view.form && view.overview && (
+        <WorkspaceOverview metrics={view.overview} />
+      )}
       {view.profile?.features?.voice && (
         <Suspense fallback={null}>
           <VoicePanel
@@ -341,18 +357,6 @@ export default function CareScreen({
           />
         </Suspense>
       )}
-      <Button
-        title={
-          operations
-            ? "তথ্য আনুন · Refresh administration"
-            : "তথ্য আনুন · Load / refresh care"
-        }
-        disabled={view.busy}
-        onPress={() => void workspace.act(() => workspace.home())}
-      />
-      {view.profile && (
-        <Text style={styles.text}>{view.profile.displayName}</Text>
-      )}
       {(view.busy || view.notice) && (
         <Text accessibilityRole="alert">
           {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
@@ -361,14 +365,7 @@ export default function CareScreen({
       {view.section && !view.busy && !view.notice && !view.cards.length && (
         <Text style={styles.text}>এই তালিকা খালি · No records to show.</Text>
       )}
-      {view.actions.map((a) => (
-        <Button
-          key={a.label}
-          title={a.label}
-          disabled={view.busy}
-          onPress={a.run}
-        />
-      ))}
+      <WorkspaceActions actions={view.actions} busy={view.busy} />
       {view.profile?.features?.push &&
         view.form?.fields.some((f) => f.key === "pushEnabled") && (
           <Suspense fallback={null}>
@@ -411,24 +408,7 @@ export default function CareScreen({
           <Button title="Close image" onPress={() => workspace.dismiss()} />
         </View>
       )}
-      {view.cards.map((card) => (
-        <View key={card.id} style={styles.card}>
-          <Text style={{ fontSize: 19, fontWeight: "600" }}>{card.title}</Text>
-          {card.lines.map((line, i) => (
-            <Text key={i} style={styles.text}>
-              {line}
-            </Text>
-          ))}
-          {card.actions.map((a) => (
-            <Button
-              key={a.label}
-              title={a.label}
-              disabled={view.busy}
-              onPress={a.run}
-            />
-          ))}
-        </View>
-      ))}
+      <WorkspaceRecords cards={view.cards} busy={view.busy} />
     </ScrollView>
   );
 }

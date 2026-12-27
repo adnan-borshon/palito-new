@@ -133,6 +133,7 @@ export async function extensionsScenario(
     const device = await extensions.provisionDevice(admin, key(), {
       serialNumber: `IOT-${key().slice(0, 8)}`,
     });
+    assert.ok("provisioningSecret" in device);
     await denied(
       extensions.bindDevice(farmer, animal.id, key(), {
         deviceId: device.id,
@@ -172,6 +173,7 @@ export async function extensionsScenario(
         observedAt: observedNow.toISOString(),
       },
     );
+    assert.ok("alertsCreated" in ingestRes);
     assert.equal(ingestRes.alertsCreated, 2);
 
     // Replay same sequenceNumber rejected

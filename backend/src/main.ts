@@ -1,9 +1,9 @@
-import { createApplication } from './application.js';
 import { ConfigurationError, loadConfig } from './platform/config.js';
 import { createLogger } from './platform/logger.js';
 
 try {
   const config = loadConfig(process.env);
+  const { createApplication } = await import('./application.js');
   const logger = createLogger(config);
   const app = await createApplication(config, logger);
   app.enableShutdownHooks(['SIGTERM', 'SIGINT']);

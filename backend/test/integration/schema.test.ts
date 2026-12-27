@@ -1,6 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,18 @@ import pg from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 import { seedSynthetic, SYNTHETIC_IDS as ids } from '../../src/database/synthetic.js';
+import { ExtensionsService } from '../../src/extensions/extensions.service.js';
+import { ADVISORY_TOPIC } from '../../src/extensions/vet-advisory.js';
+import type { AccountPrincipal } from '../../src/identity/accounts.js';
+import { OutboxWorkerService } from '../../src/ops/outbox.worker.js';
+import { loadConfig } from '../../src/platform/config.js';
+import type { DatabaseService } from '../../src/platform/database.js';
+import { createLogger } from '../../src/platform/logger.js';
+import { ConsultationVideoService, VIDEO_ROOM_CLOSED } from '../../src/care/consultation-video.js';
+import { TokenVerifier } from 'livekit-server-sdk';
+import { CareService } from '../../src/care/care.service.js';
+import { PRIVATE_FILE_STORE_TOPIC, PrivateFileStorage } from '../../src/platform/private-file-storage.js';
+import sharp from 'sharp';
 
 const backendDir = fileURLToPath(new URL('../../../', import.meta.url));
 const cli = join(dirname(createRequire(import.meta.url).resolve('prisma/package.json')), 'build/index.js');
@@ -71,12 +83,170 @@ after(async () => {
 
 test('clean official migrations and idempotent synthetic seed expose typed Prisma data with exact money/date values', async () => {
   const rows=await migrator.query('SELECT migration_name FROM palito._prisma_migrations ORDER BY migration_name');
-  assert.equal(rows.rowCount,16); assert.equal(await prisma.user.count(),4);
+  assert.equal(rows.rowCount,20); assert.equal(await prisma.user.count(),4);
   const animal=await prisma.animal.findUniqueOrThrow({where:{id:ids.animalA}});
   assert.equal(animal.estimateMinor,14000000n); assert.equal(animal.birthDate.toISOString(),'2020-01-01T00:00:00.000Z');
   assert.equal(animal.weightKg.toFixed(3),'450.000');
   assert.equal((await prisma.vetCredential.findUniqueOrThrow({where:{userId:ids.vet}})).status,'PENDING');
   const role=await runtime.query('SELECT current_user'); assert.equal(role.rows[0].current_user,'palito_runtime');
+});
+
+function localObjectStorage() {
+  const endpoint = process.env.TEST_PRIVATE_FILE_S3_ENDPOINT;
+  if (!endpoint) return;
+  assert.equal(new URL(endpoint).hostname, '127.0.0.1', 'Storage tests use a disposable loopback S3 service');
+  return { PRIVATE_FILE_STORAGE: 's3', PRIVATE_FILE_S3_ENDPOINT: endpoint,
+    PRIVATE_FILE_S3_BUCKET: 'palito-test-private', PRIVATE_FILE_S3_REGION: 'us-east-1' } as const;
+}
+
+test('private object storage keeps access scoped and retries an interrupted promotion exactly once', {
+  skip: !process.env.TEST_PRIVATE_FILE_S3_ENDPOINT,
+}, async () => {
+  const config = loadConfig({ ...urls(databaseName), ...localObjectStorage(), LOG_LEVEL: 'silent', PARTNERSHIPS_ENABLED: 'true' });
+  const db = { prisma } as DatabaseService;
+  const care = new CareService(db, config);
+  const worker = new OutboxWorkerService(db, config, createLogger(config));
+  const farmer = { userId: ids.farmerB, firebaseUid: 'synthetic-m2-farmer-b', displayName: 'Synthetic farmer',
+    locale: 'en', status: 'ACTIVE', memberships: [], capabilities: [] } satisfies AccountPrincipal;
+  const other = { ...farmer, userId: ids.farmerA };
+  const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#286644' } }).png().toBuffer();
+  const upload = await care.upload(farmer, randomUUID(), {
+    animalId: ids.animalB, purpose: 'animal-photo', contentType: 'image/png', sizeBytes: image.length,
+  });
+  const { sha256 } = await care.content(farmer, upload.id, 'image/png', image);
+  await assert.rejects(care.download(farmer, upload.id), { status: 404 });
+  await care.fileComplete(farmer, upload.id, randomUUID(), sha256);
+  const staged = await care.download(farmer, upload.id);
+  assert.equal(createHash('sha256').update(staged).digest('hex'), sha256);
+  await assert.rejects(care.download(other, upload.id), { status: 404 });
+  let wroteObject = false;
+  const interrupted = await worker.processBatch('object-storage-interrupted', {
+    faultHook({ topic, stage }) {
+      if (topic === PRIVATE_FILE_STORE_TOPIC && stage === 'after_send') {
+        wroteObject = true;
+        throw new Error('TEST_INTERRUPTED');
+      }
+    },
+  });
+  assert.ok(wroteObject);
+  assert.equal(interrupted.failed, 1);
+  assert.deepEqual(await care.download(farmer, upload.id), staged);
+  assert.equal((await prisma.privateFile.findUniqueOrThrow({ where: { id: upload.id } })).objectKey, null);
+  const event = await prisma.outboxEvent.findUniqueOrThrow({ where: { dedupeKey: `private-file-store:${upload.id}` } });
+  await worker.processBatch('object-storage-retry', { now: event.nextAttemptAt });
+  const stored = await prisma.privateFile.findUniqueOrThrow({ where: { id: upload.id } });
+  assert.equal(stored.bytes, null);
+  assert.equal(stored.objectKey, `palito/private/v1/${upload.id}.png`);
+  assert.deepEqual(await care.download(farmer, upload.id), staged);
+  await assert.rejects(care.download(other, upload.id), { status: 404 });
+  const projectId = randomUUID();
+  await runtime.query(`INSERT INTO palito.projects(id,farmer_id,farm_id,district,title,requested,contribution,terms,months,photo_id)
+    VALUES($1,$2,$3,'Storage test district','Storage test partnership',100,0,'External payment',1,$4)`,
+  [projectId, farmer.userId, ids.farmB, upload.id]);
+  const thumbnail = await sharp(await care.projectPhoto(farmer, projectId)).metadata();
+  assert.equal(thumbnail.width, 2);
+  await assert.rejects(care.projectPhoto(other, projectId), { status: 404 });
+  await assert.rejects(new PrivateFileStorage(config).read({ ...stored, sha256: '0'.repeat(64) }), {
+    message: 'PRIVATE_STORAGE_CONTENT_MISMATCH',
+  });
+  await rejected("UPDATE palito.private_files SET object_store=repeat('f',64) WHERE id=$1", [upload.id], '23514');
+  const anonymous = await fetch(`${config.PRIVATE_FILE_S3_ENDPOINT}/${config.PRIVATE_FILE_S3_BUCKET}/${stored.objectKey}`);
+  assert.ok([401, 403].includes(anonymous.status));
+  await anonymous.body?.cancel();
+});
+
+test('OpenAI advisory queues consented requests once, projects scoped results and clears inputs on completion or lease expiry', async t => {
+  const storage = localObjectStorage();
+  const config = loadConfig({
+    ...urls(databaseName), AUTH_MODE: 'firebase', FIREBASE_PROJECT_ID: 'palito-test-advisory',
+    AI_ADVISORY_PROVIDER: 'openai', OPENAI_API_KEY: 'palito-synthetic-openai-key',
+    OPENAI_ADVISORY_MODEL: 'approved-test-model', LOG_LEVEL: 'silent', ...storage,
+    PRIVATE_FILE_BACKFILL_ENABLED: storage ? 'true' : 'false',
+  });
+  const db = { prisma } as DatabaseService;
+  const api = new ExtensionsService(db, config);
+  const worker = new OutboxWorkerService(db, config, createLogger(config));
+  const farmer = {
+    userId: ids.farmerB, firebaseUid: 'synthetic-m2-farmer-b', displayName: 'Synthetic farmer',
+    locale: 'en', status: 'ACTIVE', memberships: [], capabilities: [],
+  } satisfies AccountPrincipal;
+  const other = { ...farmer, userId: ids.farmerA, firebaseUid: 'synthetic-m2-farmer-a' };
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aEFEAAAAASUVORK5CYII=', 'base64');
+  const photo = await prisma.privateFile.create({ data: {
+    animalId: ids.animalB, uploaderId: farmer.userId, ownerAtUploadId: farmer.userId,
+    purpose: 'animal-photo', contentType: 'image/png', declaredBytes: image.length,
+    status: 'READY', sha256: createHash('sha256').update(image).digest('hex'), bytes: image,
+    expiresAt: new Date(Date.now() + 3600000),
+  } });
+  if (storage) {
+    await worker.runCycle('object-storage-backfill');
+    const stored = await prisma.privateFile.findUniqueOrThrow({ where: { id: photo.id } });
+    assert.ok(stored.objectKey);
+    assert.equal(stored.bytes, null);
+  }
+  const request = {
+    animalId: ids.animalB, modality: 'PHOTO', promptText: 'Reduced appetite. +8801700000055 test@example.test',
+    mediaFileId: photo.id, providerConsentVersion: 'openai-advisory-v1', locale: 'en',
+  } as const;
+  await assert.rejects(api.createAiRequest(farmer, randomUUID(), { ...request, providerConsentVersion: undefined }));
+  await assert.rejects(api.createAiRequest(farmer, randomUUID(), { ...request, mediaFileId: randomUUID() }));
+  await assert.rejects(api.createAiRequest(other, randomUUID(), request));
+  const key = randomUUID();
+  const queued = await api.createAiRequest(farmer, key, request);
+  assert.equal(queued.status, 'QUEUED');
+  assert.equal((await api.createAiRequest(farmer, key, request)).id, queued.id);
+  assert.equal(await prisma.outboxEvent.count({ where: { topic: ADVISORY_TOPIC, aggregateId: queued.id } }), 1);
+  assert.deepEqual((await api.listAiRequests(other)).items, []);
+
+  let outage = false;
+  const sent = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(url, 'https://api.openai.com/v1/responses');
+    const body = String(init.body);
+    assert.doesNotMatch(body, /1700000055|test@example\.test|Synthetic farmer/);
+    assert.ok(!body.includes(farmer.userId));
+    if (outage) return new Response(null, { status: 429 });
+    assert.ok(body.includes(image.toString('base64')));
+    return Response.json({
+      status: 'completed', output: [{ type: 'message', content: [
+        { type: 'output_text', text: '{"priority":"contact_vet","observations":["appetite"]}' },
+      ] }],
+    });
+  });
+  await worker.processBatch('advisory-test');
+  assert.equal(sent.mock.callCount(), 1);
+  const completed = (await api.listAiRequests(farmer)).items[0]!;
+  assert.equal(completed.status, 'COMPLETED');
+  assert.equal((await api.createAiRequest(farmer, key, request)).status, 'COMPLETED');
+  assert.match(completed.guidanceText!, /Changes in feed or water intake/);
+  assert.equal((await prisma.vetAdvisoryRequest.findUniqueOrThrow({ where: { id: queued.id } })).observations, null);
+  await rejected("UPDATE palito.vet_advisory_requests SET guidance_text='Changed' WHERE id=$1", [queued.id], '23514');
+
+  outage = true;
+  const text = { ...request, modality: 'TEXT' as const, mediaFileId: undefined };
+  const unavailable = await api.createAiRequest(farmer, randomUUID(), text);
+  await worker.processBatch('advisory-test');
+  assert.equal((await prisma.vetAdvisoryRequest.findUniqueOrThrow({ where: { id: unavailable.id } })).status, 'UNAVAILABLE');
+  assert.equal(sent.mock.callCount(), 2);
+
+  await prisma.vetAdvisoryRequest.createMany({ data: Array.from({ length: 17 }, () => ({
+    farmerId: farmer.userId, animalId: ids.animalB, consentVersion: 'openai-advisory-v1',
+    modality: 'TEXT', locale: 'en', modelId: 'approved-test-model', status: 'UNAVAILABLE',
+  })) });
+  const race = await Promise.allSettled([
+    api.createAiRequest(farmer, randomUUID(), text), api.createAiRequest(farmer, randomUUID(), text),
+  ]);
+  const accepted = race.filter(result => result.status === 'fulfilled');
+  assert.equal(accepted.length, 1);
+  const pending = accepted[0]!.value;
+  await prisma.outboxEvent.update({
+    where: { dedupeKey: `vet-advisory:${pending.id}` },
+    data: { status: 'PROCESSING', attempts: 1, lockOwner: 'crashed-worker', lockedUntil: new Date(Date.now() - 1000) },
+  });
+  await worker.processBatch('advisory-test');
+  const expired = await prisma.vetAdvisoryRequest.findUniqueOrThrow({ where: { id: pending.id } });
+  assert.equal(expired.status, 'UNAVAILABLE');
+  assert.equal(expired.observations, null);
+  assert.equal(sent.mock.callCount(), 2);
 });
 
 test('workspace revisions coalesce committed changes and ignore rolled-back writes', async () => {
@@ -248,7 +418,7 @@ test('upgrade from first migration preserves existing rows; deploy is repeatable
 
 // Explicit emulator command registers this real provider test; ordinary database CI
 // does not silently report it as a passed or skipped provider check.
-if (process.env.FIREBASE_AUTH_EMULATOR_HOST) test('official Firebase emulator + PostgreSQL API: onboarding, isolation, CSRF, cookies, suspension and revocation', async () => {
+if (process.env.FIREBASE_AUTH_EMULATOR_HOST) test('Firebase emulator and PostgreSQL API verify onboarding, advisory scope, sessions, suspension and revocation', async t => {
   const { createApplication } = await import('../../src/application.js');
   const { loadConfig } = await import('../../src/platform/config.js');
   const { createLogger } = await import('../../src/platform/logger.js');
@@ -256,7 +426,12 @@ if (process.env.FIREBASE_AUTH_EMULATOR_HOST) test('official Firebase emulator + 
   const { getApps } = await import('firebase-admin/app');
   const request = (await import('supertest')).default;
   const env = urls(databaseName);
-  const config = loadConfig({ ...env, AUTH_MODE: 'emulator', FIREBASE_PROJECT_ID: 'demo-palito', FIREBASE_AUTH_EMULATOR_HOST: process.env.FIREBASE_AUTH_EMULATOR_HOST, LOG_LEVEL: 'silent', CORS_ORIGINS: 'http://localhost:3000', RATE_LIMIT_MAX: '1000' });
+  const config = loadConfig({
+    ...env, AUTH_MODE: 'emulator', FIREBASE_PROJECT_ID: 'demo-palito',
+    FIREBASE_AUTH_EMULATOR_HOST: process.env.FIREBASE_AUTH_EMULATOR_HOST, LOG_LEVEL: 'silent',
+    CORS_ORIGINS: 'http://localhost:3000', RATE_LIMIT_MAX: '1000',
+    AI_ADVISORY_PROVIDER: 'openai', OPENAI_API_KEY: 'palito-emulator-test-only', OPENAI_ADVISORY_MODEL: 'test-model',
+  });
   const app = await createApplication(config, createLogger(config)); await app.init();
   const base = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}`;
   async function rest(path: string, body?: unknown) {
@@ -305,11 +480,46 @@ if (process.env.FIREBASE_AUTH_EMULATOR_HOST) test('official Firebase emulator + 
     await request(server).get(syncPath + '&userId=' + a.body.userId).set('Authorization', 'Bearer ' + bob.idToken).expect(400);
     await request(server).get('/api/v1/sync/revisions?workspace=operations').set('Authorization', 'Bearer ' + bob.idToken).expect(403);
     await request(server).get('/api/v1/sync/revisions?workspace=finance').set('Authorization', 'Bearer ' + bob.idToken).expect(403);
-    await prisma.farm.create({ data: { ownerId: a.body.userId, name: 'Sync test farm', district: 'Dhaka', address: 'Test address', areaAcres: '1' } });
+    const farm = await prisma.farm.create({ data: { ownerId: a.body.userId, name: 'Sync test farm', district: 'Dhaka', address: 'Test address', areaAcres: '1' } });
     const aliceAfter = (await revision(alice.idToken)).body;
     assert.notEqual(aliceAfter.revision, aliceRevision.revision);
     assert.equal(aliceAfter.access, aliceRevision.access);
     assert.deepEqual((await revision(bob.idToken)).body, bobRevision);
+    assert.equal(a.body.features.vetAdvisory, true);
+    assert.equal(a.body.features.extensionsSandbox, false);
+    const animal = await prisma.animal.create({ data: {
+      farmId: farm.id, ownerId: a.body.userId, tag: 'ADVISORY-HTTP', name: 'Test animal',
+      species: 'cattle', breed: 'Local', sex: 'female', birthDate: new Date('2021-01-01'),
+      weightKg: '250', estimateMinor: 1000000n,
+    } });
+    const advisoryInput = {
+      animalId: animal.id, modality: 'TEXT', promptText: 'Reduced appetite', providerConsentVersion: 'openai-advisory-v1',
+    };
+    const originalFetch = globalThis.fetch;
+    const stub = t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== 'https://api.openai.com/v1/responses') return originalFetch(input, init);
+      return Response.json({ status: 'completed', output: [{ type: 'message', content: [
+        { type: 'output_text', text: '{"priority":"contact_vet","observations":["appetite"]}' },
+      ] }] });
+    });
+    try {
+      await request(server).post('/api/v1/ai/requests').send(advisoryInput).expect(401);
+      await request(server).post('/api/v1/ai/requests').set('Authorization', `Bearer ${bob.idToken}`)
+        .set('Idempotency-Key', randomUUID()).send(advisoryInput).expect(404);
+      const enqueued = await request(server).post('/api/v1/ai/requests').set('Authorization', `Bearer ${alice.idToken}`)
+        .set('Idempotency-Key', randomUUID()).send(advisoryInput).expect(200);
+      assert.equal(enqueued.body.status, 'QUEUED');
+      const queuedRev = (await revision(alice.idToken)).body;
+      await app.get(OutboxWorkerService).processBatch('advisory-api-test');
+      const list = await request(server).get('/api/v1/ai/requests').set('Authorization', `Bearer ${alice.idToken}`).expect(200);
+      assert.equal(list.body.items[0].id, enqueued.body.id);
+      assert.equal(list.body.items[0].status, 'COMPLETED');
+      assert.ok(!JSON.stringify(list.body).includes(advisoryInput.promptText));
+      const foreign = await request(server).get('/api/v1/ai/requests').set('Authorization', `Bearer ${bob.idToken}`).expect(200);
+      assert.deepEqual(foreign.body.items, []);
+      assert.notEqual((await revision(alice.idToken)).body.revision, queuedRev.revision);
+      assert.deepEqual((await revision(bob.idToken)).body, bobRevision);
+    } finally { stub.mock.restore(); }
     const csrf = await request(server).get('/api/v1/sessions/csrf').expect(200);
     const csrfCookie = (csrf.headers['set-cookie'] as unknown as string[])[0]!.split(';')[0]!;
     await request(server).post('/api/v1/sessions').send({ idToken: alice.idToken }).expect(403);
@@ -357,7 +567,17 @@ if(process.env.FIREBASE_AUTH_EMULATOR_HOST) test('staff invitation, official emu
  const config=loadConfig({...urls(databaseName),AUTH_MODE:'emulator',FIREBASE_PROJECT_ID:'demo-palito',FIREBASE_AUTH_EMULATOR_HOST:process.env.FIREBASE_AUTH_EMULATOR_HOST,LOG_LEVEL:'silent',CORS_ORIGINS:'http://localhost:3000',RATE_LIMIT_MAX:'1000'});
  const app=await createApplication(config,createLogger(config));await app.init();const server=app.getHttpServer();
  const base=`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}`;
- async function rest(path:string,body?:unknown){const r=await fetch(`${base}${path}`,body?{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer owner'},body:JSON.stringify(body)}:{});const data=await r.json();assert.ok(r.ok,`Emulator status ${r.status}: ${data.error?.message}`);return data;}
+ async function rest(path: string, body?: unknown) {
+  // The subprocess seed blocks the test event loop, so avoid reusing emulator sockets across it.
+  const headers = { Connection: 'close' };
+  const response = await fetch(`${base}${path}`, body ? {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Authorization: 'Bearer owner' },
+    body: JSON.stringify(body),
+  } : { headers });
+  const data = await response.json();
+  assert.ok(response.ok, `Emulator status ${response.status}: ${data.error?.message}`);
+  return data;
+ }
  const endpoint=(method:string,v='v1')=>`/identitytoolkit.googleapis.com/${v}/accounts:${method}?key=synthetic-emulator-key`;
  const mfa=(method:string)=>`/identitytoolkit.googleapis.com/v2/accounts/${method}?key=synthetic-emulator-key`;
  async function code(sessionInfo:string){const values=await rest('/emulator/v1/projects/demo-palito/verificationCodes');return values.verificationCodes.find((v:{sessionInfo:string})=>v.sessionInfo===sessionInfo).code;}
@@ -492,10 +712,106 @@ test('M7 insurance & claim settlement sandbox: policy enrollment, confirmed prem
  const {insuranceScenario}=await import('./insurance.scenario.js');await insuranceScenario(prisma,urls(databaseName));
 });
 
+test('Physical sensor enrollment, HTTP telemetry, alerts, disconnect and ownership transfer use PostgreSQL', async () => {
+  const { sensorScenario } = await import('./sensor.scenario.js');
+  await sensorScenario(prisma, urls(databaseName));
+});
+
 test('M8 extensions (telemetry, alerts, bounded AI, call tokens, commerce/refund, published content & exports) and M9 cross-tenant security isolation',async()=>{
  const {extensionsScenario}=await import('./extensions.scenario.js');await extensionsScenario(prisma,urls(databaseName));
 });
 
 if(process.env.FIREBASE_AUTH_EMULATOR_HOST)test('M4 official Firebase phone/MFA HTTP workflow and raw private upload boundaries',async()=>{
  const {careApiScenario}=await import('./care-api.scenario.js');await careApiScenario(prisma,urls(databaseName));
+});
+
+test('LiveKit video limits admission to the assigned pair and delivers consent revocation through the outbox', async t => {
+  const config = loadConfig({
+    ...urls(databaseName), AUTH_MODE: 'firebase', FIREBASE_PROJECT_ID: 'palito-video-verify',
+    CONSULTATION_VIDEO_PROVIDER: 'livekit', LIVEKIT_URL: 'wss://palito-test.livekit.cloud',
+    LIVEKIT_API_KEY: 'test-livekit-key', LIVEKIT_API_SECRET: 'test-livekit-secret-only', LOG_LEVEL: 'silent',
+  });
+  const db = { prisma } as DatabaseService;
+  const service = new ConsultationVideoService(db, config);
+  const worker = new OutboxWorkerService(db, config, createLogger(config));
+  const clinician = await prisma.user.create({
+    data: { firebaseUid: 'synthetic-video-vet', displayName: 'Synthetic video veterinarian', status: 'ACTIVE' },
+  });
+  const clinic = await prisma.organization.create({
+    data: { kind: 'CLINIC', name: 'Synthetic video clinic', status: 'ACTIVE' },
+  });
+  const membership = await prisma.membership.create({
+    data: { userId: clinician.id, organizationId: clinic.id, organizationKind: 'CLINIC', role: 'VET', status: 'ACTIVE' },
+  });
+  await prisma.vetCredential.create({ data: {
+    userId: clinician.id, status: 'VERIFIED', registrationNumber: 'PALITO-SYNTHETIC-VIDEO',
+    reviewedById: ids.reviewer, reviewedAt: new Date(),
+  } });
+  const owner = {
+    userId: ids.farmerB, firebaseUid: 'synthetic-m2-farmer-b', displayName: 'Synthetic video farmer',
+    locale: 'en', status: 'ACTIVE', capabilities: [], memberships: [],
+  } satisfies AccountPrincipal;
+  const assigned = {
+    ...owner, userId: clinician.id, firebaseUid: clinician.firebaseUid!,
+    memberships: [{ id: membership.id, organizationId: clinic.id, role: 'VET' }],
+  } satisfies AccountPrincipal;
+  const stranger = { ...owner, userId: ids.farmerA };
+  const start = new Date(Date.now() + 60_000);
+  const appointment = await prisma.appointment.create({ data: {
+    animalId: ids.animalB, farmId: ids.farmB, farmerId: owner.userId, vetId: clinician.id,
+    startsAt: start, endsAt: new Date(start.getTime() + 15 * 60_000),
+    mode: 'video', status: 'ACCEPTED', reason: 'Verify consultation video',
+    grant: { create: {
+      farmerId: owner.userId, consentVersion: 'care-v1', expiresAt: new Date(start.getTime() + 3600_000),
+    } },
+  } });
+  const revocations: Record<string, unknown>[] = [];
+  let roomCreations = 0;
+  const provider = t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    assert.equal(url.origin, 'https://palito-test.livekit.cloud');
+    const body = JSON.parse(String(init?.body));
+    if (url.pathname.endsWith('/CreateRoom')) {
+      roomCreations++;
+      assert.equal(body.maxParticipants, 2);
+      return Response.json({ name: body.name, maxParticipants: 2 });
+    }
+    assert.ok(url.pathname.endsWith('/RemoveParticipant'));
+    revocations.push(body);
+    return Response.json({});
+  });
+  await assert.rejects(service.join(stranger, appointment.id), error => (error as { status?: number }).status === 404);
+  await assert.rejects(service.join({ ...assigned, memberships: [] }, appointment.id),
+    error => (error as { status?: number }).status === 403);
+  assert.equal(provider.mock.callCount(), 0);
+  const [first, second] = await Promise.all([service.join(owner, appointment.id), service.join(assigned, appointment.id)]);
+  assert.equal(first.roomId, second.roomId);
+  assert.equal(roomCreations, 2);
+  assert.equal(await prisma.consultationVideoRoom.count({ where: { appointmentId: appointment.id } }), 1);
+  const verifier = new TokenVerifier(config.LIVEKIT_API_KEY!, config.LIVEKIT_API_SECRET!);
+  const farmerToken = await verifier.verify(first.token);
+  const vetToken = await verifier.verify(second.token);
+  const claims = JSON.parse(Buffer.from(first.token.split('.')[1]!, 'base64url').toString());
+  assert.equal(claims.sub, 'farmer');
+  assert.equal(JSON.parse(Buffer.from(second.token.split('.')[1]!, 'base64url').toString()).sub, 'veterinarian');
+  assert.ok(claims.exp - claims.nbf <= 60);
+  assert.equal(farmerToken.video?.room, `palito-${first.roomId}`);
+  assert.equal(vetToken.video?.room, farmerToken.video?.room);
+  assert.equal(farmerToken.video?.canPublishData, false);
+  assert.deepEqual(farmerToken.video?.canPublishSources, ['camera', 'microphone']);
+  assert.deepEqual(await service.access(owner, appointment.id, first.roomId), { allowed: true });
+
+  await prisma.careGrant.update({ where: { appointmentId: appointment.id }, data: { revokedAt: new Date() } });
+  await assert.rejects(service.access(assigned, appointment.id, first.roomId));
+  await assert.rejects(service.join(owner, appointment.id));
+  const event = await prisma.outboxEvent.findUniqueOrThrow({
+    where: { dedupeKey: `consultation-video-closed:${first.roomId}` },
+  });
+  assert.equal(event.topic, VIDEO_ROOM_CLOSED);
+  assert.equal(event.status, 'PENDING');
+  await worker.processBatch('video-integration', { batchSize: 1 });
+  assert.deepEqual(revocations.map(body => body.identity).sort(), ['farmer', 'veterinarian']);
+  assert.ok(revocations.every(body => body.room === `palito-${first.roomId}` &&
+    Number(body.revokeTokenTs) >= Math.floor(Date.now() / 1000)));
+  assert.equal((await prisma.outboxEvent.findUniqueOrThrow({ where: { id: event.id } })).status, 'COMPLETED');
 });

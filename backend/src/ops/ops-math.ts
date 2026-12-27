@@ -223,6 +223,13 @@ export function minimalNotificationCopy(
         body: "স্যান্ডবক্স বীমা দাবির অর্থ ঋণ সমন্বয় ও লেজারে নিষ্পত্তি হয়েছে (উত্তোলনযোগ্য অর্থ নয়)। · Sandbox claim settlement allocated debt-first in the ledger.",
         urgent: false,
       };
+    case "SENSOR_MAINTENANCE":
+      return {
+        category: "DEVICE_ALERT",
+        title: "সেন্সরের ব্যাটারি কম · Sensor battery low",
+        body: "পালিতোতে সেন্সরের অবস্থা দেখুন। · Check the sensor in Palito.",
+        urgent: false,
+      };
     case "DEVICE_ALERT_RAISED":
       return {
         category: "DEVICE_ALERT",

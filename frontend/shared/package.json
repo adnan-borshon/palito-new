@@ -25,6 +25,10 @@
       "types": "./src/admin-workspace.ts",
       "default": "./src/admin-workspace.ts"
     },
+    "./workspace-navigation": {
+      "types": "./src/workspace-navigation.ts",
+      "default": "./src/workspace-navigation.ts"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

@@ -1,21 +1,32 @@
 // Run against a local Next production build. All API traffic stays inside Playwright.
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { strict as assert } from "node:assert";
+import { randomUUID } from "node:crypto";
+import { AccessToken, RoomServiceClient, TrackSource } from "livekit-server-sdk";
 const cwd = new URL("../../frontend/web/", import.meta.url);
 const next = createRequire(new URL("package.json", cwd)).resolve(
   "next/dist/bin/next",
 );
 const origin = "http://127.0.0.1:3198";
+const mediaUrl = process.env.PALITO_LOCAL_LIVEKIT_URL;
+const mediaOrigin = mediaUrl?.replace(/^ws:/, "http:");
+if (mediaUrl && !/^ws:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/.test(mediaUrl)) {
+  throw Error("The local media check requires a loopback LiveKit server.");
+}
 const server = spawn(
   process.execPath,
   [next, "start", "-H", "127.0.0.1", "-p", "3198"],
   { cwd, windowsHide: true, stdio: "inherit" },
 );
 let browser;
+const screenshots = process.env.PALITO_SCREENSHOT_DIR;
 try {
+  if (screenshots) await mkdir(screenshots, { recursive: true });
   for (let i = 0; i < 90; i++) {
     if (server.exitCode !== null) throw Error("Next failed to start");
     if (
@@ -31,6 +42,9 @@ try {
     channel:
       process.env.PALITO_BROWSER ||
       (process.platform === "win32" ? "msedge" : undefined),
+    args: mediaUrl ? [
+      "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--allow-loopback-in-peer-connection",
+    ] : [],
   });
   for (const width of [375, 1366]) {
     const page = await browser.newPage({ viewport: { width, height: 820 } });
@@ -38,10 +52,50 @@ try {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     let vet = false;
-    await page.route("**/*", (route) => {
+    let videoEnabled = false;
+    let videoAllowed = true;
+    const mediaRoom = randomUUID();
+    let advisoryStatus;
+    let advisorySubmissions = 0;
+    const advisory = () => ({
+      id: "advisory", status: advisoryStatus, createdAt: "2026-12-15T03:00:00Z",
+      guidanceText: advisoryStatus === "COMPLETED" ? "Contact a veterinarian." : "Your request is queued.",
+      uncertaintyNote: "Veterinary advisory.",
+    });
+    const fixturesFor = (target, isVet) => target.route("**/*", async route => {
+      const vet = isVet();
       const url = new URL(route.request().url());
+      if (url.origin === mediaOrigin) return route.continue();
       if (url.origin !== origin) return route.abort();
       if (!url.pathname.startsWith("/api/v1/")) return route.continue();
+      if (videoEnabled && url.pathname === "/api/v1/consultations/video-visit/video" &&
+        route.request().method() === "POST") {
+        assert.equal(route.request().headers()["x-csrf-token"], "fixture-csrf");
+        if (!videoAllowed) return route.fulfill({ status: 409, json: {} });
+        const token = new AccessToken("devkey", "secret", { identity: vet ? "veterinarian" : "farmer", ttl: 60 });
+        token.addGrant({
+          room: mediaRoom, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false,
+          canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE],
+        });
+        return route.fulfill({ json: {
+          roomId: mediaRoom, serverUrl: mediaUrl, token: await token.toJwt(),
+          closesAt: new Date(Date.now() + 120_000).toISOString(),
+        } });
+      }
+      if (videoEnabled && url.pathname === `/api/v1/consultations/video-visit/video/${mediaRoom}`) {
+        return route.fulfill({ status: videoAllowed ? 200 : 409, json: { allowed: videoAllowed } });
+      }
+      if (url.pathname === "/api/v1/ai/requests" && route.request().method() === "POST") {
+        advisorySubmissions++;
+        const data = route.request().postDataJSON();
+        if (vet || data.providerConsentVersion !== "openai-advisory-v1" || data.animalId !== "animal" ||
+            data.promptText !== "Reduced appetite" || route.request().headers()["x-csrf-token"] !== "fixture-csrf") {
+          errors.push("Invalid advisory submission");
+          return route.fulfill({ status: 400, json: {} });
+        }
+        advisoryStatus = "QUEUED";
+        return route.fulfill({ json: advisory() });
+      }
       if (route.request().method() !== "GET") {
         errors.push("Unexpected write");
         return route.abort();
@@ -50,6 +104,7 @@ try {
       const fixtures = {
         "/me": {
           userId: vet ? "vet" : "owner",
+          displayName: vet ? "ডা. রাইসা রহমান" : "মো. জামাল হোসেন",
           memberships: vet ? [{ role: "VET", organizationId: "org" }] : [],
           features: {
             voice: true,
@@ -57,9 +112,23 @@ try {
             vaccines: true,
             calves: true,
             partnerships: true,
+            vetAdvisory: true,
+            consultationVideo: videoEnabled,
           },
         },
-        "/farms": { items: [{ id: "farm", name: "Sample", district: "Dhaka", address: "Synthetic farm", areaAcres: "1.0", version: 1 }], nextCursor: null },
+        "/farms": { items: [{ id: "farm", name: "রূপসা খামার · Rupsha Farm", district: "Dhaka", address: "Savar", areaAcres: "1.0", version: 1 }], nextCursor: null },
+        "/animals": { items: [{
+          id: "animal", farmId: "farm", name: "সোনালি", tag: "RUP-01", breed: "Local", species: "cattle",
+          status: "ACTIVE", weightKg: "240", estimateMinor: "20000000", birthDate: "2022-01-12", version: 1,
+        }], nextCursor: null },
+        "/sync/revisions": { userId: vet ? "vet" : "owner", access: "fixture-scope", revision: advisoryStatus ?? "fixture-revision" },
+        "/sessions/csrf": { csrfToken: "fixture-csrf" },
+        "/ai/requests": { items: advisoryStatus ? [advisory()] : [] },
+        "/appointments": { items: videoEnabled ? [{
+          id: "video-visit", animalId: "animal", farmerId: "owner", vetId: "vet",
+          status: "ACCEPTED", mode: "video", reason: "Review animal health", version: 1,
+          startsAt: new Date().toISOString(),
+        }] : [], nextCursor: null },
         "/notifications": { items: [{id:"notice", title:"বার্তা", body:"পরীক্ষামূলক বিজ্ঞপ্তি", category:"CARE_REMINDER", createdAt:"2026-12-15T03:00:00Z",readAt:null}], nextCursor:null, unreadCount:1 },
         "/local-areas": {
           current: { area: "savar.dhaka", version: 1 },
@@ -78,6 +147,7 @@ try {
         },
       });
     });
+    await fixturesFor(page, () => vet);
     await page.addInitScript(() => {
       window.readback = [];
       window.confirm=()=>true;
@@ -127,6 +197,11 @@ try {
         });
     };
     await care();
+    const farmerOverview = page.getByRole("region", { name: "Care overview" });
+    assert.equal(await farmerOverview.getByText("1", { exact: true }).count(), 2);
+    assert.equal(await page.getByRole("navigation", { name: "Palito workspaces" }).getByRole("link", { name: /Finance sandbox|Financial services/ }).count(), 0);
+    await fits();
+    if (screenshots) await page.screenshot({ path: join(screenshots, "farmer-" + width + ".png"), fullPage: true });
     await page.evaluate(()=>{window.nextPhrase="আমার নতুন বিজ্ঞপ্তিগুলো পড়ে শোনাও"});
     await click(/নির্দেশ বলুন/);
     await page.waitForFunction(()=>window.readback.some(line=>line.includes("পরীক্ষামূলক বিজ্ঞপ্তি")));
@@ -149,15 +224,82 @@ try {
     await click(/বলুন — প্রকল্প/);
     assert.equal(await page.locator("input#field-title").inputValue(),"আমার প্রকল্প");
     await fits();
+    await care();
+    await click(/Veterinary advisory/);
+    await click(/Describe signs/);
+    await page.getByRole("textbox", { name: /Animal signs/ }).fill("Reduced appetite");
+    const form = page.locator("form").filter({ hasText: "Request veterinary advisory" });
+    const submit = form.getByRole("button", { name: /Save/ });
+    await submit.click();
+    assert.equal(advisorySubmissions, 0);
+    await page.getByRole("checkbox", { name: /I agree to send/ }).check();
+    await submit.click();
+    await page.getByRole("heading", { name: /Queued/ }).waitFor();
+    advisoryStatus = "COMPLETED";
+    await page.getByRole("heading", { name: /Guidance ready/ }).waitFor();
+    assert.equal(advisorySubmissions, 1);
+    assert.ok(await page.getByRole("button", { name: /Find a vet/ }).isVisible());
+    await fits();
+    if (mediaUrl) {
+      videoEnabled = true;
+      const partner = await browser.newPage({ viewport: { width, height: 820 } });
+      partner.on("pageerror", error => errors.push(error.message));
+      await fixturesFor(partner, () => true);
+      try {
+        const response = await page.goto(origin + "/care");
+        assert.match(response.headers()["permissions-policy"], /camera=\(self\)/);
+        await partner.goto(origin + "/care");
+        await click(/Join video consultation/);
+        await partner.getByRole("button", { name: /Join video consultation/ }).click();
+        await page.getByText("সংযুক্ত · Connected", { exact: true }).waitFor();
+        await partner.getByRole("button", { name: /Turn camera on/ }).click();
+        await partner.getByRole("button", { name: /Turn microphone on/ }).click();
+        await page.waitForFunction(() => {
+          const stream = document.querySelector('[aria-label="Remote video"] video');
+          return stream?.videoWidth > 0 && !stream.paused;
+        });
+        await page.locator('[aria-label="Remote video"] audio').waitFor({ state: "attached" });
+        await partner.getByRole("button", { name: /Leave call/ }).click();
+        await partner.getByRole("heading", { name: /Vet dashboard/ }).waitFor();
+        await partner.getByRole("button", { name: /Join video consultation/ }).click();
+        await partner.getByText("সংযুক্ত · Connected", { exact: true }).waitFor();
+        videoAllowed = false;
+        await page.getByRole("heading", { name: /Farmer dashboard/ }).waitFor();
+        await partner.getByRole("heading", { name: /Vet dashboard/ }).waitFor();
+        const roomService = new RoomServiceClient(mediaOrigin, "devkey", "secret");
+        for (let attempt = 0; attempt < 20; attempt++) {
+          if ((await roomService.listParticipants(mediaRoom)).length === 0) break;
+          await delay(250);
+        }
+        assert.deepEqual(await roomService.listParticipants(mediaRoom), []);
+        console.log("Passed local LiveKit audio, video, rejoin and access withdrawal at width", width);
+      } catch (error) {
+        console.error("Media check status", {
+          farmer: (await page.locator("body").innerText()).slice(0, 250),
+          veterinarian: (await partner.locator("body").innerText()).slice(0, 250),
+        });
+        throw error;
+      } finally {
+        await partner.close();
+        videoEnabled = false;
+        await care();
+      }
+    }
     vet = true;
     await care();
+    const vetOverview = page.getByRole("region", { name: "Care overview" });
+    await vetOverview.getByText(/Visit requests/).waitFor();
+    assert.equal(await page.getByRole("button", { name: /Veterinary advisory/ }).count(), 0);
+    assert.equal(await vetOverview.getByText(/Active animals/).count(), 0);
+    await fits();
+    if (screenshots) await page.screenshot({ path: join(screenshots, "vet-" + width + ".png"), fullPage: true });
     await click(/Disease alerts/);
     await click(/Issue alert/);
     await page.getByLabel(/Reach/).waitFor();
     await fits();
     assert.deepEqual(errors, []);
     await page.close();
-    console.log("Passed demo route isolation, speech mock, farmer and vet at width", width);
+    console.log("Passed demo route isolation, speech, advisory consent and sync, farmer and vet at width", width);
   }
 } finally {
   await browser?.close();

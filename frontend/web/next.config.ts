@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
     return [
       { source: '/:path*', headers: securityHeaders },
       ...['/care', '/operations', '/finance'].map(source => ({
-        source, headers: [{ key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=()' }],
+        source, headers: [{ key: 'Permissions-Policy', value: `camera=${source === '/care' ? '(self)' : '()'}, microphone=(self), geolocation=()` }],
       })),
       {
         source: '/fonts/:path*',

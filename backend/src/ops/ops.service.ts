@@ -13,6 +13,7 @@ import { administrator } from "../identity/staff.js";
 import { APP_CONFIG, type AppConfig } from "../platform/config.js";
 import { evaluatePilotOperationalHealth } from "../platform/deployment-preflight.js";
 import { DatabaseService } from "../platform/database.js";
+import { ADVISORY_TOPIC } from "../extensions/vet-advisory.js";
 import type { PageDto } from "../care/dto.js";
 import type {
   AdherenceDto,
@@ -455,7 +456,7 @@ export class OpsService {
         await tx.$queryRaw`SELECT id FROM palito.outbox_events WHERE id = ${id}::uuid FOR UPDATE`;
         const event = await tx.outboxEvent.findUnique({ where: { id } });
         if (!event) throw new NotFoundException();
-        if (event.status !== "DEAD_LETTER") throw new ConflictException();
+        if (event.status !== "DEAD_LETTER" || event.topic === ADVISORY_TOPIC) throw new ConflictException();
         const now = new Date();
         await tx.outboxEvent.update({
           where: { id },

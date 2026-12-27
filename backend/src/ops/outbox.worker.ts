@@ -5,6 +5,9 @@ import { Prisma } from "../generated/prisma/client.js";
 import { APP_CONFIG, type AppConfig } from "../platform/config.js";
 import { DatabaseService } from "../platform/database.js";
 import { APP_LOGGER } from "../platform/logger.js";
+import { PRIVATE_FILE_STORE_TOPIC, PrivateFileStorage } from "../platform/private-file-storage.js";
+import { ADVISORY_QUEUE_MS, ADVISORY_TIMEOUT_MS, ADVISORY_TOPIC, finishAdvisory, requestAdvisory } from "../extensions/vet-advisory.js";
+import { closeIneligibleVideoRooms, revokeVideoRoom, VIDEO_ROOM_CLOSED } from "../care/consultation-video.js";
 import {
   computeBackoffMs,
   dhakaDateString,
@@ -20,6 +23,7 @@ export interface OutboxEnqueueInput {
   aggregateId: string;
   payload: Prisma.InputJsonObject;
   nextAttemptAt?: Date;
+  maxAttempts?: number;
 }
 
 export interface ProcessBatchOptions {
@@ -38,12 +42,15 @@ export class OutboxWorkerService implements OnApplicationShutdown {
   private timer?: ReturnType<typeof setInterval>;
   private stopped = false;
   private cycleInFlight = false;
+  private readonly privateFiles: PrivateFileStorage;
 
   constructor(
     private readonly db: DatabaseService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(APP_LOGGER) private readonly logger: Logger,
-  ) {}
+  ) {
+    this.privateFiles = new PrivateFileStorage(config);
+  }
 
   startBackgroundLoop(workerId = "palito-worker-loop"): void {
     if (!this.config.WORKER_ENABLED || this.timer) return;
@@ -82,6 +89,7 @@ export class OutboxWorkerService implements OnApplicationShutdown {
           aggregateId: input.aggregateId,
           payload: input.payload,
           nextAttemptAt: input.nextAttemptAt ?? new Date(),
+          maxAttempts: input.maxAttempts,
         },
       ],
       skipDuplicates: true,
@@ -103,9 +111,9 @@ export class OutboxWorkerService implements OnApplicationShutdown {
   ): Promise<number> {
     return this.db.prisma.$transaction(async (tx) => {
       const expired = await tx.$queryRaw<
-        { id: string; attempts: number; max_attempts: number }[]
+        { id: string; topic: string; aggregate_id: string; attempts: number; max_attempts: number }[]
       >`
-        SELECT id, attempts, max_attempts
+        SELECT id, topic, aggregate_id, attempts, max_attempts
         FROM palito.outbox_events
         WHERE status = 'PROCESSING' AND locked_until IS NOT NULL AND locked_until < ${now}
         ORDER BY locked_until ASC, id ASC
@@ -135,6 +143,7 @@ export class OutboxWorkerService implements OnApplicationShutdown {
           },
         });
         if (dead) {
+          if (row.topic === ADVISORY_TOPIC) await finishAdvisory(tx, row.aggregate_id, null);
           await tx.auditEvent.create({
             data: {
               actorKind: "WORKER",
@@ -310,15 +319,26 @@ export class OutboxWorkerService implements OnApplicationShutdown {
           id: string;
           topic: string;
           dedupe_key: string;
+          aggregate_id: string;
           payload: Record<string, unknown>;
           attempts: number;
           max_attempts: number;
         }[]
       >`
-        SELECT id, topic, dedupe_key, payload, attempts, max_attempts
+        SELECT id, topic, dedupe_key, aggregate_id, payload, attempts, max_attempts
         FROM palito.outbox_events
         WHERE status = 'PENDING' AND next_attempt_at <= ${now}
-        ORDER BY next_attempt_at ASC, id ASC
+          AND (topic <> ${ADVISORY_TOPIC} OR id = (
+            SELECT id FROM palito.outbox_events
+            WHERE topic = ${ADVISORY_TOPIC} AND status = 'PENDING' AND next_attempt_at <= ${now}
+            ORDER BY next_attempt_at ASC, id ASC LIMIT 1
+          ))
+          AND (topic <> ${PRIVATE_FILE_STORE_TOPIC} OR id = (
+            SELECT id FROM palito.outbox_events
+            WHERE topic = ${PRIVATE_FILE_STORE_TOPIC} AND status = 'PENDING' AND next_attempt_at <= ${now}
+            ORDER BY next_attempt_at ASC, id ASC LIMIT 1
+          ))
+        ORDER BY (topic = ${VIDEO_ROOM_CLOSED}) DESC, next_attempt_at ASC, id ASC
         LIMIT ${batchSize}
         FOR UPDATE SKIP LOCKED
       `;
@@ -327,6 +347,7 @@ export class OutboxWorkerService implements OnApplicationShutdown {
         id: string;
         topic: string;
         dedupeKey: string;
+        aggregateId: string;
         payload: Record<string, unknown>;
         attemptNumber: number;
         attemptBudgetUsed: number;
@@ -361,6 +382,7 @@ export class OutboxWorkerService implements OnApplicationShutdown {
           id: row.id,
           topic: row.topic,
           dedupeKey: row.dedupe_key,
+          aggregateId: row.aggregate_id,
           payload: row.payload ?? {},
           attemptNumber,
           attemptBudgetUsed,
@@ -373,6 +395,10 @@ export class OutboxWorkerService implements OnApplicationShutdown {
     let succeeded = 0;
     let failed = 0;
 
+    // Process revocations immediately and give advisory requests the earliest remaining lease window.
+    const priority = (topic: string) => Number(topic === VIDEO_ROOM_CLOSED) * 2 +
+      Number(topic === ADVISORY_TOPIC) - Number(topic === PRIVATE_FILE_STORE_TOPIC);
+    claimed.sort((a, b) => priority(b.topic) - priority(a.topic));
     for (const item of claimed) {
       try {
         if (options.faultHook) {
@@ -383,7 +409,14 @@ export class OutboxWorkerService implements OnApplicationShutdown {
             stage: "before_send",
           });
         }
-        const providerRef = await this.deliverNotification(item, now);
+        const advisory = item.topic === ADVISORY_TOPIC;
+        const revocation = item.topic === VIDEO_ROOM_CLOSED;
+        const storage = item.topic === PRIVATE_FILE_STORE_TOPIC;
+        if (revocation) await revokeVideoRoom(this.config, item.aggregateId);
+        const guidance = advisory ? await this.deliverAdvisory(item, workerId) : null;
+        if (advisory && !guidance) this.logger.warn({ event: "vet_advisory_unavailable", outboxId: item.id });
+        const storedFile = storage ? await this.storePrivateFile(item.aggregateId) : null;
+        const providerRef = advisory || revocation || storage ? null : await this.deliverNotification(item, now);
         if (options.faultHook) {
           await options.faultHook({
             eventId: item.id,
@@ -407,6 +440,15 @@ export class OutboxWorkerService implements OnApplicationShutdown {
             },
           });
           if (!attempt.count) return;
+          if (advisory) await finishAdvisory(tx, item.aggregateId, guidance);
+          if (storedFile) {
+            const { sha256, ...location } = storedFile;
+            const updated = await tx.privateFile.updateMany({
+              where: { id: item.aggregateId, status: "READY", objectKey: null, sha256 },
+              data: { bytes: null, ...location },
+            });
+            if (!updated.count) throw new Error("PRIVATE_STORAGE_FILE_CHANGED");
+          }
           await tx.outboxEvent.update({
             where: { id: item.id },
             data: {
@@ -456,6 +498,7 @@ export class OutboxWorkerService implements OnApplicationShutdown {
             },
           });
           if (dead) {
+            if (item.topic === ADVISORY_TOPIC) await finishAdvisory(tx, item.aggregateId, null);
             await tx.auditEvent.create({
               data: {
                 actorKind: "WORKER",
@@ -478,6 +521,74 @@ export class OutboxWorkerService implements OnApplicationShutdown {
     };
   }
 
+  private async storePrivateFile(id: string) {
+    const file = await this.db.prisma.privateFile.findFirst({ where: { id, status: "READY" } });
+    if (!file) throw new Error("PRIVATE_STORAGE_FILE_MISSING");
+    if (file.objectKey) return null;
+    return { ...await this.privateFiles.store(file), sha256: file.sha256 };
+  }
+
+  private async queuePrivateFileBackfill(now: Date) {
+    if (!this.config.PRIVATE_FILE_BACKFILL_ENABLED) return;
+    await this.db.prisma.$transaction(async tx => {
+      const files = await tx.$queryRaw<{ id: string }[]>`
+        SELECT f.id FROM palito.private_files f
+        WHERE f.status = 'READY' AND f.object_key IS NULL AND f.sha256 IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM palito.outbox_events e WHERE e.dedupe_key = 'private-file-store:' || f.id::text)
+        ORDER BY f.created_at, f.id LIMIT 1 FOR UPDATE OF f SKIP LOCKED`;
+      for (const { id } of files) {
+        await this.enqueue(tx, {
+          topic: PRIVATE_FILE_STORE_TOPIC, dedupeKey: `private-file-store:${id}`,
+          aggregateKind: "private_file", aggregateId: id, payload: {}, nextAttemptAt: now,
+        });
+      }
+    });
+  }
+
+  private async deliverAdvisory(item: { id: string; aggregateId: string }, workerId: string) {
+    if (this.config.AI_ADVISORY_PROVIDER !== "openai") return null;
+    const request = await this.db.prisma.vetAdvisoryRequest.findUnique({
+      where: { id: item.aggregateId },
+      include: {
+        farmer: { select: { status: true } },
+        animal: { select: { status: true, ownerId: true } },
+        mediaFile: true,
+      },
+    });
+    if (!request?.observations || request.status !== "QUEUED" ||
+      request.farmer.status !== "ACTIVE" || request.animal.status !== "ACTIVE" ||
+      request.farmerId !== request.animal.ownerId ||
+      request.modelId !== this.config.OPENAI_ADVISORY_MODEL ||
+      Date.now() - request.createdAt.getTime() >= ADVISORY_QUEUE_MS) return null;
+    const file = request.mediaFile;
+    let photo: { bytes: Uint8Array; contentType: string } | undefined;
+    if (request.modality === "PHOTO") {
+      if (!file || file.status !== "READY" || file.purpose !== "animal-photo" ||
+        file.ownerAtUploadId !== request.farmerId || file.animalId !== request.animalId ||
+        !["image/png", "image/jpeg"].includes(file.contentType)) return null;
+      try {
+        photo = { bytes: await this.privateFiles.read(file), contentType: "image/png" };
+      } catch {
+        return null;
+      }
+      if (file.objectKey && !await this.db.prisma.vetAdvisoryRequest.findFirst({
+        where: { id: request.id, status: "QUEUED", farmer: { status: "ACTIVE" },
+          animal: { status: "ACTIVE", ownerId: request.farmerId } },
+        select: { id: true },
+      })) return null;
+    }
+
+    // An expired lease cannot send a request, including one claimed in an earlier batch.
+    const lease = await this.db.prisma.outboxEvent.findFirst({
+      where: { id: item.id, status: "PROCESSING", lockOwner: workerId, attempts: 1 },
+      select: { lockedUntil: true },
+    });
+    const timeoutMs = Math.min(ADVISORY_TIMEOUT_MS, (lease?.lockedUntil?.getTime() ?? 0) - Date.now());
+    return requestAdvisory(this.config, {
+      model: request.modelId, observations: request.observations, locale: request.locale, photo,
+    }, timeoutMs);
+  }
+
   private async deliverNotification(
     item: {
       id: string;
@@ -493,6 +604,10 @@ export class OutboxWorkerService implements OnApplicationShutdown {
         : undefined;
     if (!recipientId) {
       return `noop:${item.dedupeKey}`;
+    }
+    if (!this.config.EXTENSIONS_SANDBOX_ENABLED &&
+      (item.topic === "DEVICE_ALERT_RAISED" || item.topic === "DEVICE_ALERT_ESCALATION")) {
+      return `disabled:${item.dedupeKey}`;
     }
 
     const recipient = await this.db.prisma.user.findUnique({
@@ -541,6 +656,13 @@ export class OutboxWorkerService implements OnApplicationShutdown {
       )
         ? item.payload.linkId
         : undefined;
+
+    if (item.topic === "SENSOR_MAINTENANCE" && (!this.config.TELEMETRY_ENABLED || !linkId ||
+      !await this.db.prisma.deviceAlert.findFirst({ where: { id: linkId, farmerId: recipientId,
+        status: "OPEN", ruleVersion: "sensor-maintenance-v1", animal: { ownerId: recipientId, status: "ACTIVE" },
+        binding: { status: "ACTIVE", device: { status: "ACTIVE" } } }, select: { id: true } }))) {
+      return `superseded:${item.dedupeKey}`;
+    }
 
     if (inAppAllowed)
       await this.db.prisma.notification.createMany({
@@ -629,6 +751,7 @@ export class OutboxWorkerService implements OnApplicationShutdown {
    * Escalates OPEN device alerts whose acknowledgement is overdue after 4 hours.
    */
   async sweepAlerts(workerId: string, now: Date = new Date()): Promise<number> {
+    if (!this.config.EXTENSIONS_SANDBOX_ENABLED) return 0;
     const fourHoursAgo = new Date(now.getTime() - 4 * 3_600_000);
     return this.db.prisma.$transaction(async (tx) => {
       const overdue = await tx.$queryRaw<
@@ -641,6 +764,7 @@ export class OutboxWorkerService implements OnApplicationShutdown {
         SELECT id, animal_id, farmer_id
         FROM palito.device_alerts
         WHERE status = 'OPEN'
+          AND rule_version <> 'sensor-maintenance-v1'
           AND escalated_at IS NULL
           AND created_at <= ${fourHoursAgo}
         ORDER BY created_at ASC, id ASC
@@ -699,9 +823,11 @@ export class OutboxWorkerService implements OnApplicationShutdown {
       failed: number;
     };
   }> {
+    await closeIneligibleVideoRooms(this.db, this.config);
     const reminders = await this.sweepReminders(workerId, now);
     const alertsEscalated = await this.sweepAlerts(workerId, now);
     const expiredFilesRemoved = await this.cleanupExpiredFiles(workerId, now);
+    await this.queuePrivateFileBackfill(now);
     const batch = await this.processBatch(workerId, { now });
     return {
       ...reminders,

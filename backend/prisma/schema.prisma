@@ -118,6 +118,7 @@ model User {
   acknowledgedAlerts DeviceAlert[] @relation("AlertAcknowledger")
   farmerAlerts DeviceAlert[] @relation("AlertFarmer")
   aiRequests AiRequest[]
+  vetAdvisories VetAdvisoryRequest[]
   callSessionsAsFarmer ConsultationCallSession[] @relation("CallFarmer")
   callSessionsAsVet ConsultationCallSession[] @relation("CallVet")
   callSessionsIssued ConsultationCallSession[] @relation("CallRecipient")
@@ -274,6 +275,7 @@ model Animal {
   telemetryReadings TelemetryReading[]
   deviceAlerts DeviceAlert[]
   aiRequests AiRequest[]
+  vetAdvisories VetAdvisoryRequest[]
   callSessions ConsultationCallSession[]
   emergencyRequests EmergencyRequest[]
 
@@ -370,6 +372,7 @@ model Appointment {
   records HealthRecord[]
   callSessions ConsultationCallSession[]
   emergencyRequests EmergencyRequest[]
+  videoRooms ConsultationVideoRoom[]
   @@unique([id, animalId, vetId])
   @@index([farmerId, startsAt, id])
   @@index([vetId, startsAt, id])
@@ -543,6 +546,8 @@ model PrivateFile {
   status String @default("PENDING") @db.VarChar(16)
   sha256 String? @db.Char(64)
   bytes Bytes? @db.ByteA
+  objectKey String? @map("object_key") @db.VarChar(80)
+  objectStore String? @map("object_store") @db.Char(64)
   expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   animal Animal @relation("PatientFiles",fields:[animalId],references:[id],onDelete:Restrict,onUpdate:NoAction)
@@ -552,6 +557,7 @@ model PrivateFile {
   policyEvidences InsurancePolicy[] @relation("PolicyEvidenceFile")
   claimEvidences ClaimEvidenceLink[]
   aiRequests AiRequest[]
+  vetAdvisories VetAdvisoryRequest[]
   @@index([animalId,status,createdAt])
   @@map("private_files")
   @@schema("palito")
@@ -1127,6 +1133,10 @@ model Device {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   serialNumber String @unique @map("serial_number") @db.VarChar(80)
   secretHash String @map("secret_hash") @db.Char(64)
+  telemetryProtocol String @default("sandbox") @map("telemetry_protocol") @db.VarChar(20)
+  pairingHash String? @map("pairing_hash") @db.Char(64)
+  pairingExpiresAt DateTime? @map("pairing_expires_at") @db.Timestamptz(3)
+  reportingIntervalSeconds Int? @map("reporting_interval_seconds")
   firmwareVersion String @default("iot-sandbox-v1") @map("firmware_version") @db.VarChar(40)
   status String @default("ACTIVE") @db.VarChar(20)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -1154,6 +1164,7 @@ model DeviceBinding {
   farmer User @relation(fields:[farmerId],references:[id],onDelete:Restrict,onUpdate:NoAction)
   readings TelemetryReading[]
   alerts DeviceAlert[]
+  @@unique([deviceId, sessionEpoch])
   @@index([animalId, status])
   @@index([farmerId, status])
   @@map("device_bindings")
@@ -1178,6 +1189,7 @@ model TelemetryReading {
   animal Animal @relation(fields:[animalId],references:[id],onDelete:Restrict,onUpdate:NoAction)
   alerts DeviceAlert[]
   @@unique([bindingId, sessionEpoch, sequenceNumber])
+  @@index([bindingId, observedAt])
   @@index([animalId, observedAt, id])
   @@map("telemetry_readings")
   @@schema("palito")
@@ -1238,6 +1250,27 @@ model AiRequest {
   @@schema("palito")
 }
 
+model VetAdvisoryRequest {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  farmerId String @map("farmer_id") @db.Uuid
+  animalId String @map("animal_id") @db.Uuid
+  mediaFileId String? @map("media_file_id") @db.Uuid
+  modality String @db.VarChar(16)
+  locale String @db.VarChar(4)
+  consentVersion String @map("consent_version") @db.VarChar(32)
+  modelId String @map("model_id") @db.VarChar(60)
+  observations String? @db.VarChar(2000)
+  status String @default("QUEUED") @db.VarChar(16)
+  guidanceText String? @map("guidance_text") @db.VarChar(2000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  farmer User @relation(fields:[farmerId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  animal Animal @relation(fields:[animalId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  mediaFile PrivateFile? @relation(fields:[mediaFileId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  @@index([farmerId, createdAt, id])
+  @@map("vet_advisory_requests")
+  @@schema("palito")
+}
+
 model ConsultationCallSession {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   appointmentId String @map("appointment_id") @db.Uuid
@@ -1257,6 +1290,18 @@ model ConsultationCallSession {
   issuedTo User @relation("CallRecipient",fields:[issuedToUserId],references:[id],onDelete:Restrict,onUpdate:NoAction)
   @@index([appointmentId, createdAt])
   @@map("consultation_call_sessions")
+  @@schema("palito")
+}
+
+model ConsultationVideoRoom {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  closesAt DateTime @map("closes_at") @db.Timestamptz(3)
+  closedAt DateTime? @map("closed_at") @db.Timestamptz(3)
+  appointment Appointment @relation(fields:[appointmentId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  @@index([appointmentId])
+  @@map("consultation_video_rooms")
   @@schema("palito")
 }
 

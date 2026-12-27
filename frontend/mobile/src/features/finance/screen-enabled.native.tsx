@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Link, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
 import { randomUUID } from "expo-crypto";
 import {
@@ -23,6 +23,9 @@ import {
   financeInitialView,
   type FinanceView,
 } from "@palito/shared/finance-workspace";
+
+import { WorkspaceActions, WorkspaceHeader, WorkspaceRecords } from "../workspace-layout.native";
+import { colors } from "@/theme";
 
 const VoicePanel = lazy(() => import("../care/voice.native"));
 const DictationButton = lazy(() =>
@@ -60,7 +63,7 @@ const transport: CareTransport = async <T,>(
 };
 
 const styles = StyleSheet.create({
-  page: { padding: 20, gap: 16, backgroundColor: "#fdf8ec" },
+  page: { padding: 20, gap: 16, backgroundColor: colors.background },
   card: { padding: 16, gap: 12, backgroundColor: "white", borderRadius: 14 },
   disclosure: {
     padding: 14,
@@ -197,41 +200,23 @@ export default function FinanceScreen() {
       contentContainerStyle={styles.page}
       keyboardShouldPersistTaps="handled"
     >
-      <Link href="/identity">Sign-in & account</Link>
-      <Link href="/staff-identity">Bank / staff MFA sign-in</Link>
-      <Link href="/care">খামার ও চিকিৎসা · Farm & care</Link>
+      <WorkspaceHeader area="finance" profile={view.profile} title={view.title} busy={view.busy}
+        refresh={{ label: "তথ্য আনুন · Refresh financial services", run: () => void workspace.act(() => workspace.open()) }}
+      />
       {view.disclosure ? (
         <View style={styles.disclosure}>
           <Text style={styles.text}>{view.disclosure}</Text>
         </View>
       ) : null}
-      <Text accessibilityRole="header" style={styles.title}>
-        {view.title}
-      </Text>
       {view.profile?.features?.voice && (
         <Suspense fallback={null}>
           <VoicePanel view={view} operations />
         </Suspense>
       )}
-      <Button
-        title="তথ্য আনুন · Refresh financial services"
-        disabled={view.busy}
-        onPress={() => void workspace.act(() => workspace.open())}
-      />
-      {view.profile && (
-        <Text style={styles.text}>{view.profile.displayName}</Text>
-      )}
       <Text accessibilityRole="alert">
         {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
       </Text>
-      {view.actions.map((a) => (
-        <Button
-          key={a.label}
-          title={a.label}
-          disabled={view.busy}
-          onPress={a.run}
-        />
-      ))}
+      <WorkspaceActions actions={view.actions} busy={view.busy} />
       {view.form && (
         <EntryForm
           key={view.form.title}
@@ -243,24 +228,7 @@ export default function FinanceScreen() {
       {view.profile && !view.busy && !view.cards.length && !view.form && (
         <Text style={styles.text}>কোনো রেকর্ড নেই · No records to show.</Text>
       )}
-      {view.cards.map((card) => (
-        <View key={card.id} style={styles.card}>
-          <Text style={{ fontSize: 19, fontWeight: "600" }}>{card.title}</Text>
-          {card.lines.map((line, i) => (
-            <Text key={i} style={styles.text}>
-              {line}
-            </Text>
-          ))}
-          {card.actions.map((a) => (
-            <Button
-              key={a.label}
-              title={a.label}
-              disabled={view.busy}
-              onPress={a.run}
-            />
-          ))}
-        </View>
-      ))}
+      <WorkspaceRecords cards={view.cards} busy={view.busy} />
     </ScrollView>
   );
 }

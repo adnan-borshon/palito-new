@@ -60,6 +60,10 @@ export const EXPECTED_MIGRATION_MANIFEST: readonly MigrationManifestEntry[] = Ob
   { id: '20261222001400_opt_in_push', sha256: 'daf429665bfd2533bd0b7ec6fd766c86877ce43f33bb6053b78242982f6e1074' },
   { id: '20261227001500_workspace_revisions', sha256: '99db904fac1af91a686b9fc391bb0b6162fc6a8964571f2aac686b77cb0771f4' },
   { id: '20261227001600_farmer_account_activation', sha256: '03c00afe5c7ab13728a68c1cc3b7261557ead659d8ff7761aad15aaeb87b9df3' },
+  { id: '20261227001700_veterinary_advisory', sha256: 'e05b10c3661c0c36d81f6440f5dbed7785225086c2cffc52d28767725c431bdd' },
+  { id: '20261227001800_consultation_video', sha256: 'a86eb2c1f29e89046e1d3ccfbd9e9ff9afb68a6217ff402e690385929b3429a7' },
+  { id: '20261227001900_private_object_storage', sha256: 'f42445c36990462a8cbc7be5415fe91df8cca96f719219b4ac5b8dcafe003dbc' },
+  { id: '20261227002000_physical_sensor_telemetry', sha256: '179599549dfce3e0163c91a557291c72899e073b1743d82fc2039e13bb3b9cf0' },
 ]);
 
 export const PILOT_OWNERS = Object.freeze({
@@ -160,6 +164,10 @@ export interface DeploymentPreflightReport {
     readonly financeSandboxEnabled: boolean;
     readonly paymentProvider: 'disabled' | 'sandbox';
     readonly extensionsSandboxEnabled: boolean;
+    readonly aiAdvisoryProvider: 'disabled' | 'openai';
+    readonly consultationVideoProvider: 'disabled' | 'livekit';
+    readonly privateFileStorage: 'postgresql' | 's3';
+    readonly telemetryEnabled: boolean;
     readonly swaggerEnabled: boolean;
   };
   readonly sloTargets: typeof PILOT_SLO_TARGETS;
@@ -281,6 +289,10 @@ export function verifyDeploymentPreflight(
       financeSandboxEnabled: config.FINANCE_SANDBOX_ENABLED,
       paymentProvider: config.PAYMENT_PROVIDER,
       extensionsSandboxEnabled: config.EXTENSIONS_SANDBOX_ENABLED,
+      aiAdvisoryProvider: config.AI_ADVISORY_PROVIDER,
+      consultationVideoProvider: config.CONSULTATION_VIDEO_PROVIDER,
+      privateFileStorage: config.PRIVATE_FILE_STORAGE,
+      telemetryEnabled: config.TELEMETRY_ENABLED,
       swaggerEnabled: config.SWAGGER_ENABLED,
     }),
     sloTargets: PILOT_SLO_TARGETS,

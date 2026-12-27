@@ -14,7 +14,17 @@ import {
   Min,
 } from "class-validator";
 
-export class ProvisionDeviceDto {
+export class SensorCredentialsDto {
+  @IsOptional()
+  @Matches(/^[a-f0-9]{64}$/)
+  deviceSecret?: string;
+
+  @IsOptional()
+  @Matches(/^[a-f0-9]{64}$/)
+  pairingCode?: string;
+}
+
+export class ProvisionDeviceDto extends SensorCredentialsDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(80)
@@ -25,6 +35,12 @@ export class ProvisionDeviceDto {
   @IsString()
   @MaxLength(40)
   firmwareVersion?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(60)
+  @Max(3600)
+  reportingIntervalSeconds?: number;
 }
 
 export class BindDeviceDto {
@@ -40,10 +56,12 @@ export class BindDeviceDto {
 export class IngestTelemetryDto {
   @IsInt()
   @Min(1)
+  @Max(2147483647)
   sessionEpoch!: number;
 
   @IsInt()
   @Min(1)
+  @Max(2147483647)
   sequenceNumber!: number;
 
   @IsNumber()
@@ -121,6 +139,10 @@ export class AiRequestDto {
   @IsOptional()
   @IsBoolean()
   simulateOutage?: boolean;
+
+  @IsOptional()
+  @IsIn(["openai-advisory-v1"])
+  providerConsentVersion?: "openai-advisory-v1";
 }
 
 export class EmergencyRequestDto {

@@ -14,6 +14,20 @@ The owner approved replacing user-facing simulations in both clients, retaining 
 - **M24** Run production-like access, data integrity, synchronization, recovery, accessibility, device and provider checks. Require live evidence for each approved workflow before release.
 - **M25** Deliver reproducible local setup, environment templates, migration and rollback procedures, and a feature-by-feature readiness report. Cloud deployment follows separately.
 
+### Release acceptance
+
+| Workflow | Evidence required for release |
+|---|---|
+| Farmer identity and migration | Verify real Bangladesh OTP signup, returning login, activation with retained data, account recovery and session revocation. Rehearse importing verified records with known owners into an isolated copy. Confirm that sample accounts and transactions are absent. |
+| Staff identity and operations | Verify invitation and email, MFA, recovery, role and organization boundaries, two-person activation approval, account suspension, audit trails and restricted exports. |
+| Web and mobile care | Run farm, animal, calf, vaccine, visit, prescription, emergency, area warning and Bangla voice journeys with the same account on the website and supported physical phones. Exercise reconnect, access revocation, and simultaneous edits. Confirm online changes reach the other device within a few seconds. |
+| Farmer and investor partnerships | Verify district visibility, approved investor access, agreement and progress changes, private photos and withdrawal of sharing. Payments are arranged outside Palito. |
+| bKash and Nagad collections | Certify both rails with the approved merchant gateway for premiums, repayments and eligible orders. Verify fees, pending and failed payments, authenticated callbacks, duplicate and out-of-order events, refunds and settlement reconciliation. |
+| Bank and insurer workflows | Exercise applications, review and claims with approved partner rules and distinct staff approvals. Verify payouts with the approved payout rail, debt allocation, receipts and exact poisha reconciliation. The farmer's account shows provider-confirmed activity and amounts due. |
+| Veterinary AI and video | Verify consent, bounded advisory responses, provider outage handling, and a human escalation path with OpenAI. On LiveKit, verify an authorized farmer and vet can join, reconnect, use camera and microphone, leave, and lose room access when consent is withdrawn. |
+| SMS, push, files and sensors | Verify consent and delivery on supported devices, invalid-token removal and retry handling. Test private upload/download and restore with the approved storage provider. Exercise provisioning, valid readings, disconnection, replay protection and alerts with an approved physical sensor. |
+| Operations and recovery | Run signed Android/iOS build checks, application and worker health checks, an isolated hosted restore and rollback rehearsal, and reconciliation of external effects. Record the checked build, migration revision and provider/device results before opening access. |
+
 ## M11–M16 pilot
 
 - M11. Calf registration, maternal links, growth, adult transition and Bangla command feasibility.

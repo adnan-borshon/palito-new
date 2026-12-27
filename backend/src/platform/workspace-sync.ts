@@ -85,6 +85,8 @@ export class WorkspaceSyncController {
       accessScopes,
       config.CALVES_ENABLED, config.VACCINES_ENABLED, config.AREA_ALERTS_ENABLED,
       config.PARTNERSHIPS_ENABLED, config.EXTENSIONS_SANDBOX_ENABLED, config.PUSH_PILOT_ENABLED,
+      config.AI_ADVISORY_PROVIDER,
+      config.CONSULTATION_VIDEO_PROVIDER,
     ]);
     return {
       userId,

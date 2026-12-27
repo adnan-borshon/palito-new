@@ -1,8 +1,7 @@
 "use client";
 import { BanglaVoice, Dictate } from "./bangla-voice";
-import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import {
   CareWorkspace,
   WORKSPACE_SYNC_MS,
@@ -16,6 +15,8 @@ import {
 } from "@palito/shared/care";
 import { AdminWorkspace } from "@palito/shared/admin-workspace";
 import { csrf } from "@/lib/csrf";
+import { WorkspaceActions, WorkspaceLayout, WorkspaceOverview, WorkspaceRecords } from "./workspace-layout";
+const ConsultationVideo = lazy(() => import("./consultation-video"));
 const transport: CareTransport = async <T,>(path: string, request = {}) => {
   const r = request as Parameters<CareTransport>[1];
   const headers: Record<string, string> = {};
@@ -122,7 +123,8 @@ function EntryForm({
               id={`field-${field.key}`}
               className="block rounded border p-3 w-full"
               required={!field.optional}
-              type={field.type === "date" ? "date" : "text"}
+              type={field.type === "secret" ? "password" : field.type === "date" ? "date" : "text"}
+              autoComplete={field.type === "secret" ? "off" : undefined}
               inputMode={field.type === "number" ? "decimal" : "text"}
               maxLength={field.maxLength ?? 4000}
               value={values[field.key] ?? ""}
@@ -197,7 +199,7 @@ export function CareDashboard({
   );
   useEffect(() => {
     const load = () => {
-      if (document.visibilityState === "visible")
+      if (document.visibilityState === "visible" && !workspace.view.videoCall)
         void workspace.act(() => workspace.home());
     };
     const refresh = () => {
@@ -230,33 +232,21 @@ export function CareDashboard({
       clear();
     };
   }, [workspace]);
+  const leaveVideo = useCallback((notice?: string) => workspace.leaveVideo(notice), [workspace]);
+  useEffect(() => view.videoCall ? workspace.watchVideoAccess(view.videoCall) : undefined, [view.videoCall, workspace]);
+  if (view.videoCall) return (
+    <Suspense fallback={<button className="m-4 rounded border p-3" onClick={() => leaveVideo()}>Cancel video connection</button>}>
+      <ConsultationVideo call={view.videoCall} leave={leaveVideo} />
+    </Suspense>
+  );
   return (
-    <main className="min-h-screen bg-emerald-50 text-slate-900">
-      <div className="mx-auto max-w-4xl px-5 py-8 space-y-5">
-        <nav className="flex flex-wrap gap-5">
-          <Link prefetch={false} href="/identity">
-            Sign-in & account
-          </Link>
-          <Link prefetch={false} href="/identity/staff">
-            Staff MFA sign-in
-          </Link>
-          {operations && (
-            <Link prefetch={false} href="/identity/admin">
-              Identity administration
-            </Link>
-          )}
-          <Link prefetch={false} href="/finance">
-            স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox
-          </Link>
-          <button
-            disabled={view.busy}
-            onClick={() => void workspace.act(() => workspace.home())}
-          >
-            {operations
-              ? "তথ্য আনুন · Refresh administration"
-              : "তথ্য আনুন · Load / refresh care"}
-          </button>
-        </nav>
+    <WorkspaceLayout
+      area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={view.busy}
+      refresh={{
+        label: operations ? "তথ্য আনুন · Refresh administration" : "তথ্য আনুন · Load / refresh care",
+        run: () => void workspace.act(() => workspace.home()),
+      }}
+    >
         {view.profile && !operations && (
           <nav
             aria-label="Care dashboard sections"
@@ -278,7 +268,9 @@ export function CareDashboard({
             ))}
           </nav>
         )}
-        <h1 className="text-3xl font-bold">{view.title}</h1>
+        {view.section === "home" && !operations && !view.form && view.overview && (
+          <WorkspaceOverview metrics={view.overview} />
+        )}
         {view.profile?.features?.voice && (
           <BanglaVoice
             workspace={workspace}
@@ -286,7 +278,6 @@ export function CareDashboard({
             operations={operations}
           />
         )}
-        {view.profile && <p>{view.profile.displayName}</p>}
         {(view.busy || view.notice) && (
           <p role="status" className="rounded-xl bg-white p-4">
             {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
@@ -297,18 +288,7 @@ export function CareDashboard({
             এই তালিকা খালি · No records to show.
           </p>
         )}
-        <div className="flex flex-wrap gap-3">
-          {view.actions.map((a) => (
-            <button
-              key={a.label}
-              disabled={view.busy}
-              className="rounded border border-emerald-700 bg-white px-4 py-3"
-              onClick={a.run}
-            >
-              {a.label}
-            </button>
-          ))}
-        </div>
+        <WorkspaceActions actions={view.actions} busy={view.busy} />
         {view.form && (
           <EntryForm
             key={view.form.title}
@@ -357,34 +337,7 @@ export function CareDashboard({
             <button onClick={() => workspace.dismiss()}>Close image</button>
           </div>
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {view.cards.map((card) => (
-            <article
-              className="rounded-2xl border bg-white p-5 space-y-3"
-              key={card.id}
-            >
-              <h2 className="text-lg font-semibold">{card.title}</h2>
-              {card.lines.map((line, i) => (
-                <p className="whitespace-pre-wrap break-words" key={i}>
-                  {line}
-                </p>
-              ))}
-              <div className="flex flex-wrap gap-3">
-                {card.actions.map((a) => (
-                  <button
-                    className="underline text-emerald-900 py-2"
-                    key={a.label}
-                    disabled={view.busy}
-                    onClick={a.run}
-                  >
-                    {a.label}
-                  </button>
-                ))}
-              </div>
-            </article>
-          ))}
-        </div>
-      </div>
-    </main>
+        <WorkspaceRecords cards={view.cards} busy={view.busy} />
+    </WorkspaceLayout>
   );
 }

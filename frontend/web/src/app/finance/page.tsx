@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { BanglaVoice, Dictate } from "@/features/bangla-voice";
 import { useEffect, useState } from "react";
 import {
@@ -14,6 +13,7 @@ import {
   type FinanceView,
 } from "@palito/shared/finance-workspace";
 import { csrf } from "@/lib/csrf";
+import { WorkspaceActions, WorkspaceLayout, WorkspaceRecords } from "@/features/workspace-layout";
 
 const transport: CareTransport = async <T,>(path: string, request = {}) => {
   const r = request as Parameters<CareTransport>[1];
@@ -178,51 +178,25 @@ export default function FinancePage() {
   }, [workspace]);
 
   return (
-    <main className="min-h-screen bg-amber-50/40 text-slate-900">
-      <div className="mx-auto max-w-4xl px-5 py-8 space-y-5">
-        <nav className="flex flex-wrap gap-5">
-          <Link href="/identity" prefetch={false}>
-            Sign-in & account
-          </Link>
-          <Link href="/identity/staff" prefetch={false}>
-            Bank / staff MFA sign-in
-          </Link>
-          <Link href="/care" prefetch={false}>
-            খামার ও চিকিৎসা · Farm & care
-          </Link>
-          <button
-            disabled={view.busy}
-            onClick={() => void workspace.act(() => workspace.open())}
-          >
-            তথ্য আনুন · Refresh financial services
-          </button>
-        </nav>
+    <WorkspaceLayout area="finance" profile={view.profile} title={view.title} busy={view.busy}
+      refresh={{
+        label: "তথ্য আনুন · Refresh financial services",
+        run: () => void workspace.act(() => workspace.open()),
+      }}
+    >
         {view.disclosure && <div
           role="note"
           className="rounded-xl border border-amber-400 bg-amber-100 p-4 text-sm font-medium text-amber-950"
         >
           {view.disclosure}
         </div>}
-        <h1 className="text-3xl font-bold">{view.title}</h1>
         {view.profile?.features?.voice && (
           <BanglaVoice view={view} operations />
         )}
-        {view.profile && <p>{view.profile.displayName}</p>}
         <p role="status" className="rounded-xl bg-white p-4">
           {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
         </p>
-        <div className="flex flex-wrap gap-3">
-          {view.actions.map((a) => (
-            <button
-              key={a.label}
-              disabled={view.busy}
-              className="rounded border border-emerald-700 bg-white px-4 py-3"
-              onClick={a.run}
-            >
-              {a.label}
-            </button>
-          ))}
-        </div>
+        <WorkspaceActions actions={view.actions} busy={view.busy} />
         {view.form && (
           <EntryForm
             key={view.form.title}
@@ -234,34 +208,7 @@ export default function FinancePage() {
         {view.profile && !view.busy && !view.cards.length && !view.form && (
           <p>কোনো রেকর্ড নেই · No records to show.</p>
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {view.cards.map((card) => (
-            <article
-              className="rounded-2xl border bg-white p-5 space-y-3"
-              key={card.id}
-            >
-              <h2 className="text-lg font-semibold">{card.title}</h2>
-              {card.lines.map((line, i) => (
-                <p className="whitespace-pre-wrap break-words" key={i}>
-                  {line}
-                </p>
-              ))}
-              <div className="flex flex-wrap gap-3">
-                {card.actions.map((a) => (
-                  <button
-                    className="underline text-emerald-900 py-2"
-                    key={a.label}
-                    disabled={view.busy}
-                    onClick={a.run}
-                  >
-                    {a.label}
-                  </button>
-                ))}
-              </div>
-            </article>
-          ))}
-        </div>
-      </div>
-    </main>
+        <WorkspaceRecords cards={view.cards} busy={view.busy} />
+    </WorkspaceLayout>
   );
 }

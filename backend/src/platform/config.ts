@@ -40,6 +40,23 @@ const schema = z.object({
   WORKER_POLL_MS: integer(5000, 500, 60000),
   WORKER_BATCH_SIZE: integer(25, 1, 100),
   EXTENSIONS_SANDBOX_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
+  TELEMETRY_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
+  AI_ADVISORY_PROVIDER: z.enum(['disabled', 'openai']).default('disabled'),
+  OPENAI_API_KEY: z.string().regex(/^\S{16,512}$/).optional(),
+  OPENAI_ADVISORY_MODEL: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{1,59}$/).optional(),
+  CONSULTATION_VIDEO_PROVIDER: z.enum(['disabled', 'livekit']).default('disabled'),
+  LIVEKIT_URL: z.string().url().refine(raw => {
+    const url = new URL(raw);
+    return url.origin === raw && url.protocol === 'wss:' && !url.username && !url.password && !url.port &&
+      /^[a-z0-9-]+\.livekit\.cloud$/.test(url.hostname);
+  }).optional(),
+  LIVEKIT_API_KEY: z.string().regex(/^\S{8,128}$/).optional(),
+  LIVEKIT_API_SECRET: z.string().regex(/^\S{16,512}$/).optional(),
+  PRIVATE_FILE_STORAGE: z.enum(['postgresql', 's3']).default('postgresql'),
+  PRIVATE_FILE_BACKFILL_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
+  PRIVATE_FILE_S3_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/).optional(),
+  PRIVATE_FILE_S3_REGION: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/).optional(),
+  PRIVATE_FILE_S3_ENDPOINT: origin.optional(),
   DEMO_MODE: z.literal('false').default('false'),
 });
 
@@ -61,6 +78,33 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   }
   const config = result.data;
   const deploymentTier: DeploymentTier = config.DEPLOYMENT_TIER ?? config.NODE_ENV;
+  if (config.TELEMETRY_ENABLED && (config.AUTH_MODE === 'disabled' || config.EXTENSIONS_SANDBOX_ENABLED)) {
+    throw new ConfigurationError('Physical sensor telemetry requires authenticated accounts and a dedicated deployment mode');
+  }
+  if (config.AI_ADVISORY_PROVIDER === 'openai' &&
+      (!config.OPENAI_API_KEY || !config.OPENAI_ADVISORY_MODEL || config.AUTH_MODE === 'disabled')) {
+    throw new ConfigurationError('OpenAI advisory requires provider credentials, an approved model and authenticated accounts');
+  }
+  if (config.CONSULTATION_VIDEO_PROVIDER === 'livekit' &&
+      (!config.LIVEKIT_URL || !config.LIVEKIT_API_KEY || !config.LIVEKIT_API_SECRET || config.AUTH_MODE === 'disabled')) {
+    throw new ConfigurationError('Consultation video requires LiveKit Cloud credentials and authenticated accounts');
+  }
+  const storageEndpoint = config.PRIVATE_FILE_S3_ENDPOINT ? new URL(config.PRIVATE_FILE_S3_ENDPOINT) : undefined;
+  const needsS3Config = config.PRIVATE_FILE_STORAGE === 's3' ||
+    config.PRIVATE_FILE_S3_BUCKET || config.PRIVATE_FILE_S3_REGION || storageEndpoint;
+  if (needsS3Config && (!config.PRIVATE_FILE_S3_BUCKET || !config.PRIVATE_FILE_S3_REGION)) {
+    throw new ConfigurationError('Private object storage requires a bucket and region');
+  }
+  if (config.PRIVATE_FILE_BACKFILL_ENABLED && config.PRIVATE_FILE_STORAGE !== 's3') {
+    throw new ConfigurationError('Private file backfill requires the S3 storage mode');
+  }
+  if (storageEndpoint) {
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(storageEndpoint.hostname);
+    const hosted = ['production', 'staging'].includes(deploymentTier);
+    if ((hosted && local) || (storageEndpoint.protocol !== 'https:' && (hosted || !local))) {
+      throw new ConfigurationError('Private object storage requires HTTPS outside loopback development and test');
+    }
+  }
   if (config.PUSH_PILOT_ENABLED && (!config.EXPO_ACCESS_TOKEN || deploymentTier === 'production' || config.NOTIFICATION_CHANNEL_MODE === 'sandbox')) {
     throw new ConfigurationError('Push pilot requires explicit credentials and a non-production, non-simulated tier');
   }
