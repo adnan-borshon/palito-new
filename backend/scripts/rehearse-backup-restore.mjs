@@ -73,9 +73,12 @@ async function inspect(client) {
     SELECT
       has_table_privilege('palito_runtime', 'palito.private_files', 'SELECT') AS read_files,
       has_table_privilege('palito_runtime', 'palito._prisma_migrations', 'SELECT') AS read_migrations,
-      has_table_privilege('palito_runtime', 'palito.ledger_entries', 'DELETE') AS delete_ledger
+      has_table_privilege('palito_runtime', 'palito.ledger_entries', 'DELETE') AS delete_ledger,
+      has_column_privilege('palito_runtime', 'palito.push_tickets', 'receipt_status', 'UPDATE') AS update_receipt,
+      has_column_privilege('palito_runtime', 'palito.push_tickets', 'ticket', 'UPDATE') AS replace_ticket
   `);
-  if (!privileges.read_files || privileges.read_migrations || privileges.delete_ledger) {
+  if (!privileges.read_files || privileges.read_migrations || privileges.delete_ledger ||
+      !privileges.update_receipt || privileges.replace_ticket) {
     throw new Error("Runtime database privileges do not match the restore requirements");
   }
   return summary;

@@ -1,3 +1,13 @@
+# Mobile push checkpoint · 2026-12-28
+
+Migration 21 adds project-scoped Expo registrations and durable receipt states. With mobile push enabled, an opted-in account receives a generic notification with an authenticated inbox entry. The worker records the Expo ticket, checks receipts, retries temporary failures, and scopes token removal to the registration that received the rejected send. Users can revoke a phone or withdraw account-wide consent. The operations workspace reports push receipt outcomes.
+
+There were 26 passing PostgreSQL integration checks, including clean and upgrade installs with 21 migrations and the push lifecycle with intercepted Expo responses. The optional S3 case was skipped in this run. The backup and restore rehearsal matched one mobile registration, five push ticket records, the inbox entry, notification preferences, and the worker attempts. It verified that the runtime role can update receipt state and cannot replace provider ticket IDs.
+
+All 133 workspace tests passed, along with lint, type checking, and the backend and web production builds. Both Android and iOS JavaScript exports contained the push registration flow when exported with push enabled and a synthetic Expo and Firebase build configuration.
+
+The [mobile push runbook](runbook.md#mobile-push-notifications) covers approved Expo configuration and acceptance on physical Android and iOS devices. The local provider tests intercepted HTTP responses and made no live deliveries. Telecom SMS requires a separate approved provider and live acceptance.
+
 # Physical livestock sensor checkpoint · 2026-12-28
 
 Migration 20 adds an independent sensor mode with one-time pairing, revocable gateway credentials and a reporting interval. The animal owner can pair or unpair a device in either client's passport and review received readings, reporting coverage and battery alerts. Devices can recover their last accepted sequence over the HTTPS gateway contract. Physical alerts cover battery maintenance. Sharing with veterinarians and other partners requires separate consent and policy approval.
