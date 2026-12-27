@@ -133,6 +133,8 @@ export class PushDeviceDto {
   token!: string;
   @IsBoolean() spoken!: boolean;
   @IsBoolean() enabled!: boolean;
+  @IsOptional() @IsUUID() projectId?: string;
+  @IsOptional() @Matches(/^[a-f0-9]{64}$/) previousHandle?: string;
 }
 export class AreaDto {
   @IsString() @Length(1, 100) area!: string;

@@ -11,6 +11,7 @@ const verifiedTables = [
   "farmer_activations", "vet_advisory_requests", "consultation_video_rooms",
   "workspace_revisions", "outbox_events", "job_attempts",
   "devices", "device_bindings", "telemetry_readings", "device_alerts",
+  "notification_preferences", "notifications", "push_devices", "push_tickets",
   "ledger_transactions", "ledger_entries",
 ];
 

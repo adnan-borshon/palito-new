@@ -1,5 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Platform, Text, View } from "react-native";
 import Constants from "expo-constants";
 import {
@@ -7,8 +6,67 @@ import {
   setNotificationChannelAsync,
   requestPermissionsAsync,
   getExpoPushTokenAsync,
+  getPermissionsAsync,
+  addPushTokenListener,
+  type DevicePushToken,
 } from "expo-notifications";
-import type { CareWorkspace } from "@palito/shared/care";
+import { CareFailure, type CareWorkspace } from "@palito/shared/care";
+import { parsePushRegistration, pushHandle, pushRegistrationStorage, serializePushRegistration } from "./push-registration.native";
+
+const renewalInterval = 7 * 86400000;
+const pushProjectId = () => Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
+
+async function saveRegistration({ workspace, userId, projectId, spoken, previous, active, renew, devicePushToken }: {
+  workspace: CareWorkspace; userId: string; projectId: string; spoken: boolean; previous: string | null;
+  active: () => boolean; renew?: boolean; devicePushToken?: DevicePushToken;
+}) {
+  const token = await getExpoPushTokenAsync({ projectId, devicePushToken });
+  if (!active() || workspace.view.profile?.userId !== userId) return;
+  const { handle } = await workspace.registerPhone(token.data, spoken, projectId, renew ? previous ?? undefined : undefined);
+  if (!active() || workspace.view.profile?.userId !== userId) return;
+  try {
+    if (!renew && previous && previous !== handle) await workspace.revokePhone(previous);
+    await pushRegistrationStorage.save({ userId, handle, projectId, spoken, renewedAt: Date.now() });
+  } catch (error) {
+    await workspace.revokePhone(handle).catch(() => undefined);
+    throw error;
+  }
+}
+
+export function PushRefresh({ workspace, userId }: { workspace: CareWorkspace; userId: string }) {
+  useEffect(() => {
+    const projectId = pushProjectId();
+    if (!projectId) return;
+    let live = true;
+    const refresh = (devicePushToken?: DevicePushToken) => {
+      void serializePushRegistration(async () => {
+        if (!live) return;
+        const registration = parsePushRegistration(await pushRegistrationStorage.read());
+        if (registration?.userId !== userId || registration.projectId !== projectId) return;
+        const permission = await getPermissionsAsync();
+        if (!live || workspace.view.profile?.userId !== userId) return;
+        if (!permission.granted) {
+          await workspace.revokePhone(registration.handle);
+          await pushRegistrationStorage.clear();
+          return;
+        }
+        if (devicePushToken || Date.now() - registration.renewedAt >= renewalInterval) {
+          try {
+            await saveRegistration({ workspace, userId, projectId, spoken: registration.spoken, previous: registration.handle,
+              active: () => live, renew: true, devicePushToken });
+          } catch (error) {
+            if (!(error instanceof CareFailure) || ![403, 404].includes(error.status)) throw error;
+            await pushRegistrationStorage.clear();
+          }
+        }
+      }).catch(() => { /* The stored registration can be retried when Care becomes active again. */ });
+    };
+    refresh();
+    const subscription = addPushTokenListener(refresh);
+    return () => { live = false; subscription.remove(); };
+  }, [workspace, userId]);
+  return null;
+}
 
 export default function PushDevice({
   workspace,
@@ -20,41 +78,43 @@ export default function PushDevice({
   async function register(enabled: boolean, spoken: boolean) {
     setBusy(true);
     try {
-      const projectId =
-        Constants.expoConfig?.extra?.eas?.projectId ??
-        Constants.easConfig?.projectId;
-      if (!projectId) {
-        setMessage("এই বিল্ডে বিজ্ঞপ্তি চালু নেই।");
-        return;
-      }
-      if (Platform.OS === "android" && enabled) {
-        for (const sound of ["default", "area", "notice"])
-          await setNotificationChannelAsync("palito-" + sound, {
-            name:
-              sound === "area"
-                ? "এলাকার সতর্কতা"
-                : sound === "notice"
-                  ? "বাংলা বার্তা"
-                  : "পালিতো",
-            importance: AndroidImportance.HIGH,
-            sound: sound === "default" ? sound : sound + ".wav",
-          });
-      }
-      if (enabled && !(await requestPermissionsAsync()).granted) {
-        setMessage("বিজ্ঞপ্তির অনুমতি পাওয়া যায়নি।");
-        return;
-      }
-      const token = await getExpoPushTokenAsync({ projectId });
-      const registration = await workspace.registerPhone(token.data, spoken, enabled);
-      if (enabled) {
-        try {
-          await AsyncStorage.setItem("palito.push.handle",registration.handle);
-        } catch {
-          await workspace.registerPhone(token.data,false,false);
-          throw new Error("Storage unavailable");
+      await serializePushRegistration(async () => {
+        const userId = workspace.view.profile?.userId;
+        if (!userId) return;
+        const stored = await pushRegistrationStorage.read();
+        const registration = parsePushRegistration(stored);
+        const previous = !registration || registration.userId === userId ? pushHandle(stored) : null;
+        if (!enabled) {
+          if (previous) await workspace.revokePhone(previous);
+          if (!registration || registration.userId === userId) await pushRegistrationStorage.clear();
+          setMessage("ফোনের বিজ্ঞপ্তি বন্ধ। · Push is off on this phone.");
+          return;
         }
-      } else await AsyncStorage.removeItem("palito.push.handle");
-      setMessage(enabled ? "ফোন নিবন্ধিত হয়েছে।" : "ফোনের বিজ্ঞপ্তি বন্ধ।");
+        const projectId = pushProjectId();
+        if (!projectId) {
+          setMessage("এই বিল্ডে বিজ্ঞপ্তি চালু নেই।");
+          return;
+        }
+        if (Platform.OS === "android") {
+          for (const sound of ["default", "area", "notice"])
+            await setNotificationChannelAsync("palito-" + sound, {
+              name:
+                sound === "area"
+                  ? "এলাকার সতর্কতা"
+                  : sound === "notice"
+                    ? "বাংলা বার্তা"
+                    : "পালিতো",
+              importance: AndroidImportance.HIGH,
+              sound: sound === "default" ? sound : sound + ".wav",
+            });
+        }
+        if (!(await requestPermissionsAsync()).granted) {
+          setMessage("বিজ্ঞপ্তির অনুমতি পাওয়া যায়নি।");
+          return;
+        }
+        await saveRegistration({ workspace, userId, projectId, spoken, previous, active: () => true });
+        if (workspace.view.profile?.userId === userId) setMessage("ফোন নিবন্ধিত হয়েছে। · Phone registered.");
+      });
     } catch {
       setMessage("পছন্দ থেকে পুশ চালু করুন এবং আবার চেষ্টা করুন।");
     } finally {

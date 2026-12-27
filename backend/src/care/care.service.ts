@@ -11,7 +11,7 @@ import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { Prisma } from "../generated/prisma/client.js";
 import { DatabaseService } from "../platform/database.js";
-import { APP_CONFIG, type AppConfig } from "../platform/config.js";
+import { APP_CONFIG, pushEnabled, type AppConfig } from "../platform/config.js";
 import { PRIVATE_FILE_STORE_TOPIC, PrivateFileStorage, type PrivateFileContent } from "../platform/private-file-storage.js";
 import type { AccountPrincipal } from "../identity/accounts.js";
 import { dateOnly, parseMinorUnits } from "../platform/data-contracts.js";
@@ -984,21 +984,35 @@ export class CareService {
     );
   }
   pushDevice(p: AccountPrincipal, key: string | undefined, d: PushDeviceDto) {
-    if (!this.config.PUSH_PILOT_ENABLED && d.enabled)
-      throw new ServiceUnavailableException();
+    const projectId = this.config.PUSH_PROVIDER === "expo" ? this.config.EXPO_PUSH_PROJECT_ID! : null;
+    if (d.enabled && !pushEnabled(this.config)) throw new ServiceUnavailableException();
+    if (d.enabled && projectId && d.projectId?.toLowerCase() !== projectId.toLowerCase()) {
+      throw new BadRequestException("This build uses a different notification project");
+    }
     return this.command(p, key, "push.device", d, async (tx) => {
+      const handle = createHash("sha256").update(d.token).digest("hex");
       if (!d.enabled) {
         await tx.pushDevice.deleteMany({
           where: { token: d.token, userId: p.userId },
         });
       } else {
-        const prefs = await tx.notificationPreference.findUnique({
-          where: { userId: p.userId },
-        });
-        if (!prefs?.pushEnabled) throw new ForbiddenException();
+        const [prefs] = await tx.$queryRaw<{ push_enabled: boolean }[]>`
+          SELECT push_enabled FROM palito.notification_preferences WHERE user_id=${p.userId}::uuid FOR UPDATE`;
+        if (!prefs?.push_enabled) throw new ForbiddenException();
+        let previousRegistrationId: string | undefined;
+        if (d.previousHandle) {
+          const [previous] = await tx.$queryRaw<{ id: string }[]>`
+            SELECT registration_id AS id FROM palito.push_devices WHERE user_id=${p.userId}::uuid
+              AND project_id IS NOT DISTINCT FROM ${projectId}::uuid
+              AND encode(sha256(convert_to(token,'UTF8')), 'hex')=${d.previousHandle} FOR UPDATE`;
+          if (!previous) throw new NotFoundException();
+          previousRegistrationId = previous.id;
+        }
         const data = {
           userId: p.userId,
           spoken: d.spoken,
+          registrationId: randomUUID(),
+          projectId,
           updatedAt: new Date(),
         };
         await tx.pushDevice.upsert({
@@ -1006,8 +1020,11 @@ export class CareService {
           update: data,
           create: { ...data, token: d.token },
         });
+        if (previousRegistrationId && d.previousHandle !== handle) {
+          await tx.pushDevice.deleteMany({ where: { registrationId: previousRegistrationId } });
+        }
       }
-      return { enabled: d.enabled, handle: createHash("sha256").update(d.token).digest("hex") };
+      return { enabled: d.enabled, handle };
     });
   }
   revokeDevice(p: AccountPrincipal, key: string | undefined, handle: string) {

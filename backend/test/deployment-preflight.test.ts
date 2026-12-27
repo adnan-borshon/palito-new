@@ -106,12 +106,18 @@ test('M10 DEPLOYMENT_TIER separates development, test, staging pilot, and produc
   assert.equal(prodCfg.AREA_ALERTS_ENABLED, false);
   assert.equal(prodCfg.BANGLA_VOICE_ENABLED, false);
   assert.equal(prodCfg.PUSH_PILOT_ENABLED, false);
+  assert.equal(prodCfg.PUSH_PROVIDER, 'disabled');
+  const expo = { PUSH_PROVIDER: 'expo', EXPO_ACCESS_TOKEN: 'synthetic-only',
+    EXPO_PUSH_PROJECT_ID: '50000000-0000-4000-8000-000000000022' };
+  assert.equal(loadConfig({ ...validProductionEnv, ...expo }).PUSH_PROVIDER, 'expo');
+  assert.throws(() => loadConfig({ ...validProductionEnv, ...expo, EXPO_PUSH_PROJECT_ID: undefined }), /Expo push/);
+  assert.throws(() => loadConfig({ ...validProductionEnv, ...expo, NOTIFICATION_CHANNEL_MODE: 'sandbox' }), /Expo push/);
 });
 
-test('deployment preflight enforces the immutable 20-migration SHA-256 manifest and blocks destructive or privileged DDL', () => {
+test('deployment preflight enforces the immutable 21-migration SHA-256 manifest and blocks destructive or privileged DDL', () => {
   const verified = verifyMigrationHistory(realMigrationsDir);
-  assert.equal(verified.migrationCount, 20);
-  assert.equal(verified.verifiedIds.length, 20);
+  assert.equal(verified.migrationCount, 21);
+  assert.equal(verified.verifiedIds.length, 21);
   assert.equal(verified.strategy, 'expand-backfill-contract-forward-repair');
 
   const tempRoot = mkdtempSync(join(tmpdir(), 'palito-m10-migrations-'));
@@ -126,7 +132,7 @@ test('deployment preflight enforces the immutable 20-migration SHA-256 manifest 
       writeFileSync(join(targetDir, 'migration.sql'), content, 'utf8');
     }
 
-    assert.equal(verifyMigrationHistory(tempRoot).migrationCount, 20);
+    assert.equal(verifyMigrationHistory(tempRoot).migrationCount, 21);
 
     const lastSqlPath = join(
       tempRoot,
@@ -180,7 +186,7 @@ test('M10 verifyDeploymentPreflight enforces least-privilege runtime/migrator cr
   });
   assert.equal(stagingReport.ready, true);
   assert.equal(stagingReport.tier, 'staging');
-  assert.equal(stagingReport.migrationCount, 20);
+  assert.equal(stagingReport.migrationCount, 21);
   assert.ok(!JSON.stringify(stagingReport).includes('staging-runtime-secret-99'));
 
   const prodMigrationEnv: NodeJS.ProcessEnv = {

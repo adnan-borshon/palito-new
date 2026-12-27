@@ -32,6 +32,7 @@ import { AdminWorkspace } from "@palito/shared/admin-workspace";
 import { colors } from "@/theme";
 import { WorkspaceActions, WorkspaceHeader, WorkspaceOverview, WorkspaceRecords } from "../workspace-layout.native";
 const PushDevice = lazy(() => import("./push.native"));
+const PushRefresh = lazy(() => import("./push.native").then((module) => ({ default: module.PushRefresh })));
 const ConsultationVideo = lazy(() => import("./consultation-video.native"));
 const VoicePanel = lazy(() => import("./voice.native"));
 const DictationButton = lazy(() =>
@@ -366,6 +367,9 @@ export default function CareScreen({
         <Text style={styles.text}>এই তালিকা খালি · No records to show.</Text>
       )}
       <WorkspaceActions actions={view.actions} busy={view.busy} />
+      {!operations && view.profile?.features?.push && (
+        <Suspense fallback={null}><PushRefresh workspace={workspace} userId={view.profile.userId} /></Suspense>
+      )}
       {view.profile?.features?.push &&
         view.form?.fields.some((f) => f.key === "pushEnabled") && (
           <Suspense fallback={null}>

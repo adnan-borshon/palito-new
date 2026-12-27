@@ -1828,8 +1828,12 @@ export class CareWorkspace {
       },
     );
   }
-  async registerPhone(token: string, spoken: boolean, enabled: boolean) {
-    return this.write<{handle:string}>("/me/push-device", { token, spoken, enabled });
+  async registerPhone(token: string, spoken: boolean, projectId: string, previousHandle?: string) {
+    return this.write<{ handle: string }>("/me/push-device", { token, spoken, enabled: true, projectId, previousHandle });
+  }
+
+  async revokePhone(handle: string) {
+    await this.write("/me/push-device/revoke", { handle });
   }
   async spokenNavigation(command: string) {
     if (!this.view.profile?.features?.voice || this.view.form) return;
@@ -2409,42 +2413,32 @@ export class CareWorkspace {
     const prefs = await this.request<CareNotificationPrefs>(
       "/me/notification-preferences",
     );
+    const mobilePush = this.view.profile?.features?.push === true;
     this.form(
-      this.view.profile?.features?.push
-        ? "বিজ্ঞপ্তি পছন্দ · Notification preferences"
-        : "বিজ্ঞপ্তি পছন্দ · Notification preferences (SMS/Push simulated in M5)",
+      "বিজ্ঞপ্তি পছন্দ · Notification preferences",
       [
         f(
           "inAppEnabled",
-          "In-app notifications enabled",
+          "Palito ইনবক্স · In-app notifications",
           String(prefs.inAppEnabled),
           "check",
           true,
         ),
-        f(
-          "smsEnabled",
-          "SMS notifications opt-in (simulated adapter; no live SMS sent)",
-          String(prefs.smsEnabled),
-          "check",
-          true,
-        ),
-        f(
+        ...(mobilePush ? [f(
           "pushEnabled",
-          this.view.profile?.features?.push
-            ? "মোবাইল বিজ্ঞপ্তি · Enable mobile push, then register this phone"
-            : "Push notifications opt-in (simulated adapter; no live push sent)",
+          "মোবাইল বিজ্ঞপ্তি · Mobile push and its inbox messages",
           String(prefs.pushEnabled),
           "check",
           true,
-        ),
+        )] : []),
       ],
       async (v) => {
         await this.write(
           "/me/notification-preferences",
           {
             inAppEnabled: v.inAppEnabled === "true",
-            smsEnabled: v.smsEnabled === "true",
-            pushEnabled: v.pushEnabled === "true",
+            smsEnabled: prefs.smsEnabled,
+            pushEnabled: mobilePush ? v.pushEnabled === "true" : prefs.pushEnabled,
             consentVersion: "notify-v1",
           },
           prefs.version,

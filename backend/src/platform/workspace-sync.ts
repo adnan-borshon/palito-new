@@ -84,7 +84,7 @@ export class WorkspaceSyncController {
       memberships.map(member => member.role + ':' + member.organizationId).sort(),
       accessScopes,
       config.CALVES_ENABLED, config.VACCINES_ENABLED, config.AREA_ALERTS_ENABLED,
-      config.PARTNERSHIPS_ENABLED, config.EXTENSIONS_SANDBOX_ENABLED, config.PUSH_PILOT_ENABLED,
+      config.PARTNERSHIPS_ENABLED, config.EXTENSIONS_SANDBOX_ENABLED, config.PUSH_PILOT_ENABLED, config.PUSH_PROVIDER,
       config.AI_ADVISORY_PROVIDER,
       config.CONSULTATION_VIDEO_PROVIDER,
     ]);

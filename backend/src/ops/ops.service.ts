@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { Prisma } from "../generated/prisma/client.js";
 import type { AccountPrincipal } from "../identity/accounts.js";
 import { administrator } from "../identity/staff.js";
-import { APP_CONFIG, type AppConfig } from "../platform/config.js";
+import { APP_CONFIG, pushEnabled, type AppConfig } from "../platform/config.js";
 import { evaluatePilotOperationalHealth } from "../platform/deployment-preflight.js";
 import { DatabaseService } from "../platform/database.js";
 import { ADVISORY_TOPIC } from "../extensions/vet-advisory.js";
@@ -252,6 +252,7 @@ export class OpsService {
           },
         });
         if (updated.count !== 1) throw new ConflictException();
+        if (!dto.pushEnabled) await tx.pushDevice.deleteMany({ where: { userId: p.userId } });
         return {
           userId: p.userId,
           inAppEnabled: dto.inAppEnabled,
@@ -402,6 +403,12 @@ export class OpsService {
         deadLetter,
         staleLeases,
       };
+      const pushReceipts = pushEnabled(this.config) ? await tx.pushTicket.groupBy({
+        by: ["receiptStatus", "receiptError"], _count: { _all: true },
+        where: { projectId: this.config.PUSH_PROVIDER === "expo" ? this.config.EXPO_PUSH_PROJECT_ID! : null,
+          sentAt: { gte: new Date(now.getTime() - 48 * 3_600_000) } },
+        orderBy: [{ receiptStatus: "asc" }, { receiptError: "asc" }],
+      }) : null;
       return {
         status: "ok",
         measuredAt: now.toISOString(),
@@ -412,6 +419,7 @@ export class OpsService {
         financeSandboxEnabled: this.config.FINANCE_SANDBOX_ENABLED,
         extensionsSandboxEnabled: this.config.EXTENSIONS_SANDBOX_ENABLED,
         outbox,
+        pushReceipts: pushReceipts?.map(row => ({ status: row.receiptStatus, error: row.receiptError, count: row._count._all })) ?? null,
         pilotEvaluation: evaluatePilotOperationalHealth({
           tier: this.config.DEPLOYMENT_TIER,
           workerEnabled: this.config.WORKER_ENABLED,

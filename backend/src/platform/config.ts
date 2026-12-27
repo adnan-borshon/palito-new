@@ -25,7 +25,9 @@ const schema = z.object({
   FIREBASE_PROJECT_ID: z.string().regex(/^[a-z][a-z0-9-]{4,62}$/).default('demo-palito'),
   WEB_ORIGIN: origin.default('http://localhost:3000'),
   PUSH_PILOT_ENABLED:z.enum(['true','false']).default('false').transform(value=>value==='true'),
-  EXPO_ACCESS_TOKEN:z.string().min(12).optional(),
+  PUSH_PROVIDER:z.enum(['disabled','expo']).default('disabled'),
+  EXPO_ACCESS_TOKEN:z.string().regex(/^\S{12,512}$/).optional(),
+  EXPO_PUSH_PROJECT_ID:z.uuid().optional(),
   CALVES_ENABLED: z.enum(['true','false']).default('false').transform(value=>value==='true'),
   VACCINES_ENABLED: z.enum(['true','false']).default('false').transform(value=>value==='true'),
   AREA_ALERTS_ENABLED: z.enum(['true','false']).default('false').transform(value=>value==='true'),
@@ -108,6 +110,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   if (config.PUSH_PILOT_ENABLED && (!config.EXPO_ACCESS_TOKEN || deploymentTier === 'production' || config.NOTIFICATION_CHANNEL_MODE === 'sandbox')) {
     throw new ConfigurationError('Push pilot requires explicit credentials and a non-production, non-simulated tier');
   }
+  if (config.PUSH_PROVIDER === 'expo' && (!config.EXPO_ACCESS_TOKEN || !config.EXPO_PUSH_PROJECT_ID ||
+    config.AUTH_MODE === 'disabled' || config.PUSH_PILOT_ENABLED || config.NOTIFICATION_CHANNEL_MODE === 'sandbox')) {
+    throw new ConfigurationError('Expo push requires a project ID, access token, authenticated accounts and exclusive live configuration');
+  }
   if (config.NODE_ENV === 'production' && !['staging', 'production'].includes(deploymentTier)) {
     throw new ConfigurationError('Production NODE_ENV allows only staging or production DEPLOYMENT_TIER');
   }
@@ -147,4 +153,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     }
   }
   return Object.freeze({ ...config, DEPLOYMENT_TIER: deploymentTier, CORS_ORIGINS: Object.freeze(config.CORS_ORIGINS) });
+}
+
+export function pushEnabled(config: AppConfig) {
+  return config.PUSH_PROVIDER === 'expo' || config.PUSH_PILOT_ENABLED;
 }

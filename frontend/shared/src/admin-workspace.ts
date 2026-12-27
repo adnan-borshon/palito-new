@@ -61,7 +61,8 @@ export class AdminWorkspace extends CareWorkspace {
       switch (section) {
         case "overview": {
           const [health, dead] = await Promise.all([
-            read<{ deploymentTier: string; workerEnabled: boolean; outbox: Record<string, number> }>("/admin/system-health"),
+            read<{ deploymentTier: string; workerEnabled: boolean; outbox: Record<string, number>;
+              pushReceipts?: { status: string; error: string | null; count: number }[] | null }>("/admin/system-health"),
             read<CarePage<DeadLetter>>(`/admin/outbox/dead-letter${query}`),
           ]);
           nextCursor = dead.nextCursor;
@@ -73,7 +74,11 @@ export class AdminWorkspace extends CareWorkspace {
               ...Object.entries(health.outbox).map(([label, count]) => `${label}: ${count}`),
             ],
             actions: [],
-          }, ...dead.items.map((job) => ({
+          }, ...(health.pushReceipts?.length ? [{
+            id: "push-receipts", title: "মোবাইল বিজ্ঞপ্তি · Push receipts in the last 48 hours",
+            lines: health.pushReceipts.map(row => `${row.status === "HANDED_OFF" ? "Accepted by the phone provider" : row.status}${row.error ? ` · ${row.error}` : ""} · ${row.count}`),
+            actions: [],
+          }] : []), ...dead.items.map((job) => ({
             id: job.id,
             title: job.topic,
             lines: [`Attempts: ${job.attempts}`, job.lastErrorCode ?? "Failed"],

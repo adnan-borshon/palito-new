@@ -180,7 +180,7 @@ test("care workspace loads notifications, updates notify-v1 preferences, and mar
   const calls: { path: string; method?: string; version?: number; body?: unknown }[] = [];
   let prefs = {
     inAppEnabled: true,
-    smsEnabled: false,
+    smsEnabled: true,
     pushEnabled: false,
     consentVersion: "notify-v1",
     version: 1,
@@ -255,7 +255,8 @@ test("care workspace loads notifications, updates notify-v1 preferences, and mar
 
   await workspace.act(() => workspace.preferencesForm());
   assert.ok(workspace.view.form);
-  await workspace.submit({ inAppEnabled: "true", smsEnabled: "true", pushEnabled: "false" });
+  assert.deepEqual(workspace.view.form.fields.map(field => field.key), ["inAppEnabled"]);
+  await workspace.submit({ inAppEnabled: "true" });
   const patchCall = calls.find((c) => c.path === "/me/notification-preferences" && c.method === "PATCH");
   assert.ok(patchCall);
   assert.equal(patchCall.version, 1);

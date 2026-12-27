@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { pushHandle, pushRegistrationStorage } from '../care/push-registration.native';
 import { randomUUID } from 'expo-crypto';
 import { Link } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -57,14 +57,14 @@ export default function IdentityScreen() {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2500);
     try {
-      const handle = await AsyncStorage.getItem('palito.push.handle');
+      const handle = pushHandle(await pushRegistrationStorage.read());
       if (!handle) return;
       await api('/me/push-device/revoke', {
         method: 'POST', signal: controller.signal,
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
         body: JSON.stringify({handle}),
       });
-      await AsyncStorage.removeItem('palito.push.handle');
+      await pushRegistrationStorage.clear();
     } finally { clearTimeout(timer); }
   }
   async function act(work: () => Promise<void>) {

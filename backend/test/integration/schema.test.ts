@@ -83,7 +83,7 @@ after(async () => {
 
 test('clean official migrations and idempotent synthetic seed expose typed Prisma data with exact money/date values', async () => {
   const rows=await migrator.query('SELECT migration_name FROM palito._prisma_migrations ORDER BY migration_name');
-  assert.equal(rows.rowCount,20); assert.equal(await prisma.user.count(),4);
+  assert.equal(rows.rowCount,21); assert.equal(await prisma.user.count(),4);
   const animal=await prisma.animal.findUniqueOrThrow({where:{id:ids.animalA}});
   assert.equal(animal.estimateMinor,14000000n); assert.equal(animal.birthDate.toISOString(),'2020-01-01T00:00:00.000Z');
   assert.equal(animal.weightKg.toFixed(3),'450.000');
@@ -710,6 +710,11 @@ test('M6 lending & ledger sandbox: maker/checker valuations, redacted risk, 70% 
 
 test('M7 insurance & claim settlement sandbox: policy enrollment, confirmed premium, incident coverage, vet referral/opinion, maker/checker decision, deceased animal borrowing block & debt-first settlement',async()=>{
  const {insuranceScenario}=await import('./insurance.scenario.js');await insuranceScenario(prisma,urls(databaseName));
+});
+
+test('Expo push consent, submission retries, receipt recovery and scoped revocation use PostgreSQL', async t => {
+  const { pushScenario } = await import('./push.scenario.js');
+  await pushScenario(prisma, urls(databaseName), t);
 });
 
 test('Physical sensor enrollment, HTTP telemetry, alerts, disconnect and ownership transfer use PostgreSQL', async () => {

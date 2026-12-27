@@ -6,6 +6,8 @@ On disposable PostgreSQL 18.7, the clean install and the upgrade and drift check
 
 A local backup and restore verified all 20 migration rows, one sensor, two binding records, two readings, one maintenance alert and its outbox and delivery records. The restored snapshot matched the source hashes for those tables and preserved runtime-role restrictions.
 
+The final focused regression passed the physical and existing sandbox telemetry scenarios. It checked that a sandbox read excludes physical data and a legacy device alert is suppressed in physical mode. Across the runs, 25 PostgreSQL integration checks and 132 workspace tests passed. The mobile suite passed when run separately with its existing timeouts. Workspace lint, type checking, and the backend and Next.js production builds passed. The Android and iOS Expo JavaScript exports both contained the sensor pairing screen. Signed mobile builds and physical hardware acceptance remain release gates.
+
 The [sensor runbook](runbook.md#physical-livestock-sensors) records the gateway contract and the required acceptance on a compatible physical sensor. Operator policy, clinical thresholds and approved hardware measurements remain release requirements.
 
 # Private object storage checkpoint · 2026-12-27

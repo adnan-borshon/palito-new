@@ -1,13 +1,13 @@
-import { createHash } from "node:crypto";
 import { Inject, Injectable, type OnApplicationShutdown } from "@nestjs/common";
 import type { Logger } from "pino";
 import { Prisma } from "../generated/prisma/client.js";
-import { APP_CONFIG, type AppConfig } from "../platform/config.js";
+import { APP_CONFIG, pushEnabled, type AppConfig } from "../platform/config.js";
 import { DatabaseService } from "../platform/database.js";
 import { APP_LOGGER } from "../platform/logger.js";
 import { PRIVATE_FILE_STORE_TOPIC, PrivateFileStorage } from "../platform/private-file-storage.js";
 import { ADVISORY_QUEUE_MS, ADVISORY_TIMEOUT_MS, ADVISORY_TOPIC, finishAdvisory, requestAdvisory } from "../extensions/vet-advisory.js";
 import { closeIneligibleVideoRooms, revokeVideoRoom, VIDEO_ROOM_CLOSED } from "../care/consultation-video.js";
+import { ExpoPushDelivery } from "./expo-push.js";
 import {
   computeBackoffMs,
   dhakaDateString,
@@ -43,6 +43,7 @@ export class OutboxWorkerService implements OnApplicationShutdown {
   private stopped = false;
   private cycleInFlight = false;
   private readonly privateFiles: PrivateFileStorage;
+  private readonly push: ExpoPushDelivery;
 
   constructor(
     private readonly db: DatabaseService,
@@ -50,6 +51,7 @@ export class OutboxWorkerService implements OnApplicationShutdown {
     @Inject(APP_LOGGER) private readonly logger: Logger,
   ) {
     this.privateFiles = new PrivateFileStorage(config);
+    this.push = new ExpoPushDelivery(db, config);
   }
 
   startBackgroundLoop(workerId = "palito-worker-loop"): void {
@@ -639,7 +641,7 @@ export class OutboxWorkerService implements OnApplicationShutdown {
     const inAppAllowed =
       copy.urgent || (recipient.notificationPreference?.inAppEnabled ?? true);
     const pushAllowed =
-      this.config.PUSH_PILOT_ENABLED &&
+      pushEnabled(this.config) &&
       recipient.notificationPreference?.pushEnabled === true;
     if (!inAppAllowed && !pushAllowed) {
       return `suppressed-preference:${item.dedupeKey}`;
@@ -664,87 +666,14 @@ export class OutboxWorkerService implements OnApplicationShutdown {
       return `superseded:${item.dedupeKey}`;
     }
 
-    if (inAppAllowed)
-      await this.db.prisma.notification.createMany({
-        data: [
-          {
-            recipientId,
-            category: copy.category,
-            title: copy.title,
-            body: copy.body,
-            linkKind: linkKind ?? null,
-            linkId: linkId ?? null,
-            dedupeKey: item.dedupeKey,
-            createdAt: now,
-          },
-        ],
-        skipDuplicates: true,
-      });
+    await this.db.prisma.notification.createMany({
+      data: [{ recipientId, category: copy.category, title: copy.title, body: copy.body,
+        linkKind: linkKind ?? null, linkId: linkId ?? null, dedupeKey: item.dedupeKey, createdAt: now }],
+      skipDuplicates: true,
+    });
 
-    if (pushAllowed) {
-      const devices = await this.db.prisma.pushDevice.findMany({
-        where: {
-          userId: recipientId,
-          updatedAt: { gte: new Date(now.getTime() - 30 * 86400000) },
-        },
-        orderBy: { updatedAt: "desc" },
-        take: 5,
-      });
-      for (const device of devices) {
-        const deviceHash = createHash("sha256")
-          .update(device.token)
-          .digest("hex");
-        if (
-          await this.db.prisma.pushTicket.findUnique({
-            where: { eventId_deviceHash: { eventId: item.id, deviceHash } },
-          })
-        )
-          continue;
-        const sound = device.spoken
-          ? item.topic === "AREA_WARNING"
-            ? "area"
-            : "notice"
-          : "default";
-        const response = await fetch("https://exp.host/--/api/v2/push/send", {
-          method: "POST",
-          signal: AbortSignal.timeout(5000),
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: "Bearer " + this.config.EXPO_ACCESS_TOKEN,
-          },
-          body: JSON.stringify({
-            to: device.token,
-            title: "পালিতো",
-            body:
-              item.topic === "AREA_WARNING"
-                ? "এলাকায় রোগের সতর্কতা আছে।"
-                : "নতুন বার্তা দেখতে পালিতো খুলুন।",
-            data: { route: "inbox" },
-            sound: sound === "default" ? sound : sound + ".wav",
-            channelId: "palito-" + sound,
-            ttl: 3600,
-            collapseId: createHash("sha256").update(item.dedupeKey).digest("hex"),
-          }),
-        });
-        if (!response.ok) throw new Error("PUSH_UNAVAILABLE");
-        const result = (await response.json()) as {
-          data?: { status: string; id?: string; details?: { error?: string } };
-        };
-        if (result.data?.details?.error === "DeviceNotRegistered") {
-          await this.db.prisma.pushDevice.deleteMany({
-            where: { token: device.token, userId: recipientId },
-          });
-          continue;
-        }
-        if (result.data?.status !== "ok" || !result.data.id)
-          throw new Error("PUSH_REJECTED");
-        await this.db.prisma.pushTicket.createMany({
-          data: [{ eventId: item.id, deviceHash, ticket: result.data.id }],
-          skipDuplicates: true,
-        });
-      }
-    }
-    return `${this.config.NOTIFICATION_CHANNEL_MODE}:${item.dedupeKey}`;
+    if (pushAllowed) await this.push.send(item, recipientId, now);
+    return `${pushAllowed ? "notification-with-push" : this.config.NOTIFICATION_CHANNEL_MODE}:${item.dedupeKey}`;
   }
 
   /**
@@ -829,6 +758,7 @@ export class OutboxWorkerService implements OnApplicationShutdown {
     const expiredFilesRemoved = await this.cleanupExpiredFiles(workerId, now);
     await this.queuePrivateFileBackfill(now);
     const batch = await this.processBatch(workerId, { now });
+    await this.push.reconcile(now).catch(() => this.logger.warn({ event: "push_receipts_unavailable" }));
     return {
       ...reminders,
       alertsEscalated,

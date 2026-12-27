@@ -1,4 +1,4 @@
-import { APP_CONFIG, type AppConfig } from '../platform/config.js';
+import { APP_CONFIG, pushEnabled, type AppConfig } from '../platform/config.js';
 import { Inject, Body, Controller, Delete, Get, Post, Req, Res, ForbiddenException } from '@nestjs/common';
 import { IsIn, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import type { Request, Response } from 'express';
@@ -35,6 +35,7 @@ export class IdentityController {
     await this.db.prisma.$transaction(async tx=>{
       await tx.user.update({where:{id:request.principal.userId},data:{tokensRevokedAfter:new Date()}});
       await tx.webSession.updateMany({where:{firebaseUid:identity.uid,revokedAt:null},data:{revokedAt:new Date()}});
+      await tx.pushDevice.deleteMany({where:{userId:request.principal.userId}});
       await tx.identityAudit.create({data:{actorId:request.principal.userId,subjectId:request.principal.userId,action:'ALL_SESSIONS_REVOKED'}});
     });
     await this.firebase.revoke(identity.uid); return { signedOut: true };
@@ -46,7 +47,7 @@ export class IdentityController {
   @Get('me') me(@Req() request: AuthRequest) { const { firebaseUid: _uid, ...safe } = request.principal; void _uid;
     const c = this.config;
     return { ...safe, features: {
-      push:c.PUSH_PILOT_ENABLED, calves: c.CALVES_ENABLED, vaccines: c.VACCINES_ENABLED, alerts: c.AREA_ALERTS_ENABLED,
+      push: pushEnabled(c), calves: c.CALVES_ENABLED, vaccines: c.VACCINES_ENABLED, alerts: c.AREA_ALERTS_ENABLED,
       partnerships: c.PARTNERSHIPS_ENABLED, voice: c.BANGLA_VOICE_ENABLED,
       financeSandbox: c.FINANCE_SANDBOX_ENABLED,
       extensionsSandbox: c.EXTENSIONS_SANDBOX_ENABLED,

@@ -1,6 +1,6 @@
 # Palito backend review
 
-For M11–M16 development, read [the livestock pilot guide](livestock-pilot.md). The current manifest contains 20 migrations, including the nine reviewed at M10.
+For M11–M16 development, read [the livestock pilot guide](livestock-pilot.md). The current manifest contains 21 migrations, including the nine reviewed at M10.
 
 M5 (jobs, reminders & recovery), M6 (financial foundation & lending sandbox), M7 (insurance & claim settlement sandbox), M8 (telemetry/AI/calls/commerce/admin extensions), M9 (system QA & security matrix), and M10 (deployment preparation & controlled pilot readiness) are implemented for review after verified M4. Read [current progress](progress.md), [deployment & pilot M10](deployment-pilot-m10.md), [QA & security M9](qa-security-m9.md), [extensions M8](extensions-m8.md), [insurance M7](insurance-m7.md), [lending M6](lending-m6.md), [ops M5](ops-m5.md), [healthcare](healthcare.md), [identity](identity.md) and [runnable setup](../../backend/README.md). No production deployment/migration, merge, paid activation, real money transfer, or real OTP campaign is included.
 
@@ -14,6 +14,7 @@ The website and Expo app use verified sign-in and PostgreSQL-backed workspaces. 
 - M23 video consultations use a separately configured LiveKit Cloud project. The website and native app offer video on eligible visits for the assigned farmer and veterinarian. See the [video runbook](runbook.md#livekit-video-consultations).
 - M23 private uploads can use S3-compatible storage after the worker verifies each object. PostgreSQL-backed and migrated uploads share the same authenticated download paths. Follow the [private storage runbook](runbook.md#private-object-storage).
 - M23 physical telemetry uses a versioned HTTPS gateway contract and the signed-in farmer's animal passport. Follow the [physical sensor runbook](runbook.md#physical-livestock-sensors).
+- M23 mobile push can use an approved Expo project with authenticated device registration, receipt tracking and scoped token revocation. Follow the [mobile push runbook](runbook.md#mobile-push-notifications).
 - M10 adds `DEPLOYMENT_TIER` separation (`development | test | staging | production`), immutable 9-migration `SHA-256` preflight verification (`npm run preflight:deploy --workspace @palito/backend`), automated rollback trigger evaluation (`evaluatePilotOperationalHealth`), and the pilot readiness matrix ([deployment-pilot-m10.md](deployment-pilot-m10.md)).
 
 | Document | Purpose |

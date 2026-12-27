@@ -655,6 +655,8 @@ model PushDevice {
  userId String @map("user_id") @db.Uuid
  spoken Boolean
  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+ registrationId String @unique @default(dbgenerated("gen_random_uuid()")) @map("registration_id") @db.Uuid
+ projectId String? @map("project_id") @db.Uuid
  user User @relation(fields:[userId],references:[id],onDelete:NoAction,onUpdate:NoAction)
  @@index([userId], map:"push_recipient")
  @@map("push_devices")
@@ -664,7 +666,14 @@ model PushDevice {
 model PushTicket {
  eventId String @map("event_id") @db.Uuid
  deviceHash String @map("device_hash")
- ticket String
+ ticket String?
+ registrationId String? @map("registration_id") @db.Uuid
+ projectId String? @map("project_id") @db.Uuid
+ receiptStatus String @default("UNTRACKED") @map("receipt_status") @db.VarChar(20)
+ receiptError String? @map("receipt_error") @db.VarChar(48)
+ sentAt DateTime? @map("sent_at") @db.Timestamptz(3)
+ nextReceiptAt DateTime? @map("next_receipt_at") @db.Timestamptz(3)
+ receiptCheckedAt DateTime? @map("receipt_checked_at") @db.Timestamptz(3)
  event OutboxEvent @relation(fields:[eventId],references:[id],onDelete:NoAction,onUpdate:NoAction)
  @@id([eventId,deviceHash])
  @@map("push_tickets")
