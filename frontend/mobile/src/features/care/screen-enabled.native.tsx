@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
@@ -213,10 +213,12 @@ function EntryForm({
 }
 export default function CareScreen({
   operations = false,
+  inboxOnly = false,
 }: {
   operations?: boolean;
+  inboxOnly?: boolean;
 }) {
-  const [view, setView] = useState<CareView>(careInitialView);
+  const [view, setView] = useState<CareView>(() => careInitialView(inboxOnly));
   const scroll = useRef<ScrollViewInstance>(null);
   const [workspace] = useState(
     () =>
@@ -224,10 +226,9 @@ export default function CareScreen({
         transport,
         randomUUID,
         (v) => setView(v),
+        inboxOnly,
       ),
   );
-  const { inbox } = useLocalSearchParams<{ inbox?: string }>();
-  const opened = useRef<string | undefined>(undefined);
   const picking = useRef(false);
   useFocusEffect(
     useCallback(() => {
@@ -236,18 +237,7 @@ export default function CareScreen({
         AppState.currentState !== "inactive";
       const load = () => {
         if (active() && !picking.current && !workspace.view.videoCall && getAuth().currentUser)
-          void workspace.act(async () => {
-            await workspace.home();
-            if (
-              !operations &&
-              inbox &&
-              opened.current !== inbox &&
-              workspace.view.profile?.features?.push
-            ) {
-              await workspace.notifications();
-              opened.current = inbox;
-            }
-          });
+          void workspace.act(() => workspace.home());
       };
       const unsubscribe = onAuthStateChanged(getAuth(), () => {
         workspace.clear();
@@ -266,7 +256,7 @@ export default function CareScreen({
         clearInterval(interval);
         workspace.clear();
       };
-    }, [workspace, inbox, operations]),
+    }, [workspace]),
   );
   const call = view.videoCall;
   useEffect(() => {
@@ -335,15 +325,16 @@ export default function CareScreen({
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
     >
-      <WorkspaceHeader area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={controlsDisabled}
+      <WorkspaceHeader area={operations ? "operations" : inboxOnly ? "inbox" : "care"} profile={view.profile} title={view.title} busy={controlsDisabled}
         refresh={{
-          label: operations ? "তথ্য আনুন · Refresh administration" : "তথ্য আনুন · Load / refresh care",
+          label: operations ? "তথ্য আনুন · Refresh administration" :
+            inboxOnly ? "তথ্য আনুন · Refresh inbox" : "তথ্য আনুন · Load / refresh care",
           run: () => void workspace.refresh(),
         }}
       />
       {view.paused && <Text accessibilityRole="alert" style={styles.text}>{SYNC_PAUSED}</Text>}
       <WorkspaceActions actions={urgentActions} busy={controlsDisabled} />
-      {view.profile && !operations && (
+      {view.profile && !operations && !inboxOnly && (
         <View accessibilityRole="tablist" style={styles.sections}>
           {careSections.map((section) => {
             const selected = view.section === section.id;
@@ -387,7 +378,7 @@ export default function CareScreen({
           <VoicePanel
             view={view}
             workspace={workspace}
-            operations={operations}
+            operations={operations || inboxOnly}
           />
         </Suspense>
       )}

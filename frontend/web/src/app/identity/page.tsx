@@ -5,7 +5,8 @@ import { RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationRes
 import { api, csrf, firebaseAuth, IdentityRequestError } from '@/lib/firebase';
 import { asciiDigits, CODE_RESEND_WAIT_MS, farmerPhone, invalidFarmerCode, invalidFarmerPhone, phoneVerificationMessage } from '@palito/shared/farmer-auth';
 
-type Profile = { features?:{alerts?:boolean;partnerships?:boolean;financeSandbox?:boolean}; displayName: string; locale: string; memberships: { role: string }[] };
+import type { Profile } from '@palito/shared/profile';
+import { ProfileSettings } from './profile-settings';
 export default function IdentityPage() {
   const [phone, setPhone] = useState(''); const [code, setCode] = useState('');
   const [mode, setMode] = useState<'login' | 'signup' | 'activate'>('login');
@@ -123,12 +124,14 @@ export default function IdentityPage() {
       <Link href="/identity/staff">Staff invitation / MFA sign-in</Link>
     </nav>
     <h1 className="text-2xl font-bold">পালিতো · {profile ? 'My account' : 'Palito sign-in'}</h1>
-    {checking ? <p role="status">অপেক্ষা করুন · Checking sign-in…</p> : profile ? <><p>স্বাগতম · Welcome, {profile.displayName}</p>
+    {checking ? <p role="status">অপেক্ষা করুন · Checking sign-in…</p> : profile ? <><p className="wrap-anywhere">{profile.locale === 'en' ? 'Welcome' : 'স্বাগতম · Welcome'}, {profile.displayName}</p>
       <nav className="flex flex-wrap gap-4" aria-label="Verified dashboards">
+        <Link href="/inbox">{profile.locale === "en" ? "Inbox & support" : "বিজ্ঞপ্তি ও সহায়তা · Inbox & support"}</Link>
         {administrator && <Link href="/operations">প্রশাসন · Administration dashboard</Link>}
         {(!roles.length || roles.includes('VET') || profile?.features?.alerts || profile?.features?.partnerships) && <Link href="/care">খামার ও চিকিৎসা · Farm & care</Link>}
         {profile.features?.financeSandbox && <Link href="/finance">{financeStaff ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace' : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}</Link>}
       </nav>
+      <ProfileSettings key={profile.userId} profile={profile} update={setProfile} busy={busy} />
       <button disabled={busy} onClick={() => void act(logout)}>সাইন আউট · Sign out</button></> : <>
       {connectionError && !sentPhone && <button disabled={busy} onClick={() => {
         setConnectionError(false); setMessage(''); setChecking(true); setRestore(restore + 1);

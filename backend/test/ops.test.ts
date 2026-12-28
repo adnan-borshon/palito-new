@@ -153,6 +153,12 @@ test("HTTP harness requires authentication for all M5 notification, adherence, a
       })
       .expect(401);
     await request(server).get("/api/v1/notifications").expect(401);
+    const resource = "00000000-0000-4000-8000-000000000001";
+    await request(server).get("/api/v1/me/support-requests").expect(401);
+    await request(server).get("/api/v1/me/support-requests/" + resource).expect(401);
+    await request(server).get("/api/v1/reminders/" + resource).expect(401);
+    await request(server).get("/api/v1/admin/support-requests").expect(401);
+    await request(server).post("/api/v1/admin/support-requests/" + resource + "/reply").expect(401);
     await request(server)
       .post("/api/v1/notifications/read")
       .send({ ids: ["00000000-0000-4000-8000-000000000001"] })

@@ -10,11 +10,11 @@ M0 mapping against main `b31b165bc92f2734776b608aeba241a6b9dd291e`, original `do
 
 | Requirement | Original source (physical PDF pages / plan) | Delivery / backend status | Proposed module/API | Proposed tables | Permission | Planned test / acceptance |
 |---|---|---|---|---|---|---|
-| PAL-ACC-01 | 42,48 | M3: Planned; backend not implemented | PATCH /me/preferences; client locale | users | Self | T-PAL-ACC-01: Bangla default and persisted English on both clients |
+| PAL-ACC-01 | 42,48 | M21 language persistence and advisory preference | PATCH /me/preferences; client locale | users | Self | T-PAL-ACC-01: Bangla default and persisted English on both clients |
 | PAL-ACC-02 | 42,48 | M3: Planned; backend not implemented | Firebase phone SDK; POST /sessions (web) | users | Verified identity | T-PAL-ACC-02: Wrong/expired token, OTP abuse and session exchange denial |
 | PAL-ACC-03 | 28–29; plan | M3: Planned; backend not implemented | GET /me/memberships; demo auth.switch isolated | memberships | Self/approved grants | T-PAL-ACC-03: Role picker cannot create membership; all five roles scoped |
 | PAL-ACC-04 | 42 | M4a: Planned; backend not implemented | POST /farms; POST /animals | farms, animals | F | T-PAL-ACC-04: Resume onboarding; required fields and first animal persist |
-| PAL-ACC-05 | 42; plan | M3: Planned; backend not implemented | PATCH /me; DELETE /sessions/current | users, notification_preferences | Self | T-PAL-ACC-05: Profile allowlist; logout revokes session and clears private caches |
+| PAL-ACC-05 | 42; plan | M21 verified account profile edits | PATCH /me; DELETE /sessions/current | users, notification_preferences | Self | T-PAL-ACC-05: Profile allowlist; logout revokes session and clears private caches |
 | PAL-ACC-06 | 23; plan | Demo-only: Demo-only; no production counterpart | Client scenarios/reset; no production API | None | Isolated demo only | T-PAL-ACC-06: No reset/clock/seed/offline-control endpoint in production |
 | PAL-FARM-01 | 29,36,43 | M4a/M8a: Planned; backend not implemented | GET /farms/:id/summary | animals, alerts, device_bindings | F | T-PAL-FARM-01: Counts derive from scoped current records; stale device status shown |
 | PAL-FARM-02 | 29,36,43 | M4a: Planned; backend not implemented | POST /animals; PATCH /animals/:id | animals, ownership_history | F | T-PAL-FARM-02: Duplicate tag, invalid dates/weight, foreign farm edits denied |
@@ -64,7 +64,7 @@ M0 mapping against main `b31b165bc92f2734776b608aeba241a6b9dd291e`, original `do
 | PAL-LOAN-09 | 32–34 | M7: Planned; backend not implemented | GET /loans/:id/settlements | settlement_allocations, loans | F/B/I linked scope | T-PAL-LOAN-09: Claim and repayment race cannot exceed debt; preserve deceased animal history |
 | PAL-WAL-01 | 29,38,45 | M6/M7: Planned; backend not implemented | GET /me/wallet; GET /payments | ledger_accounts, ledger_entries | Self/authorized org projection | T-PAL-WAL-01: Ledger-derived currency balances; no unsupported withdrawable-money claim |
 | PAL-WAL-02 | 38; plan | M6/M7: Planned; backend not implemented | Idempotency on all financial intent routes | idempotency_records, payment_intents | Actor/operation bound | T-PAL-WAL-02: Same intent/key survives timeout and restart; changed payload conflicts |
-| PAL-NOT-01 | 29–35,38,43 | M5: Planned; backend not implemented | GET /notifications; POST /notifications/read | notifications, outbox_events | Recipient only | T-PAL-NOT-01: Unread/bulk read, linked-record authorization and durable deduplicated delivery |
+| PAL-NOT-01 | 29–35,38,43 | M5 and M21 authenticated inbox and linked records | GET /notifications; POST /notifications/read | notifications, outbox_events | Recipient only | T-PAL-NOT-01: Unread/bulk read, linked-record authorization and durable deduplicated delivery |
 | PAL-ADM-01 | 29,38 | M3/M8e: Planned; backend not implemented | GET /admin/users; POST account-status/membership-decisions | users, memberships, audit_events | A explicit capability | T-PAL-ADM-01: No self-promotion, public role grant or cross-org invitation |
 | PAL-ADM-02 | 34,38; plan | M8e: Planned; backend not implemented | POST/PATCH /content; POST /content/:id/publication | content | A publisher; published read | T-PAL-ADM-02: Draft hidden from farmer; version/audit publication changes |
 | PAL-ADM-03 | 29,34,38 | M8e/M5: Planned; backend not implemented | GET /admin/system-health; GET /admin/audit-events | audit_events, job_attempts | A scoped | T-PAL-ADM-03: Measured service/job status only; sensitive log minimization |

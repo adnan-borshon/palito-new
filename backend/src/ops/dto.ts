@@ -14,6 +14,17 @@ import {
 } from "class-validator";
 import { PageDto } from "../care/dto.js";
 
+export class PreferencesDto {
+  @IsIn(["bn", "en"]) locale!: "bn" | "en";
+}
+
+export class ProfileDto extends PreferencesDto {
+  @IsString()
+  @Matches(/\S/u)
+  @MaxLength(120)
+  displayName!: string;
+}
+
 export class SupportMessageDto {
   @IsString()
   @Matches(/\S/u)

@@ -6,6 +6,12 @@
 
 Domain contracts remain M0 design. M1 implements only GET `/api/v1/health/live`, GET `/api/v1/health/ready` and development-only GET `/api/openapi.json`, with the common validation/error/request-safeguard boundary; no domain routes/DTOs are implemented. M2 adds the database layer, not additional HTTP endpoints. Prefix `/api/v1`. Methods below complement all command mappings in [command inventory](command-inventory.md) and requirement reads in [traceability](requirements-traceability.md). Exact provider DTOs and financial product fields remain gated by [decisions](decisions.md) before their implementation milestone.
 
+## Editing your account
+
+Read `GET /api/v1/me` before opening the profile form. On either profile PATCH, send the returned `profileTag` unchanged as `If-Match` and use a fresh `Idempotency-Key` for each change. Retries of the same submission reuse its key. The server compares the account and revision under a row lock. HTTP 409 requires reloading the current account before saving another change. Web writes require the current CSRF token. Successful responses return `{ "saved": true }`. Refresh `/me` for the confirmed profile and new tag.
+
+A staff member cannot self-rename through a phone login or expired MFA session. The server checks all institution memberships, recorded credentials and account contacts separately from the active role displayed by the client. The profile edit records a `PROFILE_UPDATED` audit event. It cannot link an account, change a phone number, transfer ownership or grant permissions.
+
 ## Support requests
 
 Migration 24 adds a private request and a single final reply. All paths use the authenticated `/api/v1` API. Both writes require `Idempotency-Key` and a nonblank `message` with a maximum of 2,000 characters.
@@ -14,10 +20,21 @@ Migration 24 adds a private request and a single final reply. All paths use the 
 |---|---|
 | `POST /me/support-requests` | Derive the sender from the signed-in account. Return the new request ID. |
 | `GET /me/support-requests` | Show only the caller's questions and replies, newest first. |
+| `GET /me/support-requests/:id` | Open one request for its original sender. Another account receives HTTP 404 even if it is an administrator. |
 | `GET /admin/support-requests` | Active platform administrators receive pending requests oldest first, excluding their own. Omit account identifiers and contact details. |
 | `POST /admin/support-requests/:id/reply` | Recheck administrator membership. Only one reply can close an open request. A conflicting response receives HTTP 409. Replaying the same command returns its original result. |
 
-Lists accept `limit` and `cursor`. A committed change updates the requester
+Answering a request commits an outbox event in the same transaction. Only the recipient and the reference travel in the payload. Normal inbox and push preferences apply. A push tap opens `/inbox` and never supplies a destination URL or account ID.
+
+Lists accept `limit` and `cursor`. A committed change updates the requester's care revision and the operations revision. Replies appear inside the app. The audit metadata and command results exclude the support text. Automatic voice readback skips the question and answer. Users should keep passwords, one-time codes and financial credentials out of messages. Urgent animal visits use the separate booking workflow.
+
+## Inbox and linked records
+
+Use `GET /notifications?limit=25&newestFirst=true` with optional `unreadOnly=true` and a cursor. Results contain notification IDs, category, title, body, link kind, link ID, creation time and read time. Internal delivery keys stay on the server. Only displayed unread IDs are submitted to `POST /notifications/read`. Newly arrived messages outside those IDs remain unread.
+
+The clients accept known link kinds with a valid UUID. `GET /appointments/:id` rechecks the specific visit grant and returns the patient name, tag, clinician name and consent status. `GET /reminders/:id` requires both reminder and current animal ownership. The inbox also opens the authorized prescription, animal passport or support request. Area and sensor alerts open their respective permitted lists. If a record is no longer available, a failed detail read leaves the notice unread. The recipient can still mark it read manually.
+
+## Cross-device workspace refresh
 
 Authenticated `GET /api/v1/sync/revisions` accepts `workspace=care`, `workspace=finance` or `workspace=operations`. The response contains the caller's `userId` and two opaque strings, `access` and `revision`. The endpoint does not accept account IDs, organization IDs or subscription filters. It uses the same authentication guard as the working screens. Operations requires an active administrator context. Finance remains subject to the existing sandbox gate.
 
@@ -55,8 +72,8 @@ A foreground client normally probes every three seconds. Changed revisions reloa
 | DELETE /sessions/current | CSRF header for web; explicit current-session semantics | Clear/revoke current session; logout-all is separate recent-auth action; mobile SDK signs out and clears private cache |
 | GET /me | None | Palito ID, allowed profile, account status, approved capabilities and onboarding progress; never all users |
 | GET /me/memberships | Bounded pagination | Active approved membership contexts only; changing UI context grants nothing |
-| PATCH /me | `name:text(120)`, `district:text(120)` | Self allowlist; no status/role/verification change |
-| PATCH /me/preferences | `locale:"bn"\|"en"` | Self; client may keep anonymous locale without a server account |
+| PATCH /me | `displayName` (1–120 characters) and `locale` (`bn` or `en`) | Current farmer with `profile:rename` only. Farm district and account contact information have separate workflows. |
+| PATCH /me/preferences | `locale` (`bn` or `en`) | Signed-in account, including staff. Only the language changes. |
 | PATCH /me/notification-preferences | Allowed channel booleans and explicit consent version | Self; product-defined urgent operational messages handled separately |
 | POST /farms | `name:text(120)`, `district:text(120)`, `address:text(500)`, `size` positive exact decimal in acres (maps to `areaAcres`) | Create farm/membership for principal; unit documented; return ID/version |
 | PATCH /farms/:id | Same editable fields, `If-Match` | F; cannot change ownership by body field |

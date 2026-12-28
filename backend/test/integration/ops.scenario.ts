@@ -123,6 +123,12 @@ export async function opsScenario(
     const history = (await ops.supportHistory(farmer, { limit: 25 })).items;
     assert.equal(history.length, 1);
     assert.equal(history[0]!.reply, replies[winner]);
+    assert.equal((await ops.supportDetail(farmer, request.id)).reply, replies[winner]);
+    await denied(ops.supportDetail(otherFarmer, request.id), 404);
+    await denied(ops.supportDetail(admin, request.id), 404);
+    const replyEvents = await prisma.outboxEvent.findMany({ where: { topic: "SUPPORT_ANSWERED", aggregateId: request.id } });
+    assert.equal(replyEvents.length, 1);
+    assert.deepEqual(replyEvents[0]!.payload, { recipientId: farmer.userId, linkKind: "support_request", linkId: request.id });
     assert.equal("responderId" in history[0]!, false);
     const audit = await ops.auditEvents(admin, { limit: 25, targetKind: "support_request", targetId: request.id });
     assert.equal(audit.items.length, 2);
@@ -216,6 +222,12 @@ export async function opsScenario(
     const inbox = await ops.listNotifications(farmer, { limit: 25 });
     assert.ok(inbox.items.length >= 2);
     assert.ok(inbox.unreadCount >= 2);
+    const replyNotice = inbox.items.filter(item => item.linkKind === "support_request" && item.linkId === request.id);
+    assert.equal(replyNotice.length, 1);
+    assert.match(replyNotice[0]!.title, /Support replied/);
+    assert.ok(!replyNotice[0]!.body.includes(replies[winner]!));
+    assert.ok(!replyNotice[0]!.body.includes(text));
+    assert.ok(!("dedupeKey" in replyNotice[0]!));
     for (const item of inbox.items) {
       assert.ok(!item.title.includes(sensitiveDiagnosis));
       assert.ok(!item.body.includes(sensitiveDiagnosis));

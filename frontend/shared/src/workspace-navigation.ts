@@ -1,9 +1,9 @@
 import type { CareProfile } from "./care.ts";
 
-export type WorkspaceArea = "care" | "finance" | "operations";
+export type WorkspaceArea = "care" | "finance" | "operations" | "inbox";
 export interface WorkspaceLink {
   area: WorkspaceArea;
-  href: "/care" | "/finance" | "/operations";
+  href: "/care" | "/finance" | "/operations" | "/inbox";
   label: string;
 }
 
@@ -20,5 +20,6 @@ export function workspaceLinks(profile: CareProfile | null): WorkspaceLink[] {
   if (roles.has("ADMIN")) {
     links.push({ area: "operations", href: "/operations", label: "প্রশাসন · Administration" });
   }
-  return links;
+  links.push({ area: "inbox", href: "/inbox", label: "বিজ্ঞপ্তি ও সহায়তা · Inbox & support" });
+  return profile.locale === "en" ? links.map(link => ({ ...link, label: link.label.split(" · ").at(-1)! })) : links;
 }

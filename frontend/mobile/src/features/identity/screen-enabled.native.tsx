@@ -8,6 +8,8 @@ import { asciiDigits, CODE_RESEND_WAIT_MS, farmerPhone, invalidFarmerCode, inval
 
 import { colors } from '@/theme';
 import { IdentityAction } from './identity-action';
+import { ProfileSettings } from './profile-settings.native';
+import type { Profile } from '@palito/shared/profile';
 
 class IdentityRequestError extends Error {
   constructor(readonly status: number) {
@@ -31,7 +33,7 @@ export default function IdentityScreen() {
     const timer = setTimeout(() => setResendAt(0), Math.max(0, resendAt - Date.now()));
     return () => clearTimeout(timer);
   }, [resendAt]);
-  const [profile, setProfile] = useState<{ features?:{alerts?:boolean;partnerships?:boolean;financeSandbox?:boolean}; displayName: string; memberships: { role: string }[] } | null>(null); const [message, setMessage] = useState('');
+  const [profile, setProfile] = useState<Profile | null>(null); const [message, setMessage] = useState('');
   const [checking, setChecking] = useState(true);
   const [connectionError, setConnectionError] = useState(false);
   const [restore, setRestore] = useState(0);
@@ -41,7 +43,7 @@ export default function IdentityScreen() {
     if (!origin || !origin.startsWith('https://') || new URL(origin).origin !== origin) throw new Error('Configure HTTPS API');
     const user = getAuth().currentUser;
     if (!user) throw new Error('Please sign in');
-    const response = await fetch(`${origin}/api/v1${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${await user.getIdToken(true)}` } });
+    const response = await fetch(`${origin}/api/v1${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${await user.getIdToken(init.method !== undefined)}` } });
     if (!response.ok) throw new IdentityRequestError(response.status);
     const value = await response.json();
     if (getAuth().currentUser?.uid !== user.uid) throw new Error('Session changed');
@@ -204,13 +206,15 @@ export default function IdentityScreen() {
     <ScrollView contentContainerStyle={styles.page} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
       <Text accessibilityRole="header" style={styles.title}>পালিতো · {profile ? "My account" : "Palito sign-in"}</Text>
       {checking ? <Text accessibilityRole="alert" style={styles.copy}>অপেক্ষা করুন · Checking sign-in…</Text> : profile ? <>
-        <Text style={styles.copy}>স্বাগতম · {profile.displayName}</Text>
+        <Text style={styles.copy}>{profile.locale === 'en' ? 'Welcome' : 'স্বাগতম'} · {profile.displayName}</Text>
+        <Link style={styles.link} href="/inbox">{profile.locale === 'en' ? 'Inbox & support' : 'বিজ্ঞপ্তি ও সহায়তা · Inbox & support'}</Link>
         {roles.includes('ADMIN') && <Link style={styles.link} href="/operations">প্রশাসন · Administration dashboard</Link>}
         {(!roles.length || roles.includes('VET') || profile.features?.alerts || profile.features?.partnerships) &&
           <Link style={styles.link} href="/care">খামার ও চিকিৎসা · Farm &amp; care</Link>}
         {profile.features?.financeSandbox &&
           <Link style={styles.link} href="/finance">{financeStaff ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace' : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}</Link>}
         {!roles.length && <Link style={styles.link} href="/account-security">Account security</Link>}
+        <ProfileSettings key={profile.userId} profile={profile} update={setProfile} busy={busy} api={api} />
         <IdentityAction title="সাইন আউট · Sign out" disabled={busy} onPress={() => void act(logout)} />
       </> : connectionError ? <>
         <Text accessibilityRole="alert" style={styles.copy}>সংযোগ হচ্ছে না · Unable to check your current session. Check your connection.</Text>

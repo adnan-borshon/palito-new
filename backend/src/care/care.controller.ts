@@ -380,6 +380,12 @@ export class CareController {
   @Get("reminders") reminders(@Req() r: AuthRequest, @Query() q: PageDto) {
     return this.care.reminders(r.principal, q);
   }
+  @Get("reminders/:id") reminderDetail(
+    @Req() r: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return this.care.reminderDetail(r.principal, id);
+  }
   @Patch("reminders/:id") reminder(
     @Req() r: AuthRequest,
     @Param("id", ParseUUIDPipe) id: string,

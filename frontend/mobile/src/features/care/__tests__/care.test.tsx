@@ -125,6 +125,21 @@ afterEach(() => {
   delete process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED;
   delete process.env.EXPO_PUBLIC_PALITO_API_ORIGIN;
 });
+test("bank staff can open the inbox and support without loading farm or finance data", async () => {
+  profile.memberships = [{ role: "BANK_STAFF" }];
+  await render(<CareScreen inboxOnly />);
+  await screen.findByText(/No notifications yet/);
+  expect(screen.queryByText(/Add farm/)).toBeNull();
+  await fireEvent.press(screen.getByText(/Unread only/));
+  await screen.findByText(/No unread messages/);
+  await fireEvent.press(screen.getByText(/Help & support/));
+  await screen.findByText(/No support requests yet/);
+  await fireEvent.press(screen.getByText(/Back to inbox/));
+  await screen.findByText(/No notifications yet/);
+  const paths = jest.mocked(globalThis.fetch).mock.calls.map(([path]) => String(path));
+  expect(paths.some(path => /\/(farms|animals|loans|appointments|policies)(\?|$)/.test(path))).toBe(false);
+});
+
 test("native support request needs consent before sending the message", async () => {
   await render(<CareScreen />);
   await fireEvent.press(await screen.findByText(/Help & support/));

@@ -8,7 +8,7 @@ import {
 } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import { Prisma } from "../generated/prisma/client.js";
-import type { AccountPrincipal } from "../identity/accounts.js";
+import { profileTag, type AccountPrincipal } from "../identity/accounts.js";
 import { administrator } from "../identity/staff.js";
 import { APP_CONFIG, pushEnabled, type AppConfig } from "../platform/config.js";
 import { evaluatePilotOperationalHealth } from "../platform/deployment-preflight.js";
@@ -22,6 +22,7 @@ import type {
   NotificationPrefsDto,
   NotificationsPageDto,
 } from "./dto.js";
+import { OutboxWorkerService } from "./outbox.worker.js";
 import { validateAdherenceDate } from "./ops-math.js";
 
 type Tx = Prisma.TransactionClient;
@@ -188,6 +189,39 @@ export class OpsService {
     }
   }
 
+  updateProfile(
+    p: AccountPrincipal, key: string | undefined, tag: string | undefined,
+    locale: "bn" | "en", name?: string,
+  ) {
+    if (!tag || !/^"[a-f0-9]{64}"$/.test(tag)) throw new BadRequestException();
+    const displayName = name?.trim();
+    if (name !== undefined && (!displayName || /[\p{Cc}\u2028-\u202e\u2066-\u2069]/u.test(name))) {
+      throw new BadRequestException();
+    }
+    return this.command(p, key, "account.profile", { tag, locale, displayName }, async (tx) => {
+      await tx.$queryRaw`SELECT id FROM palito.users WHERE id = ${p.userId}::uuid FOR UPDATE`;
+      const user = await tx.user.findUniqueOrThrow({
+        where: { id: p.userId },
+        select: { id: true, updatedAt: true, displayName: true, locale: true, status: true,
+          firebaseUid: true, phoneE164: true, emailNormalized: true, vetCredential: { select: { status: true } },
+          _count: { select: { memberships: true } } },
+      });
+      if (user.status !== "ACTIVE" || user.firebaseUid !== p.firebaseUid) throw new ForbiddenException();
+      if (profileTag(user) !== tag) throw new ConflictException();
+      // Staff with expired MFA or a suspended membership must never inherit farmer editing rights.
+      if (displayName !== undefined && (!user.phoneE164 || user.emailNormalized || user.vetCredential || user._count.memberships)) {
+        throw new ForbiddenException();
+      }
+      await tx.user.update({
+        where: { id: p.userId }, data: { locale, ...(displayName !== undefined ? { displayName } : {}) },
+      });
+      await tx.identityAudit.create({
+        data: { actorId: p.userId, subjectId: p.userId, action: "PROFILE_UPDATED" },
+      });
+      return { saved: true };
+    });
+  }
+
   async supportHistory(p: AccountPrincipal, q: PageDto) {
     const paging = pageInput(q, true);
     const rows = await this.db.prisma.supportRequest.findMany({
@@ -197,6 +231,15 @@ export class OpsService {
       take: paging.limit + 1,
     });
     return page(rows, paging.limit);
+  }
+
+  async supportDetail(p: AccountPrincipal, id: string) {
+    const row = await this.db.prisma.supportRequest.findFirst({
+      where: { id, requesterId: p.userId },
+      select: { id: true, message: true, createdAt: true, answeredAt: true, reply: true },
+    });
+    if (!row) throw new NotFoundException();
+    return row;
   }
 
   async pendingSupport(p: AccountPrincipal, q: PageDto) {
@@ -237,12 +280,18 @@ export class OpsService {
     if (!reply) throw new BadRequestException();
     return this.command(p, key, "support.reply", { id, reply }, async (tx) => {
       await this.verifyAdmin(tx, p);
-      const updated = await tx.$executeRaw`
+      const [answered] = await tx.$queryRaw<{ requesterId: string }[]>`
         UPDATE palito.support_requests
         SET reply = ${reply}, responder_id = ${p.userId}::uuid, answered_at = CURRENT_TIMESTAMP
         WHERE id = ${id}::uuid AND answered_at IS NULL AND requester_id <> ${p.userId}::uuid
+        RETURNING requester_id AS "requesterId"
       `;
-      if (!updated) throw new ConflictException();
+      if (!answered) throw new ConflictException();
+      await OutboxWorkerService.enqueue(tx, {
+        topic: "SUPPORT_ANSWERED", dedupeKey: "support-answered:" + id,
+        aggregateKind: "support_request", aggregateId: id,
+        payload: { recipientId: answered.requesterId, linkKind: "support_request", linkId: id },
+      });
       await tx.auditEvent.create({
         data: { actorId: p.userId, actorKind: "USER", action: "SUPPORT_ANSWERED",
           targetKind: "support_request", targetId: id, metadata: {} },
@@ -335,6 +384,8 @@ export class OpsService {
     const unreadFilter = q.unreadOnly === "true" ? { readAt: null } : {};
     const [rows, unreadCount] = await Promise.all([
       this.db.prisma.notification.findMany({
+        select: { id: true, title: true, body: true, category: true, createdAt: true,
+          readAt: true, linkKind: true, linkId: true },
         where: {
           recipientId: p.userId,
           ...unreadFilter,

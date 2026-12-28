@@ -4,6 +4,7 @@ export { WorkspaceSync, WORKSPACE_SYNC_MS, SYNC_PAUSED } from "./workspace-sync.
 
 /** Real API projections. This module never imports or serializes DemoState. */
 export interface CareProfile {
+  locale?: "bn" | "en";
   features?: {
     push?: boolean;
     calves: boolean;
@@ -371,13 +372,13 @@ const required = (v: Record<string, string>, key: string) => {
   if (!value) throw new CareFailure(400);
   return value;
 };
-export function careInitialView(): CareView {
+export function careInitialView(inboxOnly = false): CareView {
   return {
     paused: false,
     section: null,
     profile: null,
-    title: "খামার ও চিকিৎসা · Farm & care",
-    notice:
+    title: inboxOnly ? "বিজ্ঞপ্তি ও সহায়তা · Inbox & support" : "খামার ও চিকিৎসা · Farm & care",
+    notice: inboxOnly ? "ইনবক্স দেখতে প্রবেশ করুন · Sign in to open your inbox." :
       "যাচাইকৃত অ্যাকাউন্ট দিয়ে প্রবেশ করুন · Sign in to open your care dashboard.",
     busy: false,
     cards: [],
@@ -391,7 +392,8 @@ export function careInitialView(): CareView {
 }
 /** Memory-only workspace with generation fencing for sign-out/background/account changes. */
 export class CareWorkspace {
-  view: CareView = careInitialView();
+  view: CareView;
+  private readonly inboxOnly: boolean;
   private generation = 0;
   private formSequence = 0;
   private readonly revisions: WorkspaceSync;
@@ -408,7 +410,10 @@ export class CareWorkspace {
     transport: CareTransport,
     newKey: () => string,
     changed: (view: CareView) => void,
+    inboxOnly = false,
   ) {
+    this.inboxOnly = inboxOnly;
+    this.view = careInitialView(inboxOnly);
     this.transport = transport;
     this.revisions = new WorkspaceSync(transport);
     this.newKey = newKey;
@@ -426,7 +431,7 @@ export class CareWorkspace {
     this.identity = null;
     this.keys.clear();
     this.returnTo = () => this.home();
-    this.emit(careInitialView());
+    this.emit(careInitialView(this.inboxOnly));
   }
   protected async authenticated<T>(
     work: (send: CareTransport, profile: CareProfile) => Promise<T>,
@@ -660,6 +665,7 @@ export class CareWorkspace {
     this.liveList = { title: this.view.title, reload, timeSensitive };
   }
   async home(section: CareSection = this.section) {
+    if (this.inboxOnly) return this.notifications();
     this.section = section;
     const {
       profile,
@@ -890,7 +896,7 @@ export class CareWorkspace {
     });
   }
 
-  private reminderCard(row: CareReminder, animal?: CareAnimal): CareCard {
+  private reminderCard(row: CareReminder, animal?: Pick<CareAnimal, "name" | "tag">): CareCard {
     const patient = animal ? `${animal.name} · ${animal.tag}` : "Animal details unavailable";
     const date = careDhakaDate();
     const recorded = row.adherenceEvents?.find(event => event.localDate.slice(0, 10) === date);
@@ -2515,7 +2521,7 @@ export class CareWorkspace {
       uploadAnimalId: null, form: null, image: null,
       notice: page.items.length ? "" : "এখনও কোনো অনুরোধ নেই · No support requests yet.",
       actions: [
-        this.action("Back to workspace", () => this.home()),
+        this.action(this.inboxOnly ? "ইনবক্সে ফিরুন · Back to inbox" : "Back to workspace", () => this.home()),
         this.action("সহায়তা চান · Request help", async () => this.form(
           "পালিতো সহায়তা · Contact Palito support",
           [
@@ -2531,100 +2537,128 @@ export class CareWorkspace {
         ...(page.nextCursor ? [this.action("Older requests", () => this.supportHistory(page.nextCursor!))] : []),
         ...(cursor ? [this.action("Latest requests", () => this.supportHistory())] : []),
       ],
-      cards: page.items.map(row => ({
-        id: row.id, privateLines: true,
-        title: (row.answeredAt ? "উত্তর এসেছে · Answered" : "অপেক্ষমাণ · Awaiting reply") + " · " + row.id.slice(0, 8),
-        lines: [careTime(row.createdAt), row.message,
-          ...(row.answeredAt && row.reply ? ["Palito support · " + careTime(row.answeredAt), row.reply] : [])],
-        actions: [],
-      })),
+      cards: page.items.map(row => this.supportCard(row)),
     });
     this.watchList(() => this.supportHistory(cursor));
   }
-  async notifications(cursor = "", unreadOnly = false) {
-    const page = await this.request<{
-      items: CareNotification[];
-      unreadCount?: number;
-      nextCursor: string | null;
-    }>(
-      `/notifications?limit=25&newestFirst=true${unreadOnly ? "&unreadOnly=true" : ""}${cursor ? "&cursor=" + encodeURIComponent(cursor) : ""}`,
-    );
-    const unreadIds = page.items.filter((n) => !n.readAt).map((n) => n.id);
-    this.returnTo = () => this.notifications(cursor, unreadOnly);
+
+  private supportCard(row: SupportRequest): CareCard {
+    return {
+      id: row.id, privateLines: true,
+      title: (row.answeredAt ? "উত্তর এসেছে · Answered" : "অপেক্ষমাণ · Awaiting reply") + " · " + row.id.slice(0, 8),
+      lines: [careTime(row.createdAt), row.message,
+        ...(row.answeredAt && row.reply ? ["Palito support · " + careTime(row.answeredAt), row.reply] : [])],
+      actions: [],
+    };
+  }
+
+  private async notificationDetail(kind: "appointment" | "reminder" | "support_request", id: string) {
+    const { card, profile } = await this.authenticated(async (read, profile) => {
+      if (kind === "support_request") {
+        const request = await read<SupportRequest>("/me/support-requests/" + id);
+        return { card: this.supportCard(request), profile };
+      }
+      if (kind === "reminder") {
+        const reminder = await read<CareReminder & { animal: Pick<CareAnimal, "name" | "tag"> }>("/reminders/" + id);
+        return { card: this.reminderCard(reminder, reminder.animal), profile };
+      }
+      const appointment = await read<CareAppointment>("/appointments/" + id);
+      return { card: this.appointmentCard(appointment, profile), profile };
+    });
     this.emit({
-      section: null,
-      title: `বিজ্ঞপ্তি, ${page.unreadCount ?? unreadIds.length}টি অপঠিত · Notifications (${page.unreadCount ?? unreadIds.length} unread)`,
-      uploadAnimalId: null,
-      form: null,
-      image: null,
+      profile, section: null, title: "বিজ্ঞপ্তির বিস্তারিত · Notification details",
+      actions: [this.action("ইনবক্সে ফিরুন · Back to inbox", this.returnTo)],
+      cards: [card], form: null, notice: "", image: null, uploadAnimalId: null,
+    });
+    this.watchList(() => this.notificationDetail(kind, id));
+  }
+
+  private notificationActions(item: CareNotification, profile: CareProfile, reload: () => Promise<void>) {
+    const actions: CareAction[] = [];
+    const read = () => this.write("/notifications/read", { ids: [item.id] });
+    const open = (label: string, load: () => Promise<void>) => {
+      actions.push(this.action(label, async () => {
+        try {
+          await load();
+        } catch (error) {
+          if (!(error instanceof CareFailure) || error.status !== 404) throw error;
+          this.emit({ notice: "রেকর্ডটি আর দেখা যাচ্ছে না · This record is no longer available." });
+          return;
+        }
+        if (!item.readAt) await read();
+      }));
+    };
+    const id = item.linkId;
+    if (id && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)) {
+      switch (item.linkKind) {
+        case "support_request":
+          open("উত্তর দেখুন · Read reply", () => this.notificationDetail("support_request", id));
+          break;
+        case "appointment":
+          open("ভিজিট দেখুন · View visit", () => this.notificationDetail("appointment", id));
+          break;
+        case "reminder":
+          open("অনুস্মারক দেখুন · View reminder", () => this.notificationDetail("reminder", id));
+          break;
+        case "prescription":
+          open("প্রেসক্রিপশন দেখুন · View prescription", () => this.prescription(id));
+          break;
+        case "animal":
+          open("পাসপোর্ট দেখুন · View passport", () => this.passport(id));
+          break;
+        case "outbreak":
+          if (profile.features?.alerts) open("বিস্তারিত · View alerts", () => this.areaWarnings());
+          break;
+        case "device_alert":
+          if (profile.features?.telemetry) open("সেন্সর সতর্কতা · View sensor alerts", () => this.sensorAlerts());
+          break;
+      }
+    }
+    if (!item.readAt) actions.push(this.action("পড়া হয়েছে · Mark read", async () => {
+      await read();
+      await reload();
+    }));
+    return actions;
+  }
+
+  async notifications(cursor = "", unreadOnly = false) {
+    const { profile, page } = await this.authenticated(async (read, profile) => ({
+      profile, page: await read<CarePage<CareNotification> & { unreadCount?: number }>(
+        `/notifications?limit=25&newestFirst=true${unreadOnly ? "&unreadOnly=true" : ""}${cursor ? "&cursor=" + encodeURIComponent(cursor) : ""}`,
+      ),
+    }));
+    const unreadIds = page.items.filter(n => !n.readAt).map(n => n.id);
+    const count = page.unreadCount ?? unreadIds.length;
+    const reload = () => this.notifications(cursor, unreadOnly);
+    this.returnTo = reload;
+    this.emit({
+      section: null, profile,
+      title: `বিজ্ঞপ্তি · Notifications (${count} unread)`,
+      uploadAnimalId: null, form: null, image: null,
+      notice: page.items.length ? "" : cursor ? "No more messages on this page."
+        : unreadOnly ? "অপঠিত বার্তা নেই · No unread messages." : "কোনো বিজ্ঞপ্তি নেই · No notifications yet.",
       actions: [
-        this.action("Back to workspace", () => this.home()),
-        ...(page.nextCursor
-          ? [
-              this.action("পুরোনো বার্তা · Older messages", () =>
-                this.notifications(page.nextCursor!, unreadOnly),
-              ),
-            ]
-          : []),
-        ...(cursor || unreadOnly
-          ? [
-              this.action("সর্বশেষ বার্তা · Latest messages", () =>
-                this.notifications(),
-              ),
-            ]
-          : []),
-        ...(unreadIds.length
-          ? [
-              this.action(
-                page.nextCursor || cursor
-                  ? "এই পৃষ্ঠা পড়া হয়েছে · Mark page read"
-                  : "Mark all read",
-                async () => {
-                  await this.write("/notifications/read", { ids: unreadIds });
-                  await this.notifications();
-                },
-              ),
-            ]
-          : []),
+        ...(!this.inboxOnly ? [this.action("Back to workspace", () => this.home())] : []),
+        this.action(unreadOnly ? "সব বার্তা · All messages" : "শুধু অপঠিত · Unread only",
+          () => this.notifications("", !unreadOnly)),
+        this.action("বিজ্ঞপ্তি পছন্দ · Notification preferences", () => this.preferencesForm()),
+        this.action("সহায়তা · Help & support", () => this.supportHistory()),
+        ...(cursor ? [this.action("সর্বশেষ বার্তা · Latest messages", () => this.notifications("", unreadOnly))] : []),
+        ...(page.nextCursor ? [this.action("পুরোনো বার্তা · Older messages", () => this.notifications(page.nextCursor!, unreadOnly))] : []),
+        ...(unreadIds.length ? [this.action(page.nextCursor || cursor || count > unreadIds.length
+          ? "এই পৃষ্ঠা পড়া হয়েছে · Mark page read" : "Mark all read", async () => {
+          await this.write("/notifications/read", { ids: unreadIds });
+          await reload();
+        })] : []),
       ],
-      cards: page.items.map((item) => ({
+      cards: page.items.map(item => ({
         id: item.id,
         title: `${item.title} · ${item.readAt ? "Read" : "Unread"}`,
-        lines: [
-          careTime(item.createdAt),
-          item.body,
-          `Category: ${item.category}`,
-        ],
-        actions:
-          item.linkKind === "appointment"
-            ? [this.action("ভিজিট দেখুন · View visits", async () => {
-                if (!item.readAt) await this.write("/notifications/read", { ids: [item.id] });
-                await this.home("visits");
-              })]
-            : item.linkKind === "outbreak" && this.view.profile?.features?.alerts
-            ? [
-                this.action("বিস্তারিত · View alerts", async () => {
-                  if (!item.readAt)
-                    await this.write("/notifications/read", { ids: [item.id] });
-                  await this.areaWarnings();
-                }),
-              ]
-            : item.linkKind === "device_alert" && this.view.profile?.features?.telemetry
-              ? [this.action("সেন্সর সতর্কতা · View sensor alerts", async () => {
-                if (!item.readAt) await this.write("/notifications/read", { ids: [item.id] });
-                await this.sensorAlerts();
-              })]
-            : item.readAt
-              ? []
-              : [
-                  this.action("Mark read", async () => {
-                    await this.write("/notifications/read", { ids: [item.id] });
-                    await this.notifications();
-                  }),
-                ],
+        lines: [careTime(item.createdAt), item.body],
+        actions: this.notificationActions(item, profile, reload),
       })),
     });
-    this.watchList(() => this.notifications(cursor, unreadOnly));
+    this.watchList(reload);
   }
   async preferencesForm() {
     const prefs = await this.request<CareNotificationPrefs>(
@@ -2721,7 +2755,7 @@ export class CareWorkspace {
           ...(v.modality === "VOICE"
             ? { transcriptText: v.promptText, transcriptConfirmed: true }
             : {}),
-          locale: "bn",
+          locale: this.view.profile?.locale ?? "bn",
         });
         this.emit({
           section: null,
@@ -2741,11 +2775,12 @@ export class CareWorkspace {
     );
   }
   private async vetAdvisories() {
-    const data = await this.authenticated(async read => {
+    const data = await this.authenticated(async (read, profile) => {
       const history = await read<{ items: VetAdvisory[] }>("/ai/requests");
       const animals = await this.all<CareAnimal>("/animals", read);
-      return { items: history.items, animals: animals.filter(animal => animal.status === "ACTIVE") };
+      return { profile, items: history.items, animals: animals.filter(animal => animal.status === "ACTIVE") };
     });
+    this.emit({ profile: data.profile });
     this.showVetAdvisories(data.items, data.animals);
   }
 
@@ -2806,7 +2841,7 @@ export class CareWorkspace {
         if (!animal) throw new CareFailure(400);
         const item = await this.write<VetAdvisory>("/ai/requests", {
           animalId: animal.id, modality, promptText: values.observations,
-          locale: "bn", providerConsentVersion: "openai-advisory-v1",
+          locale: this.view.profile?.locale ?? "bn", providerConsentVersion: "openai-advisory-v1",
           ...(modality === "VOICE" ? { transcriptText: values.observations, transcriptConfirmed: true } : {}),
           ...(modality === "PHOTO" ? { mediaFileId: animal.photoFileId } : {}),
         });

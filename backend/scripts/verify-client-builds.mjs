@@ -13,7 +13,7 @@ if (native) {
   const web = resolve(root, 'frontend/web/.next');
   const routes = JSON.parse(await readFile(resolve(web, 'server/app-paths-manifest.json'), 'utf8'));
 
-  for (const route of ['/page', '/login/page', '/identity/page', '/care/page']) {
+  for (const route of ['/page', '/login/page', '/identity/page', '/care/page', '/inbox/page']) {
     assert.ok(Object.hasOwn(routes, route), 'Missing web route ' + route);
   }
   for (const route of Object.keys(routes)) {

@@ -39,6 +39,19 @@ import type {
 } from "./dto.js";
 import { areas } from "./areas.js";
 type Tx = Prisma.TransactionClient;
+const visitDetails = {
+  animal: { select: { name: true, tag: true } },
+  farmer: { select: { displayName: true } },
+  vet: { select: { user: { select: { displayName: true } } } },
+  grant: { select: { revokedAt: true, expiresAt: true, farmerId: true } },
+} as const;
+
+function publicVisit({ vet, grant, ...row }: Prisma.AppointmentGetPayload<{ include: typeof visitDetails }>) {
+  return {
+    ...row, vetName: vet.user.displayName,
+    consentActive: !!grant && grant.farmerId === row.farmerId && !grant.revokedAt && grant.expiresAt.getTime() > Date.now(),
+  };
+}
 const active = ["REQUESTED", "ACCEPTED", "IN_PROGRESS"] as const;
 const urgentWindowMinutes = 15;
 const json = <T>(value: T): T =>
@@ -1720,22 +1733,20 @@ export class CareService {
     const rows = await this.db.prisma.appointment.findMany({
       where: { id: { in: ids.map((r) => r.id) } },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      include: {
-        animal: { select: { name: true, tag: true } },
-        farmer: { select: { displayName: true } },
-        vet: { select: { user: { select: { displayName: true } } } },
-        grant: { select: { revokedAt: true, expiresAt: true, farmerId: true } },
-      },
+      include: visitDetails,
     });
-    return page(rows.map(({ vet, grant, ...row }) => ({
-      ...row, vetName: vet.user.displayName,
-      consentActive: !!grant && grant.farmerId === row.farmerId && !grant.revokedAt && grant.expiresAt.getTime() > Date.now(),
-    })), paging.limit);
+    return page(rows.map(publicVisit), paging.limit);
   }
   async appointmentDetail(p: AccountPrincipal, id: string) {
-    return json(
-      await this.db.prisma.$transaction((tx) => this.appointment(tx, p, id)),
-    );
+    return json(await this.db.prisma.$transaction(async (tx) => {
+      const visit = await this.appointment(tx, p, id);
+      // Keep authorization and the displayed details in one snapshot. A transaction has one connection.
+      const animal = await tx.animal.findUniqueOrThrow({ where: { id: visit.animalId }, ...visitDetails.animal });
+      const farmer = await tx.user.findUniqueOrThrow({ where: { id: visit.farmerId }, ...visitDetails.farmer });
+      const clinician = await tx.user.findUniqueOrThrow({ where: { id: visit.vetId }, ...visitDetails.vet.select.user });
+      const grant = await tx.careGrant.findUnique({ where: { appointmentId: id }, ...visitDetails.grant });
+      return publicVisit({ ...visit, animal, farmer, vet: { user: clinician }, grant });
+    }, { isolationLevel: "RepeatableRead" }));
   }
   decision(
     p: AccountPrincipal,
@@ -2166,6 +2177,18 @@ export class CareService {
       return { id: record.id, amendsId: id };
     });
   }
+  async reminderDetail(p: AccountPrincipal, id: string) {
+    const row = await this.db.prisma.careReminder.findFirst({
+      where: { id, ownerId: p.userId, animal: { ownerId: p.userId } },
+      include: {
+        animal: { select: { name: true, tag: true } },
+        adherenceEvents: { orderBy: [{ recordedAt: "desc" }, { id: "desc" }], take: 5 },
+      },
+    });
+    if (!row) throw new NotFoundException();
+    return json(row);
+  }
+
   async reminders(p: AccountPrincipal, q: PageDto = { limit: 25 }) {
     const { limit } = pageInput(q);
     let after = {};

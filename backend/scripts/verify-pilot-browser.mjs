@@ -111,6 +111,7 @@ try {
       if (process.env.DEBUG_PILOT) console.log(url.pathname);
       const fixtures = {
         "/me": {
+          profileTag: "current", locale: "bn", capabilities: vet ? [] : ["profile:rename"],
           userId: vet ? "vet" : "owner",
           displayName: vet ? "ডা. রাইসা রহমান" : "মো. জামাল হোসেন",
           memberships: vet ? [{ role: "VET", organizationId: "org" }] : [],
@@ -195,8 +196,8 @@ try {
       };
     });
     const click = (name) => page.getByRole("button", { name }).first().click();
-    const fits = async () => {
-      const problems = await page.evaluate(async () => {
+    const fits = async (target = page) => {
+      const problems = await target.evaluate(async () => {
         await document.fonts.ready;
         const issues = [];
         if (document.documentElement.scrollWidth > innerWidth) issues.push("Document overflow");
@@ -216,7 +217,7 @@ try {
         }
         return issues;
       });
-      assert.deepEqual(problems, [], "Control checks at " + width + " " + page.url() + " " + problems.join(", "));
+      assert.deepEqual(problems, [], "Control checks at " + width + " " + target.url() + " " + problems.join(", "));
     };
     for (const path of ["/demo", "/pilot-demo", "/farmer/home"]) {
       assert.equal((await page.request.get(origin + path)).status(), 404);
@@ -253,6 +254,62 @@ try {
     await fits();
     await page.unroute("**/api/v1/me", signedOut);
     await page.goto(origin + "/identity");
+    await click(/Profile & language/);
+    await page.getByLabel(/Display name/).fill("আমার খামার");
+    await page.getByLabel(/Preferred language/).selectOption("en");
+    await fits();
+    await click(/Cancel/);
+    const staffInbox = await browser.newPage({ viewport: { width, height: 820 } });
+    staffInbox.on("pageerror", error => errors.push(error.message));
+    const caseId = randomUUID();
+    const noticeId = randomUUID();
+    let openedReply = false;
+    let marked = false;
+    const staffCalls = [];
+    try {
+      await fixturesFor(staffInbox, () => false);
+      await staffInbox.route("**/api/v1/**", route => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname.slice("/api/v1".length);
+        staffCalls.push(path);
+        const answer = json => route.fulfill({ json });
+        if (path === "/me") return answer({ userId: "officer", displayName: "Bank officer", locale: "en",
+          profileTag: "current", capabilities: ["profile:read"], memberships: [{ role: "BANK_STAFF" }] });
+        if (path === "/sessions/csrf") return answer({ csrfToken: "staff-csrf" });
+        if (path === "/sync/revisions") return answer({ userId: "officer", revision: String(marked), access: "staff" });
+        if (path === "/notifications") return answer({ unreadCount: marked ? 0 : 1, nextCursor: null,
+          items: marked ? [] : [{ id: noticeId, category: "SYSTEM", title: "Support replied", body: "Open the reply",
+            linkKind: "support_request", linkId: caseId, createdAt: new Date().toISOString(), readAt: null }] });
+        if (path === "/me/support-requests/" + caseId) {
+          openedReply = true;
+          return answer({ id: caseId, message: "Private help request", reply: "Private answer",
+            createdAt: new Date().toISOString(), answeredAt: new Date().toISOString() });
+        }
+        if (path === "/notifications/read" && request.method() === "POST") {
+          assert.equal(openedReply, true);
+          assert.equal(request.headers()["x-csrf-token"], "staff-csrf");
+          assert.deepEqual(request.postDataJSON(), { ids: [noticeId] });
+          marked = true;
+          return answer({ markedCount: 1, unreadCount: 0 });
+        }
+        errors.push("Unexpected staff inbox call " + path);
+        return route.fulfill({ status: 403, json: {} });
+      });
+      await staffInbox.goto(origin + "/identity");
+      await staffInbox.getByRole("link", { name: /Inbox & support/ }).click();
+      await staffInbox.getByRole("button", { name: /Unread only/ }).click();
+      await staffInbox.getByRole("button", { name: /All messages/ }).waitFor();
+      await fits(staffInbox);
+      await staffInbox.getByRole("button", { name: /Read reply/ }).click();
+      await staffInbox.getByText("Private answer", { exact: true }).waitFor();
+      await fits(staffInbox);
+      await staffInbox.getByRole("button", { name: /Back to inbox/ }).click();
+      await staffInbox.getByText(/No unread messages/).waitFor();
+      assert.equal(marked, true);
+      assert.ok(!staffCalls.some(path => /^\/(farms|animals|loans|appointments|policies)/.test(path)));
+    } finally {
+      await staffInbox.close();
+    }
     await page.getByRole("link", { name: "Account security" }).click();
     await click(/Verify existing phone/);
     await page.getByLabel("Existing phone").waitFor();
@@ -505,7 +562,7 @@ try {
 
     assert.deepEqual(errors, []);
     await page.close();
-    console.log("Passed identity flows, control layout and labels, route isolation, farm edits, urgent booking, support forms, advisory sync, vet controls and organization switching at width", width);
+    console.log("Passed identity flows, control layout and labels, route isolation, farm edits, urgent booking, staff inbox, support forms, advisory sync, vet controls and organization switching at width", width);
   }
 } finally {
   await browser?.close();

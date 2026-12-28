@@ -195,16 +195,19 @@ function EntryForm({
 }
 export function CareDashboard({
   operations = false,
+  inboxOnly = false,
 }: {
   operations?: boolean;
+  inboxOnly?: boolean;
 }) {
-  const [view, setView] = useState<CareView>(careInitialView);
+  const [view, setView] = useState<CareView>(() => careInitialView(inboxOnly));
   const [workspace] = useState(
     () =>
       new (operations ? AdminWorkspace : CareWorkspace)(
         transport,
         () => crypto.randomUUID(),
         (v) => setView(v),
+        inboxOnly,
       ),
   );
   useEffect(() => {
@@ -263,15 +266,16 @@ export function CareDashboard({
   );
   return (
     <WorkspaceLayout
-      area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={controlsDisabled}
+      area={operations ? "operations" : inboxOnly ? "inbox" : "care"} profile={view.profile} title={view.title} busy={controlsDisabled}
       refresh={{
-        label: operations ? "তথ্য আনুন · Refresh administration" : "তথ্য আনুন · Load / refresh care",
+        label: operations ? "তথ্য আনুন · Refresh administration" :
+            inboxOnly ? "তথ্য আনুন · Refresh inbox" : "তথ্য আনুন · Load / refresh care",
         run: () => void workspace.refresh(),
       }}
     >
         {view.paused && <p role="alert" className="rounded-xl bg-amber-100 p-4 text-amber-950">{SYNC_PAUSED}</p>}
         <WorkspaceActions actions={urgentActions} busy={controlsDisabled} />
-        {view.profile && !operations && (
+        {view.profile && !operations && !inboxOnly && (
           <nav
             aria-label="Care dashboard sections"
             className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
@@ -310,7 +314,7 @@ export function CareDashboard({
           <BanglaVoice
             workspace={workspace}
             view={view}
-            operations={operations}
+            operations={operations || inboxOnly}
           />
         )}
         {(view.busy || view.notice) && (

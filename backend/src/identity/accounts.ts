@@ -2,19 +2,32 @@ import { Injectable, ForbiddenException, UnauthorizedException } from '@nestjs/c
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { staffIdentity } from './staff.js';
 import { recent } from './firebase.js';
+import { fingerprint } from './sessions.js';
 import { DatabaseService } from '../platform/database.js';
+
+// Scope optimistic edits to the account that supplied the form, including across cookie changes.
+export function profileTag(row: { id: string; displayName: string; locale: string; updatedAt: Date }) {
+  return '"' + fingerprint(JSON.stringify([row.id, row.displayName, row.locale, row.updatedAt])) + '"';
+}
 
 @Injectable()
 export class Accounts {
   constructor(private readonly db: DatabaseService) {}
   async principal(identity: DecodedIdToken) {
-    const user = await this.db.prisma.user.findUnique({ where: { firebaseUid: identity.uid }, include: { memberships: { where: { status: 'ACTIVE', organization: { status: 'ACTIVE' } }, orderBy: { id: 'asc' }, take: 100 }, vetCredential: true } });
+    const user = await this.db.prisma.user.findUnique({ where: { firebaseUid: identity.uid }, include: { memberships: { where: { status: 'ACTIVE', organization: { status: 'ACTIVE' } }, orderBy: { id: 'asc' }, take: 100 }, vetCredential: true, _count: { select: { memberships: true } } } });
     if (!user || user.status !== 'ACTIVE') throw new ForbiddenException();
     if(user.tokensRevokedAfter && identity.auth_time*1000<=user.tokensRevokedAfter.getTime())throw new UnauthorizedException();
     // Memberships are read from PostgreSQL every time; custom claims never grant a role.
     const privileged = identity.firebase.sign_in_provider === 'password' && identity.email_verified === true && identity.firebase.sign_in_second_factor === 'phone' && Date.now() / 1000 - identity.auth_time <= 300;
     const memberships = privileged ? user.memberships.filter(m => m.role !== 'VET' || user.vetCredential?.status === 'VERIFIED').map(m => ({ id: m.id, organizationId: m.organizationId, role: m.role })) : [];
-    return { userId: user.id, displayName: user.displayName, locale: user.locale, status: user.status, memberships, capabilities: ['profile:read',...(memberships.some(m=>m.role==='ADMIN')?['identity:admin']:[])], firebaseUid: identity.uid };
+    const canRename = !!user.phoneE164 && !user.emailNormalized && !user.vetCredential && user._count.memberships === 0;
+    return {
+      userId: user.id, displayName: user.displayName, locale: user.locale,
+      profileTag: profileTag(user), status: user.status, memberships,
+      capabilities: ['profile:read', ...(canRename ? ['profile:rename'] : []),
+        ...(memberships.some(m => m.role === 'ADMIN') ? ['identity:admin'] : [])],
+      firebaseUid: identity.uid,
+    };
   }
   async stepUp(identity: DecodedIdToken) {
     recent(identity);
@@ -59,4 +72,5 @@ function registeredFarmer(
   return { id: account.id, status: account.status };
 }
 
-export type AccountPrincipal = Awaited<ReturnType<Accounts['principal']>>;
+// Internal service calls require account identity and grants. The edit tag belongs to the HTTP profile.
+export type AccountPrincipal = Omit<Awaited<ReturnType<Accounts['principal']>>, 'profileTag'>;

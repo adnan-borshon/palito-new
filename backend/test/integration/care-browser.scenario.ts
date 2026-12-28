@@ -17,7 +17,42 @@ export async function careBrowserJourney(
     await page.goto("http://localhost:3000/care");
     await page.getByRole("heading", { name: heading }).waitFor();
   };
-  await load(farmer);
+  await farmer.bringToFront();
+  await farmer.getByRole("button", { name: /Profile & language/ }).click();
+  const name = farmer.getByLabel(/Display name/);
+  await name.fill("Unsaved browser draft");
+  const profileUrl = "http://127.0.0.1:4000/api/v1/me";
+  const headers = { Authorization: `Bearer ${farmerToken}` };
+  const initial = await (await fetch(profileUrl, { headers })).json();
+  const remoteEdit = await fetch(profileUrl, {
+    method: "PATCH", headers: { ...headers, "If-Match": initial.profileTag,
+      "Idempotency-Key": randomUUID(), "Content-Type": "application/json" },
+    body: JSON.stringify({ displayName: "Updated on phone", locale: "en" }),
+  });
+  assert.equal(remoteEdit.status, 200);
+  const reload = farmer.getByRole("button", { name: /Discard draft and reload/ });
+  await reload.waitFor({ timeout: 6000 });
+  assert.equal(await name.inputValue(), "Unsaved browser draft");
+  assert.ok(await name.isDisabled());
+  await reload.click();
+  await farmer.getByRole("button", { name: /Save profile/ }).waitFor();
+  assert.equal(await name.inputValue(), "Updated on phone");
+  const preference = farmer.getByLabel(/Preferred language/);
+  assert.equal(await preference.inputValue(), "en");
+  await name.fill("Browser farmer");
+  await preference.selectOption("bn");
+  await farmer.getByRole("button", { name: /Save profile/ }).click();
+  await farmer.getByText(/Profile saved/).waitFor();
+  const restored = await (await fetch(profileUrl, { headers })).json();
+  assert.equal(restored.displayName, "Browser farmer");
+  assert.equal(restored.locale, "bn");
+  await farmer.getByRole("link", { name: /Inbox & support/ }).click();
+  await farmer.getByRole("button", { name: /Unread only/ }).click();
+  await farmer.getByRole("button", { name: /All messages/ }).waitFor();
+  assert.equal(await farmer.getByRole("button", { name: /Add farm/ }).count(), 0);
+  await farmer.getByRole("button", { name: /Notification preferences/ }).click();
+  await farmer.getByRole("checkbox", { name: /In-app notifications/ }).waitFor();
+  await farmer.getByRole("button", { name: /Close form/ }).click();
   await farmer.getByRole("button", { name: /Help & support/ }).click();
   await farmer.getByRole("button", { name: /Request help/ }).click();
   const question = "How do I change my notification preferences?";

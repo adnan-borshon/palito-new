@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { router } from "expo-router";
+import { loadNotifications } from "./load-notifications.native";
 
 export default function NotificationEntry() {
   useEffect(() => {
@@ -7,16 +8,20 @@ export default function NotificationEntry() {
       (process.env.EXPO_PUBLIC_PUSH_ENABLED !== "true" && process.env.EXPO_PUBLIC_PUSH_PILOT !== "true")) return;
     let live=true;
     let unsubscribe:(()=>void)|undefined;
-    void import("expo-notifications").then(notifications=>{
+    void loadNotifications().then(notifications=>{
       if(!live)return;
       notifications.setNotificationHandler({ handleNotification: async (notification) => {
         const inbox = notification.request.content.data?.route === "inbox";
         return { shouldShowBanner: inbox, shouldShowList: inbox, shouldPlaySound: inbox, shouldSetBadge: false };
       } });
+      let lastOpened: string | undefined;
       const open=(response: ReturnType<typeof notifications.getLastNotificationResponse>)=>{
         if(!live||response?.notification.request.content.data?.route!=="inbox")return;
+        const id = response.notification.request.identifier;
+        if (id && id === lastOpened) return;
+        lastOpened = id;
         notifications.clearLastNotificationResponse();
-        router.push({pathname:"/care",params:{inbox:response.notification.request.identifier}});
+        router.push("/inbox");
       };
       open(notifications.getLastNotificationResponse());
       const listener=notifications.addNotificationResponseReceivedListener(open);

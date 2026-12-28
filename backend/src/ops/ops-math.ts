@@ -49,6 +49,13 @@ export function minimalNotificationCopy(
   topic: string,
 ): MinimalNotificationTemplate {
   switch (topic) {
+    case "SUPPORT_ANSWERED":
+      return {
+        category: "SYSTEM",
+        title: "সহায়তার উত্তর এসেছে · Support replied",
+        body: "উত্তর দেখতে পালিতো খুলুন। · Open Palito to read your reply.",
+        urgent: false,
+      };
     case "AREA_WARNING":
       return {
         category: "AREA_WARNING",

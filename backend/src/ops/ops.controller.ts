@@ -19,6 +19,8 @@ import {
   MarkNotificationsReadDto,
   NotificationPrefsDto,
   NotificationsPageDto,
+  PreferencesDto,
+  ProfileDto,
   SupportMessageDto,
 } from "./dto.js";
 import { OpsService } from "./ops.service.js";
@@ -27,9 +29,34 @@ import { OpsService } from "./ops.service.js";
 export class OpsController {
   constructor(private readonly ops: OpsService) {}
 
+  @Patch("me")
+  updateProfile(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") key: string | undefined,
+    @Headers("if-match") tag: string | undefined,
+    @Body() body: ProfileDto,
+  ) {
+    return this.ops.updateProfile(r.principal, key, tag, body.locale, body.displayName);
+  }
+
+  @Patch("me/preferences")
+  updatePreferencesOnly(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") key: string | undefined,
+    @Headers("if-match") tag: string | undefined,
+    @Body() body: PreferencesDto,
+  ) {
+    return this.ops.updateProfile(r.principal, key, tag, body.locale);
+  }
+
   @Get("me/support-requests")
   mySupport(@Req() r: AuthRequest, @Query() q: PageDto) {
     return this.ops.supportHistory(r.principal, q);
+  }
+
+  @Get("me/support-requests/:id")
+  supportDetail(@Req() r: AuthRequest, @Param("id", ParseUUIDPipe) id: string) {
+    return this.ops.supportDetail(r.principal, id);
   }
 
   @Post("me/support-requests")

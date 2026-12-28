@@ -11,6 +11,7 @@ const workspaceIcons: Record<WorkspaceArea, IconName> = {
   care: "stethoscope",
   finance: "landmark",
   operations: "shield-check",
+  inbox: "bell",
 };
 
 export function WorkspaceLayout({

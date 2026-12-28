@@ -11,8 +11,32 @@ jest.mock('@react-native-firebase/auth',()=>({
  signOut:async()=>{mockAuth.currentUser=null;mockListener?.();},
  signInWithPhoneNumber:jest.fn(),
 }));
-jest.mock('expo-router',()=>({Link:'Text'}));
+jest.mock('expo-router',()=>({Link:'Text', useFocusEffect: (effect: () => void) =>
+  jest.requireActual<typeof import('react')>('react').useEffect(effect, [effect]) }));
+jest.mock('expo-crypto', () => ({ randomUUID: () => 'test-profile-command' }));
 const originalFetch=globalThis.fetch;
+test('profile edits use the verified account, tag and language and render confirmed data', async () => {
+  let saved = false;
+  const user = { userId: 'alice', displayName: 'Alice', locale: 'bn', memberships: [], capabilities: ['profile:rename'], profileTag: 'first' };
+  jest.mocked(globalThis.fetch).mockImplementation(async (path, init) => {
+    if (init?.method === 'PATCH') {
+      expect(String(path)).toBe('https://api.palito.test/api/v1/me');
+      expect(init.headers).toMatchObject({ 'If-Match': 'first', 'Idempotency-Key': 'test-profile-command',
+        Authorization: 'Bearer synthetic-token' });
+      expect(JSON.parse(String(init.body))).toEqual({ displayName: 'Asha', locale: 'en' });
+      saved = true;
+    }
+    return { ok: true, json: async () => saved
+      ? { ...user, profileTag: 'second', displayName: 'Asha', locale: 'en' } : user } as Response;
+  });
+  await render(<Identity />);
+  await fireEvent.press(await screen.findByText(/Profile & language/));
+  await fireEvent.changeText(screen.getByLabelText(/Display name/), 'Asha');
+  await fireEvent.press(screen.getByText('English'));
+  await fireEvent.press(screen.getByText(/Save profile/));
+  await screen.findByText('Welcome · Asha');
+  expect(saved).toBe(true);
+});
 beforeEach(()=>{process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED='true';process.env.EXPO_PUBLIC_PALITO_API_ORIGIN='https://api.palito.test';mockAuth.currentUser={uid:'alice',getIdToken:async()=>'synthetic-token'};Object.defineProperty(globalThis,'fetch',{configurable:true,writable:true,value:jest.fn(async()=>({ok:true,json:async()=>({displayName:'Alice',memberships:[]})}))});});
 afterEach(()=>{Object.defineProperty(globalThis,'fetch',{configurable:true,writable:true,value:originalFetch});delete process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED;delete process.env.EXPO_PUBLIC_PALITO_API_ORIGIN;});
 test('SDK session restores profile after component remount and SDK sign-out clears it',async()=>{

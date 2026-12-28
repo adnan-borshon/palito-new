@@ -174,6 +174,31 @@ export async function careApiScenario(
       if (version !== undefined) r.set("If-Match", String(version));
       return r;
     };
+    const edit = (token: string, tag: string, key = randomUUID(), path = "/me") =>
+      request(server).patch("/api/v1" + path).set("Authorization", "Bearer " + token)
+        .set("Idempotency-Key", key).set("If-Match", tag);
+    const original = (await get(a, "/me").expect(200)).body;
+    assert.ok(original.capabilities.includes("profile:rename"));
+    assert.equal(original.locale, "bn");
+    const change = { locale: "en", displayName: "Updated farmer" };
+    await edit(a, original.profileTag).send({ ...change, role: "ADMIN" }).expect(400);
+    await edit(a, original.profileTag).send({ ...change, phoneE164: "+8801700000000" }).expect(400);
+    await edit(a, original.profileTag).send({ ...change, locale: "other" }).expect(400);
+    await edit(b, original.profileTag).send(change).expect(409);
+    const profileKey = randomUUID();
+    await edit(a, original.profileTag, profileKey).send(change).expect(200);
+    await edit(a, original.profileTag, profileKey).send(change).expect(200);
+    await edit(a, original.profileTag).send({ ...change, displayName: "Older draft" }).expect(409);
+    const changed = (await get(a, "/me").expect(200)).body;
+    assert.equal(changed.displayName, change.displayName);
+    assert.equal(changed.locale, "en");
+    assert.equal(await prisma.identityAudit.count({ where: { actorId: original.userId, action: "PROFILE_UPDATED" } }), 1);
+    const staff = (await get(vet.token, "/me").expect(200)).body;
+    assert.ok(!staff.capabilities.includes("profile:rename"));
+    await edit(vet.token, staff.profileTag).send(change).expect(403);
+    await edit(vet.token, staff.profileTag, randomUUID(), "/me/preferences").send(change).expect(400);
+    await edit(vet.token, staff.profileTag, randomUUID(), "/me/preferences").send({ locale: "en" }).expect(200);
+    assert.equal((await get(vet.token, "/me")).body.displayName, staff.displayName);
     await request(server).get("/api/v1/vets").expect(401);
     await post(vet.primary, "/vets/me/availability")
       .send({ startsAt: [] })
@@ -203,6 +228,7 @@ export async function careApiScenario(
       .send({ ...body, ownerId: "forged" })
       .expect(400);
     const animal = (await post(a, "/animals").send(body).expect(201)).body;
+    const storedAnimal = await prisma.animal.findUniqueOrThrow({ where: { id: animal.id }, select: { tag: true } });
     // The web session reads the same row created through the native-style bearer API.
     const csrf = await request(server).get("/api/v1/sessions/csrf").expect(200);
     const csrfCookie = (csrf.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]!;
@@ -310,6 +336,10 @@ export async function careApiScenario(
     for (const token of [a, vet.token]) {
       const visit = (await get(token, `/appointments/${appointment.id}`).expect(200)).body;
       assert.equal(visit.urgent, true);
+      assert.equal(visit.animal.tag, storedAnimal.tag);
+      assert.equal(visit.vetName, staff.displayName);
+      assert.equal(visit.consentActive, true);
+      assert.ok(!("grant" in visit));
       assert.equal(visit.status, "REQUESTED");
     }
     assert.equal(appointment.payment.mode, "NO_CHARGE_PILOT");
@@ -395,7 +425,12 @@ export async function careApiScenario(
     assert.deepEqual((await get(vet.token, "/prescriptions").expect(200)).body.items, []);
     assert.equal((await get(a, "/prescriptions").expect(200)).body.items[0].id, signed.prescriptionId);
 
-    assert.equal((await get(a, "/reminders").expect(200)).body.items.length, 1);
+    const reminders = (await get(a, "/reminders").expect(200)).body.items;
+    assert.equal(reminders.length, 1);
+    const reminderPath = "/reminders/" + reminders[0].id;
+    assert.equal((await get(a, reminderPath).expect(200)).body.animal.tag, storedAnimal.tag);
+    await get(b, reminderPath).expect(404);
+    await get(vet.token, reminderPath).expect(404);
     // A separate appointment gives the vet access to this patient's history again,
     // but must never restore access to the withdrawn appointment itself.
     const second = (await post(a, "/appointments")

@@ -461,7 +461,7 @@ test("live veterinary advisory requires photo consent and refreshes a queued res
     uncertaintyNote: "Advisory assistance.", createdAt: "2026-12-27T12:00:00Z",
   });
   const transport: CareTransport = async <T>(path: string, request?: CareRequest) => {
-    if (path === "/me") return { ...profile, features: { vetAdvisory: true } } as T;
+    if (path === "/me") return { ...profile, locale: "en", features: { vetAdvisory: true } } as T;
     if (path.startsWith("/sync/revisions")) return { userId: profile.userId, access: "scope", revision: status } as T;
     if (path.startsWith("/animals?")) return {
       items: [{ id: animalId, name: "Lal", status: "ACTIVE", photoFileId: photoId }], nextCursor: null,
@@ -484,7 +484,7 @@ test("live veterinary advisory requires photo consent and refreshes a queued res
   assert.equal(submitted.length, 0);
   await workspace.submit({ animalId, observations: "Reduced appetite", consent: "true" });
   assert.deepEqual(submitted, [{
-    animalId, modality: "PHOTO", promptText: "Reduced appetite", locale: "bn",
+    animalId, modality: "PHOTO", promptText: "Reduced appetite", locale: "en",
     providerConsentVersion: "openai-advisory-v1", mediaFileId: photoId,
   }]);
   assert.match(workspace.view.cards[0]!.title, /Queued/);
