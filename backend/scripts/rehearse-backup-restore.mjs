@@ -4,15 +4,16 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { backupObjects, restoreObjects } from "./rehearse-private-objects.mjs";
 
-const verifiedTables = [
+const requiredTables = [
   "_prisma_migrations", "users", "memberships", "farms", "animals",
   "ownership_history", "health_records", "private_files", "audit_events",
   "farmer_activations", "vet_advisory_requests", "consultation_video_rooms",
   "workspace_revisions", "outbox_events", "job_attempts",
   "devices", "device_bindings", "telemetry_readings", "device_alerts",
   "notification_preferences", "notifications", "push_devices", "push_tickets",
-  "ledger_transactions", "ledger_entries",
+  "ledger_transactions", "ledger_entries", "support_requests",
 ];
 
 function localDatabase(value) {
@@ -46,8 +47,14 @@ function runUtility(command, options, connection) {
 async function inspect(client) {
   await client.query("SET LOCAL TIME ZONE 'UTC'");
   await client.query("SET LOCAL bytea_output = 'hex'");
-  const summary = {};
-  for (const table of verifiedTables) {
+  const summary = new Map();
+  const { rows } = await client.query(`
+    SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = 'palito' ORDER BY tablename
+  `);
+  for (const table of requiredTables) {
+    if (!rows.some(row => row.tablename === table)) throw new Error(`Required table missing: ${table}`);
+  }
+  for (const { tablename: table } of rows) {
     const result = await client.query(`
       SELECT count(*)::text AS count,
         encode(sha256(convert_to(coalesce(string_agg(digest, '' ORDER BY digest), ''), 'UTF8')), 'hex') AS digest
@@ -56,7 +63,7 @@ async function inspect(client) {
         FROM palito.${pg.escapeIdentifier(table)} AS record
       ) AS fingerprints
     `);
-    summary[table] = result.rows[0];
+    summary.set(table, result.rows[0]);
   }
   const { rows: [ledger] } = await client.query(`
     SELECT count(*)::text AS unbalanced FROM (
@@ -75,45 +82,16 @@ async function inspect(client) {
       has_table_privilege('palito_runtime', 'palito._prisma_migrations', 'SELECT') AS read_migrations,
       has_table_privilege('palito_runtime', 'palito.ledger_entries', 'DELETE') AS delete_ledger,
       has_column_privilege('palito_runtime', 'palito.push_tickets', 'receipt_status', 'UPDATE') AS update_receipt,
-      has_column_privilege('palito_runtime', 'palito.push_tickets', 'ticket', 'UPDATE') AS replace_ticket
+      has_column_privilege('palito_runtime', 'palito.push_tickets', 'ticket', 'UPDATE') AS replace_ticket,
+      has_column_privilege('palito_runtime', 'palito.support_requests', 'reply', 'UPDATE') AS answer_support,
+      has_column_privilege('palito_runtime', 'palito.support_requests', 'message', 'UPDATE') AS rewrite_support
   `);
   if (!privileges.read_files || privileges.read_migrations || privileges.delete_ledger ||
-      !privileges.update_receipt || privileges.replace_ticket) {
+      !privileges.update_receipt || privileges.replace_ticket ||
+      !privileges.answer_support || privileges.rewrite_support) {
     throw new Error("Runtime database privileges do not match the restore requirements");
   }
   return summary;
-}
-
-async function verifyObjectReferences(client) {
-  const { rows: [first] } = await client.query(`
-    SELECT id FROM palito.private_files WHERE object_key IS NOT NULL ORDER BY id LIMIT 1
-  `);
-  if (!first) return 0;
-  const endpoint = process.env.PRIVATE_FILE_S3_ENDPOINT;
-  const url = endpoint ? new URL(endpoint) : null;
-  if (!url || !["http:", "https:"].includes(url.protocol) ||
-      !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || endpoint !== url.origin) {
-    throw new Error("Restored object references require a matching loopback S3 endpoint");
-  }
-  const { PrivateFileStorage } = await import("../dist/platform/private-file-storage.js");
-  const store = new PrivateFileStorage({
-    PRIVATE_FILE_S3_ENDPOINT: endpoint,
-    PRIVATE_FILE_S3_REGION: process.env.PRIVATE_FILE_S3_REGION,
-    PRIVATE_FILE_S3_BUCKET: process.env.PRIVATE_FILE_S3_BUCKET,
-  });
-  let lastId = first.id;
-  let verified = 0;
-  for (;;) {
-    const { rows } = await client.query(`
-      SELECT id, bytes, sha256, object_key AS "objectKey", object_store AS "objectStore"
-      FROM palito.private_files WHERE id >= $1 AND object_key IS NOT NULL
-      ORDER BY id OFFSET $2 LIMIT 25
-    `, [lastId, verified ? 1 : 0]);
-    if (!rows.length) return verified;
-    for (const row of rows) await store.read(row);
-    verified += rows.length;
-    lastId = rows.at(-1).id;
-  }
 }
 
 async function rehearse() {
@@ -130,6 +108,7 @@ async function rehearse() {
       !/^(palito_dev|palito_test)[a-zA-Z0-9_]*$/.test(source.database)) {
     throw new Error("Rehearsal requires a Palito development/test database on the specified administrator's instance");
   }
+  const started = Date.now();
   const workdir = mkdtempSync(join(tmpdir(), "palito-rehearsal-"));
   const dumpFile = join(workdir, "palito.dump");
   const restoreDb = `palito_restore_rehearsal_${randomUUID().replaceAll("-", "")}`;
@@ -139,7 +118,7 @@ async function rehearse() {
   try {
     const sourceAdmin = { ...admin, database: source.database };
     const sourceClient = new pg.Client(sourceAdmin);
-    let expected;
+    let expected, objectCount;
     try {
       await sourceClient.connect();
       await sourceClient.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -149,6 +128,7 @@ async function rehearse() {
         "--format=custom", "--file", dumpFile,
         "--dbname", source.database, "--snapshot", snapshot,
       ], sourceAdmin);
+      objectCount = await backupObjects(sourceClient, workdir);
       await sourceClient.query("COMMIT");
     } finally {
       await sourceClient.end();
@@ -157,6 +137,8 @@ async function rehearse() {
     await adminClient.connect();
     await adminClient.query(`CREATE DATABASE ${restoreIdentifier} TEMPLATE template0`);
     created = true;
+    await adminClient.query(`REVOKE ALL ON DATABASE ${restoreIdentifier} FROM PUBLIC`);
+    await adminClient.query(`GRANT CONNECT ON DATABASE ${restoreIdentifier} TO palito_runtime, palito_migrator`);
     const restore = { ...admin, database: restoreDb };
     runUtility("pg_restore", ["--dbname", restoreDb, "--single-transaction", dumpFile], restore);
     const verifyClient = new pg.Client(restore);
@@ -165,13 +147,14 @@ async function rehearse() {
       await verifyClient.connect();
       await verifyClient.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       const actual = await inspect(verifyClient);
-      for (const table of verifiedTables) {
-        if (actual[table].count !== expected[table].count ||
-            actual[table].digest !== expected[table].digest) {
+      if (actual.size !== expected.size) throw new Error("Restored table inventory differs");
+      for (const [table, original] of expected) {
+        const restored = actual.get(table);
+        if (restored?.count !== original.count || restored.digest !== original.digest) {
           throw new Error(`Restored contents differ from the backup snapshot for ${table}`);
         }
       }
-      verifiedObjects = await verifyObjectReferences(verifyClient);
+      verifiedObjects = await restoreObjects(verifyClient, workdir, objectCount);
       await verifyClient.query("COMMIT");
     } finally {
       await verifyClient.end();
@@ -180,7 +163,10 @@ async function rehearse() {
     created = false;
     console.log(JSON.stringify({
       rehearsal: "ok",
-      matchedRows: Object.fromEntries(verifiedTables.map(table => [table, expected[table].count])),
+      elapsedMs: Date.now() - started,
+      verifiedTables: expected.size,
+      matchedRows: Object.fromEntries(Array.from(expected, ([table, row]) => [table, row.count])),
+      archivedObjects: objectCount,
       unbalancedTransactions: 0,
       verifiedObjects,
     }));

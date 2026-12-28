@@ -30,7 +30,7 @@ const adminUrl = process.env.TEST_DATABASE_URL;
 assert.ok(adminUrl, 'TEST_DATABASE_URL must reference a disposable local PostgreSQL test administrator');
 assert.ok(['127.0.0.1','localhost','[::1]'].includes(new URL(adminUrl).hostname),'Schema tests refuse nonlocal PostgreSQL targets');
 const suffix = randomUUID().replaceAll('-','');
-const databaseName = `palito_m2_${suffix}`;
+const databaseName = `palito_test_m2_${suffix}`;
 const upgradeName = `palito_m2_upgrade_${suffix}`;
 const names = [databaseName, upgradeName];
 const admin = new pg.Client({ connectionString: adminUrl });
@@ -855,4 +855,9 @@ test('LiveKit video limits admission to the assigned pair and delivers consent r
   assert.ok(revocations.every(body => body.room === `palito-${first.roomId}` &&
     Number(body.revokeTokenTs) >= Math.floor(Date.now() / 1000)));
   assert.equal((await prisma.outboxEvent.findUniqueOrThrow({ where: { id: event.id } })).status, 'COMPLETED');
+});
+
+if (process.env.TEST_BACKUP_RESTORE === 'true') test('Recovery drill compares every table and rebuilds private objects without touching originals', async () => {
+  const { recoveryScenario } = await import('./recovery.scenario.js');
+  await recoveryScenario(backendDir, runtime, urls(databaseName), localObjectStorage());
 });
