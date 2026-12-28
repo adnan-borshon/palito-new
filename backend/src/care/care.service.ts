@@ -68,7 +68,7 @@ function instant(value: string) {
     throw new BadRequestException();
   return date;
 }
-function pageInput(query: PageDto) {
+export function pageInput(query: PageDto) {
   let after: { createdAt: Date; id: string } | undefined;
   if (query.cursor) {
     try {
@@ -103,7 +103,7 @@ function pageInput(query: PageDto) {
       : {},
   };
 }
-function page<T extends { id: string; createdAt: Date }>(
+export function page<T extends { id: string; createdAt: Date }>(
   rows: T[],
   limit: number,
 ) {
@@ -1652,6 +1652,10 @@ export class CareService {
     const rows = await this.db.prisma.appointment.findMany({
       where: { id: { in: ids.map((r) => r.id) } },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      include: {
+        animal: { select: { name: true, tag: true } },
+        farmer: { select: { displayName: true } },
+      },
     });
     return page(rows, paging.limit);
   }

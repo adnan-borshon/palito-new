@@ -68,6 +68,65 @@ body {
   transition: none;
 }
 
+.identity-admin :is(form, section, fieldset) {
+  min-width: 0;
+}
+
+.identity-admin :is(form, section) {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  padding: 1rem;
+  background: var(--bg-surface);
+}
+
+.identity-controls label {
+  font-weight: 600;
+}
+
+.identity-controls :is(input:not([type="checkbox"]), select, textarea) {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--text-muted);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.identity-controls :is(button, nav a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--brand-hover);
+  border-radius: var(--radius-sm);
+  color: var(--brand-hover);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.identity-controls nav a {
+  border-color: transparent;
+}
+
+.identity-controls :is(button:hover:enabled, button[aria-pressed="true"], nav a:hover) {
+  background: var(--bg-subtle);
+}
+
+.identity-controls button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.identity-controls button.identity-primary,
+.identity-controls button.identity-primary:hover:enabled {
+  justify-content: center;
+  width: 100%;
+  color: #fff;
+  background: var(--brand-hover);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

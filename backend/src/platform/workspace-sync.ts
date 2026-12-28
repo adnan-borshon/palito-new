@@ -39,6 +39,14 @@ export class WorkspaceSyncController {
     const topics: { topic: string; subject: string }[] = [{ topic: workspace, subject: workspace === 'operations' ? '*' : userId }];
     const accessScopes: string[] = [];
     if (workspace === 'finance') {
+      if (memberships.some(member => member.role === 'VET')) {
+        const grants = await this.db.prisma.claimReferralGrant.findMany({
+          where: { vetId: userId, status: 'ACTIVE', expiresAt: { gt: new Date() } },
+          select: { id: true },
+          orderBy: { id: 'asc' },
+        });
+        accessScopes.push(...grants.map(grant => 'claim:' + grant.id));
+      }
       for (const { role, organizationId } of memberships) {
         if (role === 'BANK_STAFF') topics.push({ topic: 'bank', subject: organizationId });
         if (role === 'INSURER_STAFF') topics.push({ topic: 'insurer', subject: organizationId });
@@ -46,8 +54,9 @@ export class WorkspaceSyncController {
     }
 
     if (workspace === 'care') {
+      topics.push({ topic: 'education', subject: '*' });
       if (config.EXTENSIONS_SANDBOX_ENABLED) {
-        topics.push({ topic: 'catalog', subject: '*' }, { topic: 'education', subject: '*' });
+        topics.push({ topic: 'catalog', subject: '*' });
       }
       if (config.AREA_ALERTS_ENABLED || config.PARTNERSHIPS_ENABLED) {
         const area = await this.db.prisma.localArea.findUnique({

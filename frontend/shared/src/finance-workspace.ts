@@ -1,6 +1,7 @@
 /** Real API projections for M6 Lending & Ledger Sandbox. Never imports or serializes DemoState. */
 import {
   CareFailure,
+  careBase64,
   careTime,
   type CareAction,
   type CareAnimal,
@@ -57,6 +58,7 @@ export interface FinanceQuote {
   approvedValueMinor: string;
   maxPrincipalMinor: string;
   requestedPrincipalMinor: string;
+  totalRepayableMinor: string;
   termMonths: number;
   termVersion: string;
   status: string;
@@ -76,7 +78,39 @@ export interface FinanceInstallment {
   version: number;
 }
 
-export interface FinanceLoan {
+type RecordSubject = {
+  id: string;
+  animal?: { name: string; tag: string } | null;
+  farmer?: { displayName: string };
+  insurer?: { name: string };
+  bank?: { name: string };
+};
+
+interface ValuationRequest extends RecordSubject {
+  animalId: string;
+  farmerId: string;
+  bankId: string;
+  createdAt: string;
+  animal: { name: string; tag: string; species: string; breed: string; weightKg: string };
+}
+
+interface BankValuation extends RecordSubject {
+  animalId: string;
+  createdAt: string;
+  status: string;
+  version: number;
+}
+
+function subject(row: RecordSubject) {
+  return [
+    row.animal && `${row.animal.name} · ${row.animal.tag}`,
+    row.farmer?.displayName,
+    row.insurer?.name ?? row.bank?.name,
+    `#${row.id.slice(-8)}`,
+  ].filter(Boolean).join(" · ");
+}
+
+export interface FinanceLoan extends RecordSubject {
   id: string;
   quoteId: string;
   animalId: string;
@@ -99,7 +133,7 @@ export interface FinanceLoan {
   installments?: FinanceInstallment[];
 }
 
-export interface FinancePolicy {
+export interface FinancePolicy extends RecordSubject {
   id: string;
   animalId: string;
   farmerId: string;
@@ -142,7 +176,7 @@ export interface FinanceClaimAllocation {
   currency: string;
 }
 
-export interface FinanceClaim {
+export interface FinanceClaim extends RecordSubject {
   id: string;
   policyId: string;
   animalId: string;
@@ -161,7 +195,7 @@ export interface FinanceClaim {
   createdAt: string;
   evidenceLinks?: { id: string; fileId: string }[];
   reviews?: FinanceClaimReview[];
-  referralGrants?: { id: string; vetId: string; status: string; expiresAt: string }[];
+  referralGrants?: { id: string; vetId: string; referredById: string; status: string; expiresAt: string }[];
   settlementAllocation?: FinanceClaimAllocation | null;
 }
 
@@ -203,6 +237,7 @@ export interface FinanceView {
   cards: CareCard[];
   actions: CareAction[];
   form: CareForm | null;
+  evidence?: { title: string; image: string } | null;
 }
 
 const SANDBOX_DISCLOSURE =
@@ -222,6 +257,21 @@ const select = (
   options: { value: string; label: string }[],
   value = options[0]?.value ?? "",
 ): CareField => ({ ...f(key, label, value, "select"), options });
+
+const confirm = (label: string) => f("confirm", label, "false", "check");
+const policyConsent = () => f(
+  "consent",
+  "I agree to the displayed coverage, premium and duration under ins-sandbox-v1. I authorize the insurer to review the application and any attached evidence.",
+  "false",
+  "check",
+);
+
+function choose(key: string, label: string, options: { value: string; label: string }[], optional = false) {
+  return {
+    ...select(key, label, [{ value: "", label: optional ? "No attachment" : "Select an option" }, ...options], ""),
+    optional,
+  };
+}
 
 const required = (v: Record<string, string>, key: string) => {
   const value = v[key]?.trim();
@@ -250,6 +300,7 @@ export function financeInitialView(): FinanceView {
     cards: [],
     actions: [],
     form: null,
+    evidence: null,
   };
 }
 
@@ -260,6 +311,7 @@ type InsuranceQueue = "all" | "SUBMITTED" | "ACTIVE" | "claims";
 export class FinanceWorkspace {
   view: FinanceView = financeInitialView();
   private generation = 0;
+  private formSequence = 0;
   private readonly revisions: WorkspaceSync;
   private keys = new Map<string, string>();
   private identity: string | null = null;
@@ -330,8 +382,8 @@ export class FinanceWorkspace {
   }
 
   refresh() {
-    if (this.view.form || !this.reload) return;
-    return this.act(this.reload);
+    if (this.view.form) return;
+    return this.act(this.reload ?? (() => this.open()));
   }
 
   sync(force = false) {
@@ -343,7 +395,7 @@ export class FinanceWorkspace {
       force,
       refresh: async () => {
         const reload = this.reload;
-        if (!reload || this.view.form) return false;
+        if (!reload || this.view.form || this.view.evidence) return false;
         let refreshed = false;
         await this.act(async () => {
           await reload();
@@ -358,7 +410,7 @@ export class FinanceWorkspace {
     });
   }
 
-  // Keep the automatic refresh on list screens, away from details and forms.
+  // Reload the current page, including detail pages, while preserving open forms.
   private list(work: () => Promise<void>) {
     this.reload = work;
   }
@@ -407,12 +459,42 @@ export class FinanceWorkspace {
   }
 
   private action(label: string, work: () => Promise<void>): CareAction {
+    const generation = this.generation;
     return {
       label,
       run: () => {
+        if (generation !== this.generation || this.view.form || this.view.evidence) return;
         void this.act(work);
       },
     };
+  }
+
+  private confirmAction(label: string, title: string, confirmation: string, work: () => Promise<void>) {
+    return this.action(label, async () => this.openForm(title, [confirm(confirmation)], work));
+  }
+
+  private async options<T>(path: string) {
+    const items: T[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: CarePage<T> = await this.request(
+        `${path}?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      );
+      items.push(...page.items);
+      cursor = page.nextCursor;
+      if (cursor && items.length >= 1000) throw new Error("Too many choices. Narrow the search and try again.");
+    } while (cursor);
+    return items;
+  }
+
+  private async evidenceChoices(animalId: string) {
+    const files = await this.options<{ id: string; purpose: string; createdAt: string }>(
+      `/animals/${animalId}/files`,
+    );
+    return files.map((file, i) => ({
+      value: file.id,
+      label: `${i + 1}. ${file.purpose === "animal-photo" ? "Animal photo" : "Clinical evidence"} · ${careTime(file.createdAt)}`,
+    }));
   }
 
   private openForm(
@@ -420,23 +502,28 @@ export class FinanceWorkspace {
     fields: CareField[],
     submit: CareForm["submit"],
   ) {
-    this.emit({ form: { title, fields, submit } });
+    this.emit({ form: { id: ++this.formSequence, title, fields, submit } });
   }
 
   dismiss() {
-    this.emit({ form: null });
+    if (!this.view.busy) this.emit({ form: null, evidence: null });
   }
 
-  async submit(values: Record<string, string>) {
+  async submit(values: Record<string, string>, formId = this.view.form?.id) {
     const form = this.view.form;
-    if (!form) return;
+    if (!form || form.id !== formId) return;
     await this.act(async () => {
       for (const field of form.fields) {
-        if (!field.optional && field.type !== "check") {
-          required(values, field.key);
-        }
+        if (field.optional && !values[field.key]) continue;
+        if (field.type === "check") {
+          if (values[field.key] !== "true") throw new Error(`Confirmation required · ${field.label}`);
+        } else if (field.type === "select") {
+          if (!values[field.key] || !field.options?.some(o => o.value === values[field.key]))
+            throw new Error(`Choose a valid option · ${field.label}`);
+        } else required(values, field.key);
       }
       await form.submit(values);
+      if (this.view.form && this.view.form.id !== form.id) return;
       this.emit({ form: null, notice: "সংরক্ষিত · Saved in sandbox" });
     });
   }
@@ -488,19 +575,18 @@ export class FinanceWorkspace {
           ? [
               this.action(
                 "জামানত যাচাই ও ঋণ কোট · Check collateral & quote",
-                () => this.eligibilityList(animalsPage.items),
+                () => this.eligibilityList(),
               ),
             ]
           : []),
+        ...(!isInstitution || isBankStaff ? [
+          this.action("মূল্যায়নের অনুরোধ · Valuation requests", () => this.requestsView()),
+        ] : []),
         ...(isBankStaff
           ? [
               this.action(
-                "নতুন জামানত মূল্যায়ন (ব্যাংক) · New bank valuation",
-                async () => this.valuationForm(),
-              ),
-              this.action(
-                "পশুর মূল্যায়ন ও ঝুঁকি যাচাই · Inspect animal valuation/risk",
-                async () => this.inspectAnimalForm(),
+                "মূল্যায়ন ও ঝুঁকি · Bank valuations",
+                () => this.bankValuations(),
               ),
             ]
           : []),
@@ -525,7 +611,9 @@ export class FinanceWorkspace {
           actions: [],
         }] : []),
         ...loansPage.items.map((loan) =>
-          this.loanCard(loan, profile, isBankStaff),
+          this.loanCard(loan, profile, loan.farmerId !== profile.userId && profile.memberships.some(
+            m => m.role === "BANK_STAFF" && m.organizationId === loan.bankOrganizationId,
+          )),
         ),
         ...(wallet?.entries ?? []).slice(0, 5).map((entry) => ({
           id: entry.id,
@@ -552,6 +640,7 @@ export class FinanceWorkspace {
       id: loan.id,
       title: `ঋণ · Loan · ${loan.status} · ${formatMinorBdt(loan.principalMinor)}`,
       lines: [
+        subject(loan),
         `Purpose: ${loan.purpose} · Term: ${loan.termMonths} month(s) (${loan.termVersion})`,
         `Total payable: ${formatMinorBdt(loan.totalPayableMinor)} · Repaid: ${formatMinorBdt(loan.repaidMinor)} · Outstanding: ${formatMinorBdt(loan.outstandingMinor)}`,
         ...(loan.decisionNote ? [`Bank note: ${loan.decisionNote}`] : []),
@@ -560,21 +649,7 @@ export class FinanceWorkspace {
         this.action("কিস্তির সূচি · Installments", () =>
           this.installmentsView(loan, isBankStaff),
         ),
-        this.action("বীমা নিষ্পত্তি · Loan settlements", async () => {
-          const settlements = await this.request<{ items: (FinanceClaimAllocation & { createdAt: string })[] }>(`/loans/${loan.id}/settlements`);
-          this.reload = null;
-          this.emit({
-            title: "বীমা নিষ্পত্তি · Loan settlements",
-            actions: [this.action("Back to loans", () => this.home())],
-            notice: settlements.items.length ? "" : "No insurance settlements for this loan.",
-            cards: settlements.items.map((item) => ({
-              id: item.id,
-              title: formatMinorBdt(item.debtAllocatedMinor),
-              lines: [careTime(item.createdAt)],
-              actions: [],
-            })),
-          });
-        }),
+        this.action("বীমা নিষ্পত্তি · Loan settlements", () => this.settlements(loan)),
         ...(isBankStaff && loan.status === "SUBMITTED"
           ? [
               this.action("Approve loan", async () =>
@@ -587,7 +662,8 @@ export class FinanceWorkspace {
           : []),
         ...(isBankStaff && loan.status === "APPROVED"
           ? [
-              this.action("Disburse (sandbox)", async () => {
+              this.confirmAction("Disburse (sandbox)", `Disburse loan · ${subject(loan)}`,
+                `Confirm disbursement of ${formatMinorBdt(loan.principalMinor)} in the sandbox`, async () => {
                 await this.write(
                   `/loans/${loan.id}/disburse`,
                   { provider: "SANDBOX_SIMULATOR" },
@@ -611,20 +687,41 @@ export class FinanceWorkspace {
     };
   }
 
-  private async eligibilityList(animals: CareAnimal[]) {
+  private async settlements(loan: FinanceLoan) {
+    const settlements = await this.request<{ items: (FinanceClaimAllocation & { createdAt: string })[] }>(`/loans/${loan.id}/settlements`);
+    this.list(() => this.settlements(loan));
+    this.emit({
+      title: `বীমা নিষ্পত্তি · Loan settlements · ${subject(loan)}`,
+      actions: [this.action("Back to loans", () => this.home())],
+      notice: settlements.items.length ? "" : "No insurance settlements for this loan.",
+      cards: settlements.items.map((item) => ({
+        id: item.id,
+        title: formatMinorBdt(item.debtAllocatedMinor),
+        lines: [careTime(item.createdAt)],
+        actions: [],
+      })),
+    });
+  }
+
+  private async eligibilityList(cursor?: string) {
+    const page = await this.request<CarePage<CareAnimal>>(`/animals?limit=10${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
     const results = await Promise.all(
-      animals.map(async (animal) => ({
+      page.items.map(async (animal) => ({
         animal,
         eligibility: await this.request<FinanceEligibility>(
           `/animals/${animal.id}/collateral-eligibility`,
         ),
       })),
     );
-    this.reload = null;
+    this.list(() => this.eligibilityList(cursor));
     this.emit({
       title: "জামানত যোগ্যতা · Collateral eligibility (70% LTV cap)",
       form: null,
-      actions: [this.action("Back to finance sandbox", () => this.home())],
+      actions: [
+        this.action("Back to finance sandbox", () => this.home()),
+        ...(page.nextCursor ? [this.action("Next animals", () => this.eligibilityList(page.nextCursor!))] : []),
+        ...(cursor ? [this.action("First animals", () => this.eligibilityList())] : []),
+      ],
       cards: results.map(({ animal, eligibility }) => ({
         id: animal.id,
         title: `${animal.name} · ${animal.tag} · ${eligibility.eligible ? "Eligible" : eligibility.reason}`,
@@ -634,7 +731,11 @@ export class FinanceWorkspace {
             ? `Bank approved valuation: ${formatMinorBdt(eligibility.latestApprovedValuation.approvedValueMinor)} · 70% Max Loan Cap: ${formatMinorBdt(eligibility.latestApprovedValuation.maxLoanCap70Minor)}`
             : "No current approved bank valuation on file.",
         ],
-        actions: eligibility.eligible && eligibility.latestApprovedValuation
+        actions: [
+          ...(animal.status === "ACTIVE" && !eligibility.hasLiveCollateralReservation && eligibility.reason !== "ANIMAL_ALREADY_COMMITTED"
+            ? [this.action("Request a bank valuation", () => this.requestValuation(animal))]
+            : []),
+          ...(eligibility.eligible && eligibility.latestApprovedValuation
           ? [
               this.action("Request loan quote", async () =>
                 this.quoteForm(
@@ -644,7 +745,8 @@ export class FinanceWorkspace {
                 ),
               ),
             ]
-          : [],
+          : []),
+        ],
       })),
     });
   }
@@ -668,7 +770,6 @@ export class FinanceWorkspace {
           { value: "6", label: "6 months" },
           { value: "12", label: "12 months" },
         ]),
-        f("purpose", "Loan purpose", "Dairy feed and veterinary care"),
       ],
       async (v) => {
         const quote = await this.write<FinanceQuote>("/loans/quotes", {
@@ -677,58 +778,130 @@ export class FinanceWorkspace {
           requestedPrincipalMinor: v.requestedPrincipalMinor,
           termMonths: Number(v.termMonths),
         });
-        await this.write("/loans", {
-          quoteId: quote.id,
-          purpose: v.purpose,
-        });
-        await this.home();
+        this.openForm(
+          `Review loan · ${animal.name} · ${animal.tag} · ${formatMinorBdt(quote.requestedPrincipalMinor)} for ${quote.termMonths} months`,
+          [
+            f("purpose", "Loan purpose"),
+            confirm(`I accept the total repayment of ${formatMinorBdt(quote.totalRepayableMinor)} and apply for this loan. Quote expires ${careTime(quote.expiresAt)}.`),
+          ],
+          async (application) => {
+            if (Date.parse(quote.expiresAt) <= Date.now())
+              throw new Error("This quote expired. Close the form and request a new quote.");
+            await this.write("/loans", { quoteId: quote.id, purpose: application.purpose });
+            await this.home();
+          },
+        );
       },
     );
   }
 
-  private valuationForm() {
+  private async requestValuation(animal: CareAnimal) {
+    const banks = await this.options<{ id: string; name: string }>("/banks");
+    if (!banks.length) throw new Error("No bank is available to assess this animal.");
     this.openForm(
-      "নতুন জামানত মূল্যায়ন · Create draft collateral valuation (Bank Staff)",
+      `ব্যাংক মূল্যায়ন · Request a valuation · ${animal.name} · ${animal.tag}`,
       [
-        f("animalId", "Animal UUID"),
+        choose("bankId", "ব্যাংক · Bank", banks.map(bank => ({ value: bank.id, label: bank.name }))),
+        f("consent", "I authorize this bank to review my name and this animal’s identification, breed and weight for an assessment. After assessment it can also see vaccination and checkup counts, collateral status and estimated value. I can withdraw before assessment.", "false", "check"),
+      ],
+      async values => {
+        await this.write("/valuation-requests", {
+          animalId: animal.id, bankId: values.bankId, consent: values.consent === "true",
+        });
+        await this.requestsView();
+      },
+    );
+  }
+
+  private async requestsView(cursor?: string) {
+    const page = await this.request<CarePage<ValuationRequest>>(
+      `/valuation-requests?limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    );
+    this.list(() => this.requestsView(cursor));
+    this.emit({
+      title: "মূল্যায়নের অনুরোধ · Open valuation requests",
+      notice: page.items.length ? "" : "No requests are waiting for a bank assessment.",
+      form: null,
+      actions: [
+        this.action("Back to loans", () => this.home()),
+        ...(page.nextCursor ? [this.action("Next requests", () => this.requestsView(page.nextCursor!))] : []),
+        ...(cursor ? [this.action("First requests", () => this.requestsView())] : []),
+      ],
+      cards: page.items.map(row => ({
+        id: row.id,
+        title: subject(row),
+        lines: [
+          `${row.animal.species} · ${row.animal.breed} · ${row.animal.weightKg} kg`,
+          careTime(row.createdAt),
+        ],
+        actions: row.farmerId === this.identity
+          ? [this.confirmAction("Withdraw request", `Withdraw request · ${subject(row)}`,
+              "Withdraw this bank’s pending valuation request", async () => {
+                await this.write(`/valuation-requests/${row.id}/withdraw`);
+                await this.requestsView();
+              })]
+          : [this.action("Assess animal", async () => this.valuationForm(row))],
+      })),
+    });
+  }
+
+  private async bankValuations(cursor?: string) {
+    const page = await this.request<CarePage<BankValuation>>(
+      `/bank/valuations?limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    );
+    this.list(() => this.bankValuations(cursor));
+    this.emit({
+      title: "মূল্যায়ন ও ঝুঁকি · Bank valuations",
+      notice: page.items.length ? "" : "No valuations recorded for your bank.",
+      form: null,
+      actions: [
+        this.action("Back to loans", () => this.home()),
+        ...(page.nextCursor ? [this.action("Next valuations", () => this.bankValuations(page.nextCursor!))] : []),
+        ...(cursor ? [this.action("First valuations", () => this.bankValuations())] : []),
+      ],
+      cards: page.items.map(row => ({
+        id: row.id,
+        title: subject(row),
+        lines: [`Valuation v${row.version} · ${row.status} · ${careTime(row.createdAt)}`],
+        actions: row.animal ? [this.action("Review valuation and risk", () => this.animalValuationsView(row.animalId))] : [],
+      })),
+    });
+  }
+
+  private valuationForm(request: ValuationRequest) {
+    this.openForm(
+      `নতুন জামানত মূল্যায়ন · Draft valuation · ${subject(request)}`,
+      [
         f(
           "assessedValueMinor",
-          "Assessed value (poisha; 100 = BDT 1)",
-          "10000000",
+          "Assessed value in poisha (100 = BDT 1)",
+          "",
           "number",
         ),
         f(
           "approvedValueMinor",
-          "Approved value (poisha; <= assessed)",
-          "10000000",
+          "Proposed value in poisha (up to assessed value)",
+          "",
           "number",
         ),
         f("notes", "Inspection & valuation notes", "", "multiline"),
-        f(
-          "expiresAt",
-          "Expiry UTC (e.g. 2030-01-01T00:00:00Z)",
-          "2030-01-01T00:00:00Z",
-        ),
+        f("expiresAt", "Valid through (YYYY-MM-DD, Bangladesh)", "", "date"),
+        confirm("Record this inspection and send the valuation for independent approval"),
       ],
       async (v) => {
+        const expires = new Date(`${v.expiresAt}T23:59:59.999+06:00`);
+        if (!Number.isFinite(expires.getTime()) || expires.getTime() <= Date.now() ||
+            new Date(expires.getTime() + 6 * 3600000).toISOString().slice(0, 10) !== v.expiresAt)
+          throw new Error("Choose a valid expiry date in Bangladesh.");
         await this.write("/valuations", {
-          animalId: v.animalId,
+          requestId: request.id,
+          animalId: request.animalId,
           assessedValueMinor: v.assessedValueMinor,
           approvedValueMinor: v.approvedValueMinor,
           notes: v.notes,
-          expiresAt: v.expiresAt,
+          expiresAt: expires.toISOString(),
         });
-        await this.animalValuationsView(v.animalId!);
-      },
-    );
-  }
-
-  private inspectAnimalForm() {
-    this.openForm(
-      "পশুর মূল্যায়ন ও ঝুঁকি যাচাই · Inspect animal valuations & redacted risk",
-      [f("animalId", "Animal UUID")],
-      async (v) => {
-        await this.animalValuationsView(v.animalId!);
+        await this.animalValuationsView(request.animalId);
       },
     );
   }
@@ -740,6 +913,8 @@ export class FinanceWorkspace {
       ),
       this.request<{
         animalId: string;
+        name: string;
+        tag: string;
         species: string;
         breed: string;
         status: string;
@@ -750,11 +925,11 @@ export class FinanceWorkspace {
         clinicalDetailsRedacted: boolean;
       }>(`/animals/${animalId}/collateral-risk`),
     ]);
-    this.reload = null;
+    this.list(() => this.animalValuationsView(animalId));
     this.emit({
-      title: `পশুর জামানত ও ঝুঁকি · Collateral & risk (${animalId.slice(0, 8)})`,
+      title: `পশুর জামানত ও ঝুঁকি · Collateral & risk · ${risk.name} · ${risk.tag}`,
       form: null,
-      actions: [this.action("Back to finance sandbox", () => this.home())],
+      actions: [this.action("Back to valuations", () => this.bankValuations()), this.action("Back to loans", () => this.home())],
       cards: [
         {
           id: `risk-${animalId}`,
@@ -774,10 +949,12 @@ export class FinanceWorkspace {
             val.notes,
           ],
           actions:
-            val.status === "DRAFT"
+            val.status === "DRAFT" && val.assessorId !== this.identity
               ? [
-                  this.action(
+                  this.confirmAction(
                     "Approve valuation (maker/checker)",
+                    `Approve valuation v${val.version} · ${risk.name} · ${risk.tag}`,
+                    `I reviewed and approve the value of ${formatMinorBdt(val.approvedValueMinor)}`,
                     async () => {
                       await this.write(
                         `/valuations/${val.id}/approve`,
@@ -796,8 +973,9 @@ export class FinanceWorkspace {
 
   private decisionForm(loan: FinanceLoan, decision: "approve" | "reject") {
     this.openForm(
-      `${decision === "approve" ? "Approve" : "Reject"} loan application`,
-      [f("note", "Decision note", "", "multiline")],
+      `${decision === "approve" ? "Approve" : "Reject"} loan application · ${subject(loan)}`,
+      [f("note", "Decision note", "", "multiline"),
+        confirm(`Confirm the decision on ${formatMinorBdt(loan.principalMinor)}`)],
       async (v) => {
         await this.write(
           `/loans/${loan.id}/decision`,
@@ -814,7 +992,7 @@ export class FinanceWorkspace {
     provider: "WALLET" | "SANDBOX_SIMULATOR",
   ) {
     this.openForm(
-      `কিস্তি পরিশোধ · Repay loan (${provider})`,
+      `কিস্তি পরিশোধ · Repay loan (${provider}) · ${subject(loan)}`,
       [
         f(
           "amountMinor",
@@ -822,6 +1000,7 @@ export class FinanceWorkspace {
           loan.outstandingMinor,
           "number",
         ),
+        confirm("Confirm repayment of the amount entered above"),
       ],
       async (v) => {
         await this.write(`/loans/${loan.id}/repayment-intents`, {
@@ -836,6 +1015,7 @@ export class FinanceWorkspace {
   private async installmentsView(loan: FinanceLoan, isBankStaff: boolean) {
     const schedule = await this.request<{
       loanId: string;
+      version: number;
       status: string;
       totalRepayableMinor: string;
       repaidMinor: string;
@@ -843,9 +1023,9 @@ export class FinanceWorkspace {
       items: FinanceInstallment[];
     }>(`/loans/${loan.id}/installments`);
 
-    this.reload = null;
+    this.list(() => this.installmentsView(loan, isBankStaff));
     this.emit({
-      title: `কিস্তির সূচি · Installments (${schedule.status})`,
+      title: `কিস্তির সূচি · Installments (${schedule.status}) · ${subject(loan)}`,
       form: null,
       actions: [this.action("Back to finance sandbox", () => this.home())],
       cards: schedule.items.map((inst) => ({
@@ -857,11 +1037,11 @@ export class FinanceWorkspace {
           ...(inst.graceReason ? [`Grace reason: ${inst.graceReason}`] : []),
         ],
         actions:
-          isBankStaff && loan.status === "ACTIVE" && inst.status !== "PAID"
+          isBankStaff && schedule.status === "ACTIVE" && inst.status !== "PAID"
             ? [
                 this.action("Grant grace extension", async () =>
                   this.openForm(
-                    `Grant grace on installment #${inst.installmentNumber}`,
+                    `Grant grace on installment #${inst.installmentNumber} · ${subject(loan)}`,
                     [
                       f("graceDays", "Grace days (1-90)", "14", "number"),
                       f(
@@ -879,7 +1059,7 @@ export class FinanceWorkspace {
                           graceDays: Number(v.graceDays),
                           reason: v.reason,
                         },
-                        loan.version,
+                        schedule.version,
                       );
                       await this.installmentsView(loan, isBankStaff);
                     },
@@ -900,7 +1080,7 @@ export class FinanceWorkspace {
       totalCreditMinor: string;
       unbalancedTransactionIds: string[];
     }>("/admin/ledger/reconciliation");
-    this.reload = null;
+    this.list(() => this.reconcileView());
     this.emit({
       title: "লেজার সমন্বয় · Admin ledger reconciliation",
       form: null,
@@ -939,6 +1119,7 @@ export class FinanceWorkspace {
 
     this.emit({
       disclosure: SANDBOX_DISCLOSURE,
+      evidence: null,
       profile,
       title: isInsurerStaff
         ? `বীমা ড্যাশবোর্ড · Insurer dashboard · ${queue === "all" ? "Overview" : queue}`
@@ -957,14 +1138,18 @@ export class FinanceWorkspace {
         ...(claimsPage?.nextCursor ? [this.action("Next claims", () => this.insuranceHome(queue, cursor, claimsPage.nextCursor!))] : []),
         ...(cursor || claimCursor ? [this.action("First page", () => this.insuranceHome(queue))] : []),
         ...(!isInsurerStaff && !isVet && !profile.memberships.length
-          ? [this.action("নতুন বীমা আবেদন · Apply for policy", async () => this.applyPolicyForm())] : []),
+          ? [this.action("নতুন বীমা আবেদন · Apply for policy", () => this.policyAnimals())] : []),
       ],
       cards: [
         ...(policiesPage?.items ?? []).map((policy) =>
-          this.policyCard(policy, profile, isInsurerStaff),
+          this.policyCard(policy, profile, policy.farmerId !== profile.userId && profile.memberships.some(
+            m => m.role === "INSURER_STAFF" && m.organizationId === policy.insurerOrganizationId,
+          )),
         ),
         ...(claimsPage?.items ?? []).map((claim) =>
-          this.claimCard(claim, profile, isInsurerStaff, isVet),
+          this.claimCard(claim, profile, claim.farmerId !== profile.userId && profile.memberships.some(
+            m => m.role === "INSURER_STAFF" && m.organizationId === claim.insurerOrganizationId,
+          ), isVet),
         ),
       ],
     });
@@ -980,6 +1165,7 @@ export class FinanceWorkspace {
       id: policy.id,
       title: `বীমা পলিসি · Policy v${policy.policyVersion} · ${policy.status} · Coverage ${formatMinorBdt(policy.coverageMinor)}`,
       lines: [
+        subject(policy),
         `Premium: ${formatMinorBdt(policy.premiumMinor)} · Term: ${policy.termMonths} month(s) (${policy.termVersion})`,
         policy.startsAt && policy.endsAt
           ? `Active window: ${careTime(policy.startsAt)} → ${careTime(policy.endsAt)}`
@@ -999,7 +1185,8 @@ export class FinanceWorkspace {
           : []),
         ...(isOwner && policy.status === "APPROVED_AWAITING_PREMIUM"
           ? [
-              this.action("Pay premium from sandbox wallet", async () => {
+              this.confirmAction("Pay premium from sandbox wallet", `Pay premium · ${subject(policy)}`,
+                `Confirm payment of ${formatMinorBdt(policy.premiumMinor)} from the sandbox wallet`, async () => {
                 await this.write(
                   `/policies/${policy.id}/premium-intents`,
                   { provider: "WALLET" },
@@ -1007,7 +1194,8 @@ export class FinanceWorkspace {
                 );
                 await this.insuranceHome();
               }),
-              this.action("Create sandbox premium intent", async () => {
+              this.confirmAction("Create sandbox premium intent", `Request premium payment · ${subject(policy)}`,
+                `Request a payment of ${formatMinorBdt(policy.premiumMinor)} in the sandbox`, async () => {
                 await this.write(
                   `/policies/${policy.id}/premium-intents`,
                   { provider: "SANDBOX_SIMULATOR" },
@@ -1042,13 +1230,24 @@ export class FinanceWorkspace {
     isVet: boolean,
   ): CareCard {
     const alloc = claim.settlementAllocation;
+    const reviewedByMe = claim.reviews?.some(
+      review => review.authorRole === "INSURER_STAFF" && review.authorId === profile.userId,
+    ) || claim.referralGrants?.some(grant => grant.referredById === profile.userId);
+    const referred = isVet && claim.referralGrants?.some(
+      grant => grant.vetId === profile.userId && grant.status === "ACTIVE" && Date.parse(grant.expiresAt) > Date.now(),
+    );
     return {
       id: claim.id,
       title: `বীমা দাবি · Claim (${claim.incidentKind}) · ${claim.status} · Claimed ${formatMinorBdt(claim.claimedAmountMinor)}`,
       lines: [
+        subject(claim),
         `Incident: ${careTime(claim.incidentAt)} · 7-day review target: ${careTime(claim.reviewTargetAt)}`,
         `Description: ${claim.description}`,
         `Evidence files: ${claim.evidenceLinks?.length ?? 0} · Reviews/opinions: ${claim.reviews?.length ?? 0}`,
+        ...(claim.reviews ?? []).map(review => `${careTime(review.createdAt)} · ${review.recommendation} · ${review.notes}`),
+        ...(claim.decisionNote ? [claim.decisionNote] : []),
+        ...(isInsurerStaff && reviewedByMe && ["UNDER_REVIEW", "VET_REVIEWED"].includes(claim.status)
+          ? ["A different insurer officer must approve this claim."] : []),
         ...(claim.approvedAmountMinor
           ? [`Approved payout: ${formatMinorBdt(claim.approvedAmountMinor)}`]
           : []),
@@ -1059,6 +1258,16 @@ export class FinanceWorkspace {
           : []),
       ],
       actions: [
+        ...(isInsurerStaff || referred || claim.farmerId === profile.userId
+          ? (claim.evidenceLinks ?? []).map((link, index) =>
+              this.action(`View evidence ${index + 1}`, async () => {
+                const data = await this.request<ArrayBuffer>(`/files/${link.fileId}/download`, { binary: true });
+                this.emit({ evidence: {
+                  title: `Evidence ${index + 1} · ${subject(claim)}`,
+                  image: `data:image/png;base64,${careBase64(new Uint8Array(data))}`,
+                } });
+              }))
+          : []),
         ...(isInsurerStaff &&
         ["SUBMITTED", "UNDER_REVIEW"].includes(claim.status)
           ? [
@@ -1075,7 +1284,7 @@ export class FinanceWorkspace {
               ),
             ]
           : []),
-        ...(isVet && claim.status === "REFERRED_TO_VET"
+        ...(referred && claim.status === "REFERRED_TO_VET"
           ? [
               this.action("Submit vet clinical opinion", async () =>
                 this.vetOpinionForm(claim),
@@ -1085,9 +1294,9 @@ export class FinanceWorkspace {
         ...(isInsurerStaff &&
         ["UNDER_REVIEW", "VET_REVIEWED"].includes(claim.status)
           ? [
-              this.action("Approve claim (maker/checker)", async () =>
+              ...(!reviewedByMe ? [this.action("Approve claim (maker/checker)", async () =>
                 this.decideClaimForm(claim, "approve"),
-              ),
+              )] : []),
               this.action("Reject claim", async () =>
                 this.decideClaimForm(claim, "reject"),
               ),
@@ -1095,7 +1304,8 @@ export class FinanceWorkspace {
           : []),
         ...(isInsurerStaff && claim.status === "APPROVED"
           ? [
-              this.action("Settle claim (debt-first ledger)", async () => {
+              this.confirmAction("Settle claim (debt-first ledger)", `Settle claim · ${subject(claim)}`,
+                `Settle ${formatMinorBdt(claim.approvedAmountMinor!)}. Outstanding debt is paid before the farmer receives the remainder.`, async () => {
                 await this.write(
                   `/claims/${claim.id}/settlements`,
                   { provider: "WALLET" },
@@ -1109,31 +1319,60 @@ export class FinanceWorkspace {
     };
   }
 
-  private applyPolicyForm() {
+  private async policyAnimals(cursor?: string) {
+    const page = await this.request<CarePage<CareAnimal>>(
+      `/animals?limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    );
+    this.list(() => this.policyAnimals(cursor));
+    this.emit({
+      title: "পশু বাছাই · Choose an animal to insure",
+      notice: page.items.length ? "Only active animals can be insured." : "Add your animal in Care before applying.",
+      actions: [
+        this.action("Back to insurance", () => this.insuranceHome()),
+        ...(page.nextCursor ? [this.action("Next animals", () => this.policyAnimals(page.nextCursor!))] : []),
+        ...(cursor ? [this.action("First animals", () => this.policyAnimals())] : []),
+      ],
+      cards: page.items.map(animal => ({
+        id: animal.id,
+        title: `${animal.name} · ${animal.tag}`,
+        lines: [animal.species, animal.status],
+        actions: animal.status === "ACTIVE"
+          ? [this.action("Choose this animal", () => this.applyPolicyForm(animal))]
+          : [],
+      })),
+    });
+  }
+
+  private async applyPolicyForm(animal: CareAnimal) {
+    const [insurers, files] = await Promise.all([
+      this.options<{ id: string; name: string }>("/insurers"),
+      this.evidenceChoices(animal.id),
+    ]);
+    if (!insurers.length) throw new Error("No active insurer is accepting applications.");
     this.openForm(
-      "নতুন বীমা আবেদন · Apply for sandbox livestock insurance (ins-sandbox-v1)",
+      `নতুন বীমা আবেদন · Apply for insurance · ${animal.name} · ${animal.tag}`,
       [
-        f("animalId", "Animal UUID"),
-        f("insurerOrganizationId", "Insurer organization UUID"),
-        f("coverageMinor", "Coverage amount in poisha", "8000000", "number"),
-        f("premiumMinor", "Premium amount in poisha", "200000", "number"),
+        choose("insurerOrganizationId", "বীমা প্রতিষ্ঠান · Insurer", insurers.map(row => ({ value: row.id, label: row.name }))),
+        f("coverageMinor", "Coverage amount in poisha", "", "number"),
+        f("premiumMinor", "Premium amount in poisha", "", "number"),
         select("termMonths", "Coverage term (months)", [
           { value: "6", label: "6 months" },
           { value: "12", label: "12 months" },
         ]),
-        f("evidenceFileId", "Optional READY evidence file UUID", "", "text", true),
+        ...(files.length ? [choose("evidenceFileId", "Optional private evidence", files, true)] : []),
+        policyConsent(),
       ],
       async (v) => {
         await this.write("/policies", {
-          animalId: v.animalId,
+          animalId: animal.id,
           insurerOrganizationId: v.insurerOrganizationId,
           coverageMinor: v.coverageMinor,
           premiumMinor: v.premiumMinor,
           termMonths: Number(v.termMonths),
-          ...(v.evidenceFileId?.trim()
+          ...(files.length && v.evidenceFileId?.trim()
             ? { evidenceFileId: v.evidenceFileId.trim() }
             : {}),
-          consent: true,
+          consent: v.consent === "true",
           consentVersion: "ins-sandbox-v1",
         });
         await this.insuranceHome();
@@ -1146,8 +1385,9 @@ export class FinanceWorkspace {
     decision: "approve" | "reject",
   ) {
     this.openForm(
-      `${decision === "approve" ? "Approve" : "Reject"} insurance policy`,
-      [f("note", "Decision note", "", "multiline")],
+      `${decision === "approve" ? "Approve" : "Reject"} insurance policy · ${subject(policy)}`,
+      [f("note", "Decision note", "", "multiline"),
+        confirm(`Confirm the decision on coverage of ${formatMinorBdt(policy.coverageMinor)}`)],
       async (v) => {
         await this.write(
           `/policies/${policy.id}/decision`,
@@ -1161,7 +1401,7 @@ export class FinanceWorkspace {
 
   private renewPolicyForm(policy: FinancePolicy) {
     this.openForm(
-      "পলিসি নবায়ন · Renew expired insurance policy (ins-sandbox-v1)",
+      `পলিসি নবায়ন · Renew expired insurance policy · ${subject(policy)}`,
       [
         f(
           "coverageMinor",
@@ -1178,14 +1418,15 @@ export class FinanceWorkspace {
         select("termMonths", "Coverage term (months)", [
           { value: "6", label: "6 months" },
           { value: "12", label: "12 months" },
-        ]),
+        ], String(policy.termMonths)),
+        policyConsent(),
       ],
       async (v) => {
         await this.write(`/policies/${policy.id}/renewals`, {
           coverageMinor: v.coverageMinor,
           premiumMinor: v.premiumMinor,
           termMonths: Number(v.termMonths),
-          consent: true,
+          consent: v.consent === "true",
           consentVersion: "ins-sandbox-v1",
         });
         await this.insuranceHome();
@@ -1193,29 +1434,45 @@ export class FinanceWorkspace {
     );
   }
 
-  private submitClaimForm(policy: FinancePolicy) {
+  private async submitClaimForm(policy: FinancePolicy) {
+    const files = await this.evidenceChoices(policy.animalId);
+    if (!files.length) throw new Error(
+      `Open the animal’s passport in Care and upload clinical evidence before submitting this claim · ${subject(policy)}`,
+    );
     this.openForm(
-      "বীমা দাবি জমা · Submit mortality claim with READY private evidence",
+      `বীমা দাবি জমা · Submit mortality claim · ${subject(policy)}`,
       [
         f(
           "incidentAt",
-          "Incident UTC timestamp (within active coverage)",
-          new Date().toISOString(),
+          "Incident date in Bangladesh (YYYY-MM-DD)",
+          "",
+          "date",
         ),
+        f("incidentTime", "Incident time in Bangladesh (HH:mm, 24 hours)", "", "time"),
         f(
           "claimedAmountMinor",
           `Claimed amount in poisha (<= ${policy.coverageMinor})`,
           policy.coverageMinor,
           "number",
         ),
-        f("evidenceFileId", "READY private evidence file UUID"),
+        choose("evidenceFileId", "Private evidence for this animal", files),
         f("description", "Incident description", "", "multiline"),
+        confirm("I confirm this mortality report and authorize review of the selected evidence by the insurer and a referred veterinarian."),
       ],
       async (v) => {
+        const local = `${v.incidentAt}T${v.incidentTime}`;
+        const incident = new Date(`${local}:00+06:00`);
+        if (!Number.isFinite(incident.getTime()) ||
+          new Date(incident.getTime() + 6 * 3600000).toISOString().slice(0, 16) !== local ||
+          incident.getTime() > Date.now() ||
+          (policy.startsAt && incident.getTime() + 59999 < Date.parse(policy.startsAt)) ||
+          (policy.endsAt && incident.getTime() >= Date.parse(policy.endsAt))) {
+          throw new Error("Enter the incident date and time within active coverage, no later than now.");
+        }
         await this.write("/claims", {
           policyId: policy.id,
           incidentKind: "DEATH",
-          incidentAt: v.incidentAt,
+          incidentAt: incident.toISOString(),
           claimedAmountMinor: v.claimedAmountMinor,
           description: v.description,
           evidenceFileIds: [v.evidenceFileId!.trim()],
@@ -1225,12 +1482,19 @@ export class FinanceWorkspace {
     );
   }
 
-  private referClaimForm(claim: FinanceClaim) {
+  private async referClaimForm(claim: FinanceClaim) {
+    const vets = (await this.options<{ id: string; displayName: string; professional?: { district: string } }>("/vets"))
+      .filter(vet => vet.id !== claim.farmerId);
+    if (!vets.length) throw new Error("No verified veterinarian is available for this referral.");
     this.openForm(
-      "পশুচিকিৎসকের কাছে রেফার · Refer claim to verified veterinarian",
+      `পশুচিকিৎসকের কাছে রেফার · Refer claim · ${subject(claim)}`,
       [
-        f("vetId", "Verified veterinarian user UUID"),
+        choose("vetId", "Verified veterinarian", vets.map(vet => ({
+          value: vet.id,
+          label: [vet.displayName, vet.professional?.district].filter(Boolean).join(" · "),
+        }))),
         f("note", "Referral scope and instruction", "", "multiline"),
+        confirm("Authorize this veterinarian to review private claim evidence for up to 72 hours"),
       ],
       async (v) => {
         await this.write(
@@ -1245,14 +1509,15 @@ export class FinanceWorkspace {
 
   private vetOpinionForm(claim: FinanceClaim) {
     this.openForm(
-      "ক্লিনিক্যাল মতামত · Submit referred veterinarian clinical opinion",
+      `ক্লিনিক্যাল মতামত · Submit clinical opinion · ${subject(claim)}`,
       [
-        select("recommendation", "Clinical recommendation", [
+        choose("recommendation", "Clinical recommendation", [
           { value: "CONFIRM_MORTALITY", label: "Confirm mortality evidence" },
           { value: "INCONCLUSIVE", label: "Inconclusive evidence" },
           { value: "REJECT_EVIDENCE", label: "Reject inconsistent evidence" },
         ]),
         f("clinicalOpinion", "Signed clinical assessment", "", "multiline"),
+        confirm("Sign this clinical opinion for the selected claim"),
       ],
       async (v) => {
         await this.write(
@@ -1273,7 +1538,7 @@ export class FinanceWorkspace {
     decision: "approve" | "reject",
   ) {
     this.openForm(
-      `${decision === "approve" ? "Approve" : "Reject"} insurance claim (maker/checker)`,
+      `${decision === "approve" ? "Approve" : "Reject"} insurance claim · ${subject(claim)}`,
       [
         ...(decision === "approve"
           ? [
@@ -1286,6 +1551,7 @@ export class FinanceWorkspace {
             ]
           : []),
         f("reason", "Decision reason", "", "multiline"),
+        confirm("Confirm this claim decision after reviewing the evidence"),
       ],
       async (v) => {
         await this.write(

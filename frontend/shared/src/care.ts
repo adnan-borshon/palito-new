@@ -12,6 +12,7 @@ export interface CareProfile {
     voice: boolean;
     financeSandbox?: boolean;
     extensionsSandbox?: boolean;
+    educationalContent?: boolean;
     vetAdvisory?: boolean;
     consultationVideo?: boolean;
     telemetry?: boolean;
@@ -123,6 +124,8 @@ export interface CareAnimal {
 export interface CareAppointment {
   id: string;
   animalId: string;
+  animal?: { name: string; tag: string };
+  farmer?: { displayName: string };
   vetId: string;
   farmerId: string;
   startsAt: string;
@@ -248,7 +251,7 @@ export interface CareField {
   key: string;
   label: string;
   value: string;
-  type?: "text" | "multiline" | "number" | "date" | "check" | "select" | "secret";
+  type?: "text" | "multiline" | "number" | "date" | "time" | "check" | "select" | "secret";
   options?: { value: string; label: string }[];
   optional?: boolean;
   maxLength?: number;
@@ -264,6 +267,7 @@ export interface CareCard {
   actions: CareAction[];
 }
 export interface CareForm {
+  id: number;
   title: string;
   fields: CareField[];
   medicines?: boolean;
@@ -344,6 +348,7 @@ export function careInitialView(): CareView {
 export class CareWorkspace {
   view: CareView = careInitialView();
   private generation = 0;
+  private formSequence = 0;
   private readonly revisions: WorkspaceSync;
   private liveList: { title: string; reload: () => Promise<void> } | null = null;
   protected get syncWorkspace(): "care" | "operations" { return "care"; }
@@ -365,6 +370,7 @@ export class CareWorkspace {
     this.changed = changed;
   }
   protected emit(patch: Partial<CareView>) {
+    if (patch.cards) this.liveList = null;
     this.view = { ...this.view, ...patch };
     this.changed(this.view);
   }
@@ -472,9 +478,11 @@ export class CareWorkspace {
     return rows;
   }
   protected action(label: string, work: () => Promise<void>): CareAction {
+    const generation = this.generation;
     return {
       label,
       run: () => {
+        if (this.generation !== generation || this.view.form) return;
         void this.act(work);
       },
     };
@@ -485,14 +493,17 @@ export class CareWorkspace {
     submit: CareForm["submit"],
     medicines = false,
   ) {
-    this.emit({ form: { title, fields, submit, medicines }, image: null });
+    this.emit({
+      form: { id: ++this.formSequence, title, fields, submit, medicines },
+      image: null,
+    });
   }
   dismiss() {
-    this.emit({ form: null, image: null });
+    if (!this.view.busy) this.emit({ form: null, image: null });
   }
-  async submit(values: Record<string, string>) {
+  async submit(values: Record<string, string>, formId = this.view.form?.id) {
     const form = this.view.form;
-    if (!form) return;
+    if (!form || form.id !== formId) return;
     await this.act(async () => {
       for (const field of form.fields) {
         if (!field.optional && field.type !== "check")
@@ -509,8 +520,8 @@ export class CareWorkspace {
     });
   }
   refresh() {
-    if (!this.view.section || this.view.form || this.view.image) return;
-    return this.act(() => this.home());
+    if (this.view.form || this.view.videoCall) return;
+    return this.act(this.liveList?.reload ?? (() => this.home()));
   }
   sync(force = false) {
     const userId = this.view.profile?.userId;
@@ -588,7 +599,7 @@ export class CareWorkspace {
       clearTimeout(checkTimer);
     };
   }
-  private watchList(reload: () => Promise<void>) {
+  protected watchList(reload: () => Promise<void>) {
     this.liveList = { title: this.view.title, reload };
   }
   async home(section: CareSection = this.section) {
@@ -737,11 +748,11 @@ export class CareWorkspace {
               ...(profile.features?.vetAdvisory && !isVet
                 ? [this.action("এআই পশু পরিচর্যা · Veterinary advisory", () => this.vetAdvisories())]
                 : []),
+              ...(profile.features?.educationalContent || profile.features?.extensionsSandbox
+                ? [this.action("তথ্যভাণ্ডার · Published content", () => this.publishedContent())]
+                : []),
               ...(profile.features?.extensionsSandbox
                 ? [
-                    this.action("তথ্যভাণ্ডার · Published content", () =>
-                      this.publishedContent(),
-                    ),
                     ...(animals.length && !profile.features?.vetAdvisory
                       ? [
                           this.action("এআই সহায়তা · AI triage (sandbox)", () =>
@@ -780,8 +791,8 @@ export class CareWorkspace {
                   ),
                   this.action("Archive animal", async () =>
                     this.form(
-                      "Archive animal",
-                      [f("reason", "Reason")],
+                      `Archive animal · ${animal.name} · ${animal.tag}`,
+                      [f("reason", "Reason"), f("confirm", "Remove this animal from the active herd", "false", "check")],
                       async (v) => {
                         await this.write(
                           `/animals/${animal.id}/archive`,
@@ -807,12 +818,21 @@ export class CareWorkspace {
             ),
           ],
         })),
-        ...reminders.map((row) => ({
+        ...reminders.map((row) => this.reminderCard(row, animals.find(animal => animal.id === row.animalId))),
+      ],
+    });
+  }
+
+  private reminderCard(row: CareReminder, animal?: CareAnimal): CareCard {
+    const patient = animal ? `${animal.name} · ${animal.tag}` : "Animal details unavailable";
+    const date = careDhakaDate();
+    const recorded = row.adherenceEvents?.find(event => event.localDate.slice(0, 10) === date);
+    return {
           id: row.id,
-          title: "পরবর্তী চিকিৎসা · Follow-up",
+          title: `পরবর্তী চিকিৎসা · Follow-up · ${patient}`,
           lines: [
             careTime(row.dueAt),
-            row.enabled ? "Enabled · Outbox worker active" : "Disabled",
+            row.enabled ? "Reminder enabled" : "Reminder disabled",
             ...(row.escalatedAt
               ? [`Escalated at ${careTime(row.escalatedAt)}`]
               : row.dispatchedAt
@@ -837,28 +857,24 @@ export class CareWorkspace {
                 await this.home();
               },
             ),
-            this.action("Taken today", async () => {
-              await this.write(`/reminders/${row.id}/adherence-events`, {
-                status: "taken",
-                localDate: careDhakaDate(),
-              });
-              await this.home();
-            }),
-            this.action("Skipped today", async () => {
-              await this.write(`/reminders/${row.id}/adherence-events`, {
-                status: "skipped",
-                localDate: careDhakaDate(),
-              });
-              await this.home();
-            }),
+            ...(!recorded && animal ? (["taken", "skipped"] as const).map(status => {
+              const label = status === "taken" ? "Taken today" : "Skipped today";
+              return this.action(label, async () => this.form(
+                `${label} · ${patient} · ${date} (Dhaka)`,
+                [f("confirm", `Record as ${status}. Only one entry is allowed per day for this follow-up.`, "false", "check")],
+                async () => {
+                  if (date !== careDhakaDate()) throw new Error("The date has changed. Close this form and refresh.");
+                  await this.write(`/reminders/${row.id}/adherence-events`, { status, localDate: date });
+                  await this.home();
+                },
+              ));
+            }) : []),
           ],
-        })),
-      ],
-    });
+    };
   }
   private farmForm(farm?: CareFarm) {
     this.form(
-      farm ? "Edit farm" : "খামার যোগ · Add farm",
+      farm ? `খামার সম্পাদনা · Edit farm · ${farm.name}` : "খামার যোগ · Add farm",
       [
         f("name", "খামারের নাম · Farm name", farm?.name),
         f("district", "জেলা · District", farm?.district),
@@ -964,7 +980,7 @@ export class CareWorkspace {
   }
   private editAnimal(animal: CareAnimal) {
     this.form(
-      "Edit animal",
+      `পশু সম্পাদনা · Edit animal · ${animal.name} · ${animal.tag}`,
       [
         f("name", "Animal name", animal.name),
         f("breed", "Breed", animal.breed),
@@ -1238,7 +1254,7 @@ export class CareWorkspace {
         })),
       ],
     });
-    this.watchList(() => this.passport(id));
+    this.watchList(() => this.passport(id, cursor));
   }
   async animalSensor(animalId: string, name: string) {
     const sensor = await this.request<SensorView>(`/animals/${animalId}/telemetry`);
@@ -1306,14 +1322,15 @@ export class CareWorkspace {
       })])] };
   }
 
-  async upload(animalId: string, bytes: ArrayBuffer, contentType: string) {
+  async upload(animalId: string, bytes: ArrayBuffer, contentType: string, evidence = false) {
+    const purpose = this.view.uploadOwner && !evidence ? "animal-photo" : "clinical-evidence";
     if (
       !["image/png", "image/jpeg"].includes(contentType) ||
       !bytes.byteLength ||
       bytes.byteLength > 1048576
     )
       throw new Error("Choose a PNG or JPEG image up to 1 MiB.");
-    const fingerprint = `upload:${animalId}:${bytes.byteLength}:${Array.from(new Uint8Array(bytes)).join(",")}`;
+    const fingerprint = `upload:${animalId}:${purpose}:${bytes.byteLength}:${Array.from(new Uint8Array(bytes)).join(",")}`;
     let key = this.keys.get(fingerprint);
     if (!key) {
       key = this.newKey();
@@ -1324,7 +1341,7 @@ export class CareWorkspace {
       key,
       body: {
         animalId,
-        purpose: this.view.uploadOwner ? "animal-photo" : "clinical-evidence",
+        purpose,
         contentType,
         sizeBytes: bytes.byteLength,
       },
@@ -1344,6 +1361,10 @@ export class CareWorkspace {
     if (state.status !== "READY")
       await this.write(`/files/${file.id}/completion`, { sha256 });
     this.keys.delete(fingerprint);
+    if (purpose === "clinical-evidence") {
+      await this.passport(animalId);
+      return;
+    }
     const { animal } = await this.request<{ animal: CareAnimal }>(
       `/animals/${animalId}/passport`,
     );
@@ -1393,6 +1414,7 @@ export class CareWorkspace {
       ],
       actions: [this.action("ফিরে যান · Back", this.returnTo)],
     });
+    this.watchList(() => this.prescription(id));
   }
   async directory(animals: CareAnimal[], query = "") {
     const vets = await this.all<{
@@ -1420,7 +1442,7 @@ export class CareWorkspace {
         ],
         actions: [
           this.action("Available times", () =>
-            this.bookingSlots(v.id, animals),
+            this.bookingSlots(v.id, animals, undefined, v.displayName),
           ),
         ],
       })),
@@ -1457,6 +1479,7 @@ export class CareWorkspace {
         ),
       ],
     });
+    this.watchList(async () => this.directory(await this.all<CareAnimal>("/animals"), query));
   }
   private async professionalForm() {
     const profile = await this.request<{
@@ -1503,13 +1526,14 @@ export class CareWorkspace {
     vetId: string,
     animals: CareAnimal[],
     appointment?: CareAppointment,
+    vetName?: string,
   ) {
     const slots = await this.request<{ items: CareSlot[] }>(
       `/vets/${vetId}/slots`,
     );
     this.emit({
       section: null,
-      title: "সময় নির্বাচন · Available times",
+      title: ["সময় নির্বাচন · Available times", vetName].filter(Boolean).join(" · "),
       uploadAnimalId: null,
       form: null,
       actions: [this.action("Back to workspace", () => this.home())],
@@ -1525,8 +1549,8 @@ export class CareWorkspace {
                 throw new Error("Register an active animal first.");
               this.form(
                 appointment
-                  ? "Reschedule (vet must accept again)"
-                  : "বুকিং · Book care",
+                  ? `Reschedule · ${appointment.animal?.name ?? "Appointment"} · ${careTime(slot.startsAt)} (vet must accept again)`
+                  : `বুকিং · Book care · ${vetName ?? "Veterinarian"} · ${careTime(slot.startsAt)}`,
                 appointment
                   ? [f("consent", CONSENT, "false", "check")]
                   : [
@@ -1575,6 +1599,9 @@ export class CareWorkspace {
         ],
       })),
     });
+    this.watchList(async () => this.bookingSlots(
+      vetId, appointment ? [] : await this.all<CareAnimal>("/animals"), appointment, vetName,
+    ));
   }
   private appointmentCard(
     row: CareAppointment,
@@ -1585,10 +1612,14 @@ export class CareWorkspace {
       row.vetId === profile.userId &&
       profile.memberships.some((m) => m.role === "VET");
     const active = ["REQUESTED", "ACCEPTED"].includes(row.status);
+    const patient = row.animal ? `${row.animal.name} · ${row.animal.tag}` : "";
+    const visit = [patient, row.farmer?.displayName, careTime(row.startsAt)].filter(Boolean).join(" · ");
     return {
       id: row.id,
-      title: `মিলন · Appointment · ${row.status}`,
+      title: `ভিজিট · Appointment${patient ? " · " + patient : ""}`,
       lines: [
+        row.status,
+        ...(row.farmer ? [row.farmer.displayName] : []),
         careTime(row.startsAt),
         `${row.mode} · ${row.reason}`,
         ...(row.decisionNote ? [row.decisionNote] : []),
@@ -1603,12 +1634,12 @@ export class CareWorkspace {
           ? [
               this.action("Cancel appointment", async () =>
                 this.form(
-                  "Cancel appointment",
-                  [f("reason", "Reason")],
+                  `Cancel appointment · ${visit}`,
+                  [f("reason", "Reason"), f("confirm", "Cancel this appointment", "false", "check")],
                   async (v) => {
                     await this.write(
                       `/appointments/${row.id}/cancellation`,
-                      v,
+                      { reason: v.reason },
                       row.version,
                     );
                     await this.home();
@@ -1621,7 +1652,7 @@ export class CareWorkspace {
           ? [
               this.action("Withdraw vet access", async () =>
                 this.form(
-                  "Withdraw access immediately",
+                  `Withdraw access immediately · ${visit}`,
                   [
                     f(
                       "confirm",
@@ -1655,8 +1686,11 @@ export class CareWorkspace {
                   : "Reject appointment",
                 async () =>
                   this.form(
-                    "Appointment decision",
-                    [f("note", "Decision note")],
+                    `${decision === "accept" ? "ভিজিট গ্রহণ · Accept appointment" : "ভিজিট প্রত্যাখ্যান · Reject appointment"} · ${visit}`,
+                    [
+                      f("note", "সিদ্ধান্তের কারণ · Decision note"),
+                      f("confirm", "এই ভিজিটের সিদ্ধান্ত নিশ্চিত করুন · Confirm this decision for the appointment above", "false", "check"),
+                    ],
                     async (v) => {
                       await this.write(
                         `/appointments/${row.id}/decision`,

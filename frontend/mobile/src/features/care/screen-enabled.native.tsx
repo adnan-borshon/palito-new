@@ -5,6 +5,7 @@ import {
   Image,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Switch,
   Text,
@@ -197,7 +198,7 @@ function EntryForm({
       <Button
         title="সংরক্ষণ · Save"
         disabled={busy}
-        onPress={() => void workspace.submit(values)}
+        onPress={() => void workspace.submit(values, form.id)}
       />
       <Button
         title="Close form"
@@ -213,6 +214,7 @@ export default function CareScreen({
   operations?: boolean;
 }) {
   const [view, setView] = useState<CareView>(careInitialView);
+  const scroll = useRef<ScrollViewInstance>(null);
   const [workspace] = useState(
     () =>
       new (operations ? AdminWorkspace : CareWorkspace)(
@@ -268,7 +270,7 @@ export default function CareScreen({
     if (workspace.view.videoCall === call) workspace.leaveVideo(notice);
   }, [workspace, call]);
   useEffect(() => call ? workspace.watchVideoAccess(call) : undefined, [workspace, call]);
-  async function image() {
+  async function image(evidence: boolean) {
     const id = view.uploadAnimalId,
       uid = getAuth().currentUser?.uid;
     if (!id || !uid) return;
@@ -300,8 +302,16 @@ export default function CareScreen({
           bytes.byteOffset + bytes.byteLength,
         ) as ArrayBuffer,
         asset.mimeType ?? file.type,
+        evidence,
       );
     });
+  }
+  function selectUpload(evidence: boolean) {
+    void image(evidence).catch(() =>
+      workspace.act(async () => {
+        throw new Error("Choose a PNG or JPEG image up to 1 MiB.");
+      }),
+    );
   }
   if (call) return (
     <Suspense fallback={<Button title="Cancel video connection" onPress={() => leaveVideo()} />}>
@@ -310,13 +320,14 @@ export default function CareScreen({
   );
   return (
     <ScrollView
+      ref={scroll}
       contentContainerStyle={styles.page}
       keyboardShouldPersistTaps="handled"
     >
-      <WorkspaceHeader area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={view.busy}
+      <WorkspaceHeader area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={view.busy || !!view.form}
         refresh={{
           label: operations ? "তথ্য আনুন · Refresh administration" : "তথ্য আনুন · Load / refresh care",
-          run: () => void workspace.act(() => workspace.home()),
+          run: () => void workspace.refresh(),
         }}
       />
       {view.profile && !operations && (
@@ -327,8 +338,8 @@ export default function CareScreen({
               <Pressable
                 key={section.id}
                 accessibilityRole="tab"
-                accessibilityState={{ selected, disabled: view.busy }}
-                disabled={view.busy}
+                accessibilityState={{ selected, disabled: view.busy || !!view.form }}
+                disabled={view.busy || !!view.form}
                 style={[styles.section, selected && styles.selected]}
                 onPress={() =>
                   void workspace.act(() => workspace.home(section.id))
@@ -366,7 +377,7 @@ export default function CareScreen({
       {view.section && !view.busy && !view.notice && !view.cards.length && (
         <Text style={styles.text}>এই তালিকা খালি · No records to show.</Text>
       )}
-      <WorkspaceActions actions={view.actions} busy={view.busy} />
+      <WorkspaceActions actions={view.actions} busy={view.busy || !!view.form} />
       {!operations && view.profile?.features?.push && (
         <Suspense fallback={null}><PushRefresh workspace={workspace} userId={view.profile.userId} /></Suspense>
       )}
@@ -377,29 +388,17 @@ export default function CareScreen({
           </Suspense>
         )}
       {view.form && (
-        <EntryForm
-          key={view.form.title}
-          form={view.form}
-          workspace={workspace}
-          busy={view.busy}
-        />
+        <View key={view.form.id} onLayout={e => scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false })}>
+          <EntryForm form={view.form} workspace={workspace} busy={view.busy} />
+        </View>
       )}
       {view.uploadAnimalId && !view.form && (
-        <Button
-          title={
-            view.uploadOwner
-              ? "পশুর ছবি · Upload animal photo"
-              : "Upload clinical evidence"
-          }
-          disabled={view.busy}
-          onPress={() => {
-            void image().catch(() =>
-              workspace.act(async () => {
-                throw new Error("Choose a PNG or JPEG image up to 1 MiB.");
-              }),
-            );
-          }}
-        />
+        <>
+          {view.uploadOwner && (
+            <Button title="পশুর ছবি · Upload animal photo" disabled={view.busy} onPress={() => selectUpload(false)} />
+          )}
+          <Button title="Upload clinical evidence" disabled={view.busy} onPress={() => selectUpload(true)} />
+        </>
       )}
       {view.image && (
         <View>
@@ -412,7 +411,7 @@ export default function CareScreen({
           <Button title="Close image" onPress={() => workspace.dismiss()} />
         </View>
       )}
-      <WorkspaceRecords cards={view.cards} busy={view.busy} />
+      <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.form} />
     </ScrollView>
   );
 }

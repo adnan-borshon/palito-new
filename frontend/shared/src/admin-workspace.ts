@@ -44,11 +44,6 @@ export class AdminWorkspace extends CareWorkspace {
     super.clear();
   }
 
-  override refresh() {
-    if (this.view.section !== "home" || this.view.form) return;
-    return this.act(() => this.home());
-  }
-
   private async openPage(section: AdminSection, cursor?: string) {
     this.page = section;
     this.cursor = cursor;
@@ -82,10 +77,8 @@ export class AdminWorkspace extends CareWorkspace {
             id: job.id,
             title: job.topic,
             lines: [`Attempts: ${job.attempts}`, job.lastErrorCode ?? "Failed"],
-            actions: [this.action("Retry failed job", async () => {
-              await this.write(`/admin/outbox/${job.id}/retry`);
-              await this.home();
-            })],
+            actions: [this.confirmAction("Retry failed job", `/admin/outbox/${job.id}/retry`, {},
+              () => this.home(), `${job.topic} · #${job.id.slice(-8)}`)],
           }))];
           break;
         }
@@ -103,6 +96,7 @@ export class AdminWorkspace extends CareWorkspace {
                 `/staff/users/${user.id}/status`,
                 { status: user.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE" },
                 () => this.home(),
+                `${user.displayName} · #${user.id.slice(-8)}`,
               )] : [],
           }));
           break;
@@ -161,10 +155,10 @@ export class AdminWorkspace extends CareWorkspace {
     });
   }
 
-  private confirmAction(label: string, path: string, body: object, reload: () => Promise<void>) {
+  private confirmAction(label: string, path: string, body: object, reload: () => Promise<void>, target: string, version?: number) {
     return this.action(label, async () => {
-      this.form(label, [{ key: "confirm", label: "Confirm this change", value: "false", type: "check" }], async () => {
-        await this.write(path, body);
+      this.form(`${label} · ${target}`, [{ key: "confirm", label: "Confirm this change", value: "false", type: "check" }], async () => {
+        await this.write(path, body, version);
         await reload();
       });
     });
@@ -195,6 +189,7 @@ export class AdminWorkspace extends CareWorkspace {
         actions: [this.action("View staff", () => this.members(organization))],
       })),
     });
+    this.watchList(() => this.organizations());
   }
 
   private async members(organization: Organization) {
@@ -212,14 +207,17 @@ export class AdminWorkspace extends CareWorkspace {
           ...(member.role !== "ADMIN" && member.status !== "REVOKED" ? [this.confirmAction(
             "Revoke membership", `/staff/memberships/${member.id}/status`, { status: "REVOKED" },
             () => this.members(organization),
+            `${member.user.displayName} · ${member.role} · ${organization.name}`,
           )] : []),
           ...(member.user.vetCredential?.status === "PENDING" ? [this.confirmAction(
             "Verify reviewed vet credential", `/staff/vets/${member.user.id}/credential`, { status: "VERIFIED" },
             () => this.members(organization),
+            `${member.user.displayName} · ${organization.name}`,
           )] : []),
         ],
       })),
     });
+    this.watchList(() => this.members(organization));
   }
 
   private async recovery() {
@@ -236,9 +234,11 @@ export class AdminWorkspace extends CareWorkspace {
         actions: (["APPROVED", "REJECTED"] as const).map((decision) => this.confirmAction(
           decision === "APPROVED" ? "Approve recovery" : "Reject recovery",
           `/staff/recovery-requests/${row.id}/decision`, { decision }, () => this.recovery(),
+          `${row.user.displayName} · ${row.kind} · #${row.id.slice(-8)}`,
         )),
       })),
     });
+    this.watchList(() => this.recovery());
   }
 
   private contentCard(content: Content): CareCard {
@@ -248,10 +248,10 @@ export class AdminWorkspace extends CareWorkspace {
       lines: [`${content.category} · ${content.status} · ${content.slug}`],
       actions: [
         this.action("সম্পাদনা · Edit article", async () => this.editContent(content)),
-        ...(content.status === "DRAFT" ? [this.action("প্রকাশ করুন · Publish", async () => {
-          await this.write(`/content/${content.id}/publication`, {}, content.version);
-          await this.home();
-        })] : []),
+        ...(content.status === "DRAFT" ? [this.confirmAction(
+          "প্রকাশ করুন · Publish", `/content/${content.id}/publication`, {}, () => this.home(),
+          `${content.titleBn} · ${content.titleEn} · ${content.slug}`, content.version,
+        )] : []),
       ],
     };
   }

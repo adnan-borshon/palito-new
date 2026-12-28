@@ -70,6 +70,12 @@ beforeEach(() => {
           entries: [],
           paymentIntents: [],
         };
+      } else if (path.startsWith("/animals?")) {
+        value = { items: [{ id: "animal-1", name: "Maya", tag: "PAL-04", species: "cattle", status: "ACTIVE" }], nextCursor: null };
+      } else if (path.startsWith("/insurers?")) {
+        value = { items: [{ id: "insurer-1", name: "Insurer A" }], nextCursor: null };
+      } else if (path.startsWith("/animals/animal-1/files?")) {
+        value = { items: [{ id: "evidence-1", purpose: "clinical-evidence", createdAt: "2026-12-01T08:00:00Z" }], nextCursor: null };
       } else if (path.startsWith("/loans?")) {
         value = {
           items: [
@@ -139,6 +145,9 @@ test("native finance sandbox displays non-withdrawable ledger balance, submits w
     ).toBeTruthy(),
   );
   await fireEvent.press(screen.getByText("সংরক্ষণ · Submit"));
+  expect(writes.length).toBe(0);
+  await fireEvent.press(screen.getByRole("checkbox", { name: /Confirm repayment/ }));
+  await fireEvent.press(screen.getByText("সংরক্ষণ · Submit"));
   await waitFor(() => expect(writes.length).toBe(1));
   expect(writes[0]).toEqual({
     path: "/loans/loan-1/repayment-intents",
@@ -149,6 +158,27 @@ test("native finance sandbox displays non-withdrawable ledger balance, submits w
     mockAuthListener?.();
   });
   await waitFor(() => expect(screen.queryByText("Farmer")).toBeNull());
+});
+
+test("native policy enrollment selects the animal, insurer and private attachment before consent", async () => {
+  await render(<FinanceScreen />);
+  await fireEvent.press(await screen.findByText(/Insurance & claims/));
+  await fireEvent.press(await screen.findByText(/Apply for policy/));
+  await fireEvent.press(await screen.findByText("Choose this animal"));
+  expect(await screen.findByRole("header", { name: /Apply for insurance · Maya · PAL-04/ })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("radio", { name: /Insurer A/ }));
+  await fireEvent.changeText(screen.getByLabelText("Coverage amount in poisha"), "6000000");
+  await fireEvent.changeText(screen.getByLabelText("Premium amount in poisha"), "200000");
+  await fireEvent.press(screen.getByRole("radio", { name: /Clinical evidence/ }));
+  await fireEvent.press(screen.getByText("সংরক্ষণ · Submit"));
+  expect(writes).toEqual([]);
+  await fireEvent.press(screen.getByRole("checkbox", { name: /I agree/ }));
+  await fireEvent.press(screen.getByText("সংরক্ষণ · Submit"));
+  await waitFor(() => expect(writes).toEqual([{
+    path: "/policies",
+    body: { animalId: "animal-1", insurerOrganizationId: "insurer-1", evidenceFileId: "evidence-1",
+      coverageMinor: "6000000", premiumMinor: "200000", termMonths: 6, consent: true, consentVersion: "ins-sandbox-v1" },
+  }]));
 });
 
 test("native finance screen stays fail-closed when EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED is false", async () => {

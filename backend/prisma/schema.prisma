@@ -80,6 +80,7 @@ enum ValuationStatus {
 }
 
 model User {
+  valuationRequests ValuationRequest[]
   farmerActivations FarmerActivation[] @relation("ActivationFarmer")
   activationRequests FarmerActivation[] @relation("ActivationRequester")
   activationApprovals FarmerActivation[] @relation("ActivationApprover")
@@ -165,6 +166,7 @@ model User {
 }
 
 model Organization {
+  valuationRequests ValuationRequest[]
   invitations StaffInvitation[]
   identityAudits IdentityAudit[]
   valuations Valuation[]
@@ -257,6 +259,7 @@ model FarmMembership {
 }
 
 model Animal {
+  valuationRequests ValuationRequest[]
   calf Calf? @relation("CalfAnimal")
   offspring Calf[] @relation("CalfMother")
   projectAnimals ProjectAnimal[]
@@ -320,7 +323,28 @@ model OwnershipHistory {
   @@schema("palito")
 }
 
+model ValuationRequest {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  animalId String @map("animal_id") @db.Uuid
+  farmerId String @map("farmer_id") @db.Uuid
+  bankId String @map("bank_id") @db.Uuid
+  bankKind OrganizationKind @default(BANK) @map("bank_kind")
+  status String @default("OPEN") @db.VarChar(16)
+  valuationId String? @unique @map("valuation_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  closedAt DateTime? @map("closed_at") @db.Timestamptz(3)
+  animal Animal @relation(fields:[animalId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  farmer User @relation(fields:[farmerId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  bank Organization @relation(fields:[bankId,bankKind],references:[id,kind],onDelete:Restrict,onUpdate:NoAction)
+  valuation Valuation? @relation(fields:[valuationId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  @@index([bankId,createdAt,id])
+  @@index([farmerId,createdAt,id])
+  @@map("valuation_requests")
+  @@schema("palito")
+}
+
 model Valuation {
+  request ValuationRequest?
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   animalId String @map("animal_id") @db.Uuid
   ownerAtAssessmentId String @map("owner_at_assessment_id") @db.Uuid

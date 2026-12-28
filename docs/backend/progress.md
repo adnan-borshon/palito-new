@@ -1,3 +1,15 @@
+# Workflow safety and production administration checkpoint
+
+Care, operations and finance forms on both clients now submit against the form instance that supplied their values. Record actions and refresh controls stay disabled while a form is open. Veterinary appointment decisions identify the animal, farmer and visit time and require confirmation. The web identity administration screen clears the staff list and its actions when the organization changes.
+
+User lists, educational publishing, aggregate reports and summary exports use PostgreSQL with both sandbox flags disabled. Publishing, account inspection and exports retain administrator authorization. Live reports omit sandbox-only transaction metrics. Summary export dates use inclusive Bangladesh calendar days.
+
+Farmer sign-in accepts Bangladesh local and international phone formats with Bangla or ASCII digits. The verification step displays the number receiving the code, keeps the number fixed and offers a resend after one minute.
+
+On disposable PostgreSQL 18.7, 26 integration checks passed, including the clean install, upgrade and administration tests. The optional hosted object storage scenario was skipped. The administration case used PostgreSQL runtime permissions and verified sandbox-disabled access, content publication, export filtering and denial to other roles. Provider and physical-device acceptance are separate release requirements.
+
+The workspace suite passed 135 tests. Lint, type checking and the Next.js production build passed. Playwright exercised record editing and organization switching on the production build at 375px and 1366px with intercepted application API responses. Android and iOS JavaScript exports passed with synthetic Firebase and Expo build configuration and push enabled. Both bundles passed the retired demo code check.
+
 # Mobile push checkpoint · 2026-12-28
 
 Migration 21 adds project-scoped Expo registrations and durable receipt states. With mobile push enabled, an opted-in account receives a generic notification with an authenticated inbox entry. The worker records the Expo ticket, checks receipts, retries temporary failures, and scopes token removal to the registration that received the rejected send. Users can revoke a phone or withdraw account-wide consent. The operations workspace reports push receipt outcomes.

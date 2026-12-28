@@ -164,19 +164,19 @@ export async function careBrowserJourney(
     await farmer
       .getByRole("button", { name: "সংরক্ষণ · Save", exact: true })
       .click();
-    await farmer
-      .getByRole("heading", {
-        name: "মিলন · Appointment · REQUESTED",
-        exact: true,
-      })
-      .waitFor();
+    const appointmentName = "ভিজিট · Appointment · Browser M4 animal synced · BROWSER-M4";
+    const booked = farmer.getByRole("article").filter({
+      has: farmer.getByRole("heading", { name: appointmentName, exact: true }),
+    });
+    await booked.getByText("REQUESTED", { exact: true }).waitFor();
     await load(doctor, /Vet dashboard/);
     await doctor
       .getByRole("button", { name: "Accept appointment", exact: true })
       .click();
     await doctor
-      .getByLabel("Decision note", { exact: true })
+      .getByLabel("সিদ্ধান্তের কারণ · Decision note", { exact: true })
       .fill("Synthetic accepted");
+    await doctor.getByRole("checkbox", { name: /Confirm this decision/ }).check();
     await doctor
       .getByRole("button", { name: "সংরক্ষণ · Save", exact: true })
       .click();
@@ -210,7 +210,7 @@ export async function careBrowserJourney(
       .waitFor();
     await load(farmer);
     await farmer
-      .getByRole("heading", { name: "পরবর্তী চিকিৎসা · Follow-up", exact: true })
+      .getByRole("heading", { name: "পরবর্তী চিকিৎসা · Follow-up · Browser M4 animal synced · BROWSER-M4", exact: true })
       .waitFor();
     await farmer.getByRole("button", { name: "প্রেসক্রিপশন · Prescriptions", exact: true }).click();
     await farmer.getByRole("button", { name: "প্রেসক্রিপশন দেখুন · View signed prescription", exact: true }).click();
@@ -245,6 +245,49 @@ export async function careBrowserJourney(
     await farmer
       .getByAltText("Authorized private animal image", { exact: true })
       .waitFor();
+    await farmer.getByRole("button", { name: "Close image", exact: true }).click();
+    const photoBefore = (await (await fetch(`${api}/animals/${animal.id}/passport`, { headers: bearer })).json()).animal.photoFileId;
+    assert.ok(photoBefore);
+    await farmer.getByLabel("Upload clinical evidence (PNG / JPEG, up to 1 MiB)", { exact: true }).setInputFiles({
+      name: "evidence.png", mimeType: "image/png", buffer: png,
+    });
+    await farmer.getByRole("heading", { name: "clinical-evidence", exact: true }).waitFor();
+    const photoAfter = (await (await fetch(`${api}/animals/${animal.id}/passport`, { headers: bearer })).json()).animal.photoFileId;
+    assert.equal(photoAfter, photoBefore);
+    await farmer.goto("http://localhost:3000/finance");
+    await farmer.getByRole("button", { name: /Check collateral & quote/ }).click();
+    await farmer.getByRole("button", { name: "Request a bank valuation" }).click();
+    const bankForm = farmer.locator("form").filter({ hasText: "Request a valuation" });
+    await bankForm.getByLabel("ব্যাংক · Bank").selectOption({ label: "Sample bank" });
+    await bankForm.getByRole("checkbox").check();
+    await bankForm.getByRole("button", { name: /Submit/ }).click();
+    await farmer.getByRole("button", { name: "Withdraw request" }).waitFor();
+    await farmer.getByRole("button", { name: "Back to loans" }).click();
+    await farmer.getByRole("button", { name: /Insurance & claims/ }).click();
+    await farmer.getByRole("button", { name: /Apply for policy/ }).click();
+    await farmer.getByRole("button", { name: "Choose this animal" }).click();
+    const form = farmer.locator("form").filter({ hasText: "Apply for insurance" });
+    await form.getByRole("heading", { name: /Browser M4 animal synced · BROWSER-M4/ }).waitFor();
+    assert.doesNotMatch(await form.innerText(), /UUID/);
+    await form.getByLabel("বীমা প্রতিষ্ঠান · Insurer").selectOption({ label: "Sample insurer" });
+    await form.getByLabel("Coverage amount in poisha").fill("6000000");
+    await form.getByLabel("Premium amount in poisha").fill("200000");
+    const attachment = form.getByLabel("Optional private evidence");
+    const evidenceId = await attachment.getByRole("option", { name: /Clinical evidence/ }).getAttribute("value");
+    assert.ok(evidenceId);
+    await attachment.selectOption(evidenceId);
+    const consent = form.getByRole("checkbox");
+    assert.equal(await consent.isChecked(), false);
+    assert.equal(await form.evaluate(node => (node as HTMLFormElement).checkValidity()), false);
+    await consent.check();
+    const createdPolicy = farmer.waitForResponse(r => r.url().endsWith("/api/v1/policies") && r.request().method() === "POST");
+    await form.getByRole("button", { name: /Submit/ }).click();
+    const response = await createdPolicy;
+    assert.equal(response.ok(), true);
+    const policy = await response.json();
+    assert.equal(policy.evidenceFileId, evidenceId);
+    assert.equal(policy.animalId, animal.id);
+    await farmer.getByRole("heading", { name: /Policy v1 · SUBMITTED/ }).waitFor();
     await load(farmer);
     await farmer
       .getByRole("button", { name: "Withdraw vet access", exact: true })

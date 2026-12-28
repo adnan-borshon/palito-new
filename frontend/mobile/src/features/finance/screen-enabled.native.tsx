@@ -1,8 +1,11 @@
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import {
   AppState,
   Button,
+  Image,
+  Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
@@ -59,7 +62,7 @@ const transport: CareTransport = async <T,>(
   });
   if (getAuth().currentUser?.uid !== user.uid) throw new CareFailure(401);
   if (!response.ok) throw new CareFailure(response.status);
-  return (await response.json()) as T;
+  return (r.binary ? await response.arrayBuffer() : await response.json()) as T;
 };
 
 const styles = StyleSheet.create({
@@ -102,7 +105,7 @@ function EntryForm({
       </Text>
       {form.fields.map((field) => (
         <View key={field.key} style={{ gap: 8 }}>
-          <Text style={styles.text}>{field.label}</Text>
+          {field.type !== "check" && <Text style={styles.text}>{field.label}</Text>}
           {workspace.view.profile?.features?.voice &&
             ["text", "multiline", "number"].includes(field.type ?? "text") && (
               <Suspense fallback={null}>
@@ -118,18 +121,33 @@ function EntryForm({
                 />
               </Suspense>
             )}
-          {field.type === "select" ? (
+          {field.type === "check" ? (
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityLabel={field.label}
+              accessibilityState={{ checked: values[field.key] === "true", disabled: busy }}
+              disabled={busy}
+              style={styles.input}
+              onPress={() => setValues({ ...values, [field.key]: String(values[field.key] !== "true") })}
+            >
+              <Text style={styles.text}>{values[field.key] === "true" ? "☑ " : "☐ "}{field.label}</Text>
+            </Pressable>
+          ) : field.type === "select" ? (
             <View style={{ gap: 6 }}>
-              {field.options?.map((option) => (
-                <Button
+              {field.options?.filter(option => field.optional || option.value).map((option) => (
+                <Pressable
                   key={option.value}
-                  title={`${(values[field.key] ?? field.value) === option.value ? "✓ " : ""}${option.label}`}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: values[field.key] === option.value, disabled: busy }}
+                  style={[styles.input, values[field.key] === option.value && { backgroundColor: "#d7f3e2" }]}
                   accessibilityLabel={`${field.label}: ${option.label}`}
                   disabled={busy}
                   onPress={() =>
                     setValues({ ...values, [field.key]: option.value })
                   }
-                />
+                >
+                  <Text style={styles.text}>{values[field.key] === option.value ? "✓ " : ""}{option.label}</Text>
+                </Pressable>
               ))}
             </View>
           ) : (
@@ -150,7 +168,7 @@ function EntryForm({
       <Button
         title="সংরক্ষণ · Submit"
         disabled={busy}
-        onPress={() => void workspace.submit(values)}
+        onPress={() => void workspace.submit(values, form.id)}
       />
       <Button
         title="Close form"
@@ -162,6 +180,7 @@ function EntryForm({
 }
 
 export default function FinanceScreen() {
+  const scroll = useRef<ScrollViewInstance>(null);
   const [view, setView] = useState<FinanceView>(financeInitialView);
   const [workspace] = useState(
     () => new FinanceWorkspace(transport, randomUUID, (v) => setView(v)),
@@ -197,11 +216,12 @@ export default function FinanceScreen() {
 
   return (
     <ScrollView
+      ref={scroll}
       contentContainerStyle={styles.page}
       keyboardShouldPersistTaps="handled"
     >
-      <WorkspaceHeader area="finance" profile={view.profile} title={view.title} busy={view.busy}
-        refresh={{ label: "তথ্য আনুন · Refresh financial services", run: () => void workspace.act(() => workspace.open()) }}
+      <WorkspaceHeader area="finance" profile={view.profile} title={view.title} busy={view.busy || !!view.form || !!view.evidence}
+        refresh={{ label: "তথ্য আনুন · Refresh financial services", run: () => void workspace.refresh() }}
       />
       {view.disclosure ? (
         <View style={styles.disclosure}>
@@ -216,19 +236,24 @@ export default function FinanceScreen() {
       <Text accessibilityRole="alert">
         {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
       </Text>
-      <WorkspaceActions actions={view.actions} busy={view.busy} />
+      {view.evidence && (
+        <View style={styles.card} onLayout={e => scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false })}>
+          <Text accessibilityRole="header" style={styles.title}>{view.evidence.title}</Text>
+          <Image source={{ uri: view.evidence.image }} resizeMode="contain" style={{ height: 320, width: "100%" }}
+            accessibilityLabel="Private claim evidence" />
+          <Button title="Close evidence" onPress={() => workspace.dismiss()} />
+        </View>
+      )}
+      <WorkspaceActions actions={view.actions} busy={view.busy || !!view.form || !!view.evidence} />
       {view.form && (
-        <EntryForm
-          key={view.form.title}
-          form={view.form}
-          workspace={workspace}
-          busy={view.busy}
-        />
+        <View key={view.form.id} onLayout={e => scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false })}>
+          <EntryForm form={view.form} workspace={workspace} busy={view.busy} />
+        </View>
       )}
       {view.profile && !view.busy && !view.cards.length && !view.form && (
         <Text style={styles.text}>কোনো রেকর্ড নেই · No records to show.</Text>
       )}
-      <WorkspaceRecords cards={view.cards} busy={view.busy} />
+      <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.form || !!view.evidence} />
     </ScrollView>
   );
 }

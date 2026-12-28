@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult } from 'firebase/auth';
 import { api, csrf, firebaseAuth, IdentityRequestError } from '@/lib/firebase';
+import { asciiDigits, CODE_RESEND_WAIT_MS, farmerPhone, invalidFarmerCode, invalidFarmerPhone, phoneVerificationMessage } from '@palito/shared/farmer-auth';
 
 type Profile = { features?:{alerts?:boolean;partnerships?:boolean;financeSandbox?:boolean}; displayName: string; locale: string; memberships: { role: string }[] };
 export default function IdentityPage() {
@@ -14,22 +15,39 @@ export default function IdentityPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [restore, setRestore] = useState(0);
   const [checking, setChecking] = useState(true);
+  const [connectionError, setConnectionError] = useState(false);
   const [busy, setBusy] = useState(false); const [message, setMessage] = useState('');
-  const confirmation = useRef<ConfirmationResult | null>(null);
+  const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
   const captcha = useRef<RecaptchaVerifier | null>(null);
-  const [sent, setSent] = useState(false);
+  const inFlight = useRef(false);
+  const [sentPhone, setSentPhone] = useState('');
+  const [resendAt, setResendAt] = useState(0);
+  const verificationInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (sentPhone) verificationInput.current?.focus();
+  }, [sentPhone]);
+  useEffect(() => {
+    if (!resendAt) return;
+    const timer = setTimeout(() => setResendAt(0), Math.max(0, resendAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [resendAt]);
   useEffect(() => {
     let active = true;
     void api('/me').then(value => { if (active) setProfile(value); }).catch(error => {
       if (!active) return;
       if (!(error instanceof IdentityRequestError) || error.status !== 401)
-        setMessage(error instanceof IdentityRequestError && error.status === 403
-          ? 'Access is restricted. Contact your administrator.'
-          : 'সার্ভারে সংযোগ হচ্ছে না · Could not connect to Palito. Try again.');
+        if (error instanceof IdentityRequestError && error.status === 403) {
+          setMessage('Access is restricted. Contact your administrator.');
+        } else {
+          setConnectionError(true);
+          setMessage('সার্ভারে সংযোগ হচ্ছে না · Could not connect to Palito. Try again.');
+        }
     }).finally(() => { if (active) setChecking(false); });
     return () => { active = false; captcha.current?.clear(); captcha.current = null; };
   }, [restore]);
   async function act(work: () => Promise<void>) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true); setMessage('');
     try { await work(); } catch (error) {
       if (error instanceof IdentityRequestError && error.status === 403 && mode === 'activate') {
@@ -39,24 +57,32 @@ export default function IdentityPage() {
       } else if (error instanceof IdentityRequestError && error.status === 409) {
         setMessage('অ্যাকাউন্ট যাচাইয়ে সহায়তা নিন। Contact support to verify your existing account.');
       } else {
-        setMessage('সাইন ইন সম্পন্ন হয়নি। আবার চেষ্টা করুন। Sign-in failed. Check your details and try again.');
+        setMessage(phoneVerificationMessage(error) ?? 'সাইন ইন সম্পন্ন হয়নি। আবার চেষ্টা করুন। Sign-in failed. Check your details and try again.');
       }
     }
-    finally { setBusy(false); }
+    finally { inFlight.current = false; setBusy(false); }
   }
   async function send() {
-    if (!consent || !/^\+8801[3-9]\d{8}$/.test(phone) || (mode === 'activate' && !canActivate)) throw new Error('Invalid phone');
+    if (!consent || (mode === 'activate' && !canActivate) || resendAt > Date.now()) return;
+    const number = sentPhone || farmerPhone(phone);
+    if (!number) { setMessage(invalidFarmerPhone); return; }
     const auth = firebaseAuth();
     captcha.current?.clear();
     captcha.current = new RecaptchaVerifier(auth, 'recaptcha', { size: 'normal' });
-    confirmation.current = await signInWithPhoneNumber(auth, phone, captcha.current);
-    setSent(true);
+    setConfirmation(await signInWithPhoneNumber(auth, number, captcha.current));
+    setSentPhone(number);
+    setResendAt(Date.now() + CODE_RESEND_WAIT_MS);
+    setCode('');
+    setMessage('কোড পাঠানো হয়েছে · Verification code sent.');
   }
   async function verify() {
+    if (!confirmation || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)) return;
+    if (!/^\d{6}$/.test(code)) { setMessage(invalidFarmerCode); return; }
     const auth = firebaseAuth();
     try {
-      if (!confirmation.current || !/^\d{6}$/.test(code) || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)) throw new Error('Invalid code');
-      const credential = await confirmation.current.confirm(code);
+      const credential = await confirmation.confirm(code);
+      setConfirmation(null);
+      setCode('');
       const idToken = await credential.user.getIdToken(true);
       if (mode === 'signup') await api('/onboarding', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken, displayName: name.trim(), locale: 'bn' }) });
       if (mode === 'activate') {
@@ -65,19 +91,21 @@ export default function IdentityPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ idToken, activationCode: activationCode.trim().toLowerCase() }),
         });
-        setActivationCode('');
       }
       await api('/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrf() }, body: JSON.stringify({ idToken }) });
-      setProfile(await api('/me')); setCode(''); confirmation.current = null; setSent(false);
+      setProfile(await api('/me'));
+      setActivationCode('');
+      setSentPhone('');
+      setResendAt(0);
     } finally { await signOut(auth); }
   }
   function selectMode(next: typeof mode) {
     captcha.current?.clear();
     captcha.current = null;
-    confirmation.current = null;
+    setConfirmation(null);
     if (next !== mode) setActivationCode('');
     setMode(next);
-    setSent(false);
+    setSentPhone('');
     setCode('');
     setMessage('');
   }
@@ -88,8 +116,13 @@ export default function IdentityPage() {
   const roles = profile?.memberships.map((membership) => membership.role) ?? [];
   const administrator = roles.includes('ADMIN');
   const financeStaff = roles.includes('BANK_STAFF') || roles.includes('INSURER_STAFF');
-  return <main className="mx-auto max-w-lg p-8 space-y-5">
-    {profile?.memberships.some(m=>m.role==='ADMIN')&&<Link href="/identity/admin">Identity administration</Link>} <Link href="/identity/account">Account security</Link> <Link href="/identity/staff">Staff invitation / MFA sign-in</Link><h1 className="text-2xl font-bold">পালিতো · Palito sign-in</h1>
+  return <main className="identity-controls mx-auto max-w-lg space-y-5 p-4 sm:p-8">
+    <nav className="flex flex-wrap gap-x-4" aria-label="Account">
+      {administrator && <Link href="/identity/admin">Identity administration</Link>}
+      <Link href="/identity/account">Account security</Link>
+      <Link href="/identity/staff">Staff invitation / MFA sign-in</Link>
+    </nav>
+    <h1 className="text-2xl font-bold">পালিতো · Palito sign-in</h1>
     {checking ? <p role="status">অপেক্ষা করুন · Checking sign-in…</p> : profile ? <><p>স্বাগতম · Welcome, {profile.displayName}</p>
       <nav className="flex flex-wrap gap-4" aria-label="Verified dashboards">
         {administrator && <Link href="/operations">প্রশাসন · Administration dashboard</Link>}
@@ -97,23 +130,34 @@ export default function IdentityPage() {
         {profile.features?.financeSandbox && <Link href="/finance">{financeStaff ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace' : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}</Link>}
       </nav>
       <button disabled={busy} onClick={() => void act(logout)}>সাইন আউট · Sign out</button></> : <>
-      {!!message && <button disabled={busy} onClick={() => { setMessage(''); setChecking(true); setRestore(restore + 1); }}>সংযোগ আবার পরীক্ষা · Retry connection</button>}
-      <div className="flex flex-wrap gap-4" aria-label="Choose how to continue">
+      {connectionError && !sentPhone && <button disabled={busy} onClick={() => {
+        setConnectionError(false); setMessage(''); setChecking(true); setRestore(restore + 1);
+      }}>সংযোগ আবার পরীক্ষা · Retry connection</button>}
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Choose how to continue">
         <button type="button" disabled={busy} aria-pressed={mode === 'login'} onClick={() => selectMode('login')}>সাইন ইন · Sign in</button>
         <button type="button" disabled={busy} aria-pressed={mode === 'activate'} onClick={() => selectMode('activate')}>অ্যাকাউন্ট সক্রিয় করুন · Activate existing account</button>
         <button type="button" disabled={busy} aria-pressed={mode === 'signup'} onClick={() => selectMode('signup')}>অ্যাকাউন্ট তৈরি করুন · Create account</button>
       </div>
-      {mode === 'signup' && <label className="block">নাম · Name<input className="block border p-2 w-full" maxLength={120} value={name} onChange={e => setName(e.target.value)} autoComplete="name" /></label>}
+      {mode === 'signup' && <label className="block">নাম · Name<input name="displayName" disabled={busy || !!sentPhone} maxLength={120} value={name} onChange={e => setName(e.target.value)} autoComplete="name" /></label>}
       {mode === 'activate' && <label className="block">
         অ্যাক্টিভেশন কোড · Activation code
-        <input type="password" className="block border p-2 w-full" autoComplete="off" maxLength={64}
+        <input name="activationCode" type="password" disabled={busy || !!sentPhone} autoComplete="off" maxLength={64}
           value={activationCode} onChange={e => setActivationCode(e.target.value)} />
       </label>}
-      <label className="block">ফোন · Phone (+880)<input className="block border p-2 w-full" type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" /></label>
-      <label className="block"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> I agree to receive a verification SMS. Message rates may apply.</label>
+      {sentPhone ? <p>কোড পাঠানো হয়েছে · Code sent to {sentPhone}</p> : <>
+        <label className="block">ফোন · Phone (+880)<input name="phone" disabled={busy} type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" /></label>
+        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" disabled={busy} checked={consent} onChange={e => setConsent(e.target.checked)} /> যাচাইয়ের এসএমএস পেতে সম্মত · I agree to receive a verification SMS.</label>
+      </>}
       <div id="recaptcha" />
-      <button disabled={busy || !consent || sent || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)} onClick={() => void act(send)}>কোড পাঠান · Send code</button>
-      {sent && <><label className="block">কোড · Code<input className="block border p-2" inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value)} autoComplete="one-time-code" /></label><button disabled={busy} onClick={() => void act(verify)}>যাচাই করুন · Verify</button><button disabled={busy} onClick={() => selectMode(mode)}>Start again</button></>}
+      {sentPhone ? <form className="space-y-3" onSubmit={event => { event.preventDefault(); void act(verify); }}>
+        <label>কোড · Code<input ref={verificationInput} name="verificationCode" disabled={busy} inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(asciiDigits(e.target.value))} autoComplete="one-time-code" /></label>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" disabled={busy || !confirmation}>যাচাই করুন · Verify</button>
+          <button type="button" disabled={busy || !!resendAt} onClick={() => void act(send)}>আবার কোড পাঠান · Resend code</button>
+          <button type="button" disabled={busy} onClick={() => selectMode(mode)}>নম্বর বদলান · Change phone number</button>
+        </div>
+        {!!resendAt && <p className="text-sm">এক মিনিট পর আবার কোড পাঠাতে পারবেন · You can resend one minute after the last code.</p>}
+      </form> : <button disabled={busy || !consent || !!resendAt || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)} onClick={() => void act(send)}>কোড পাঠান · Send code</button>}
     </>}
     <p role="status">{busy ? 'অপেক্ষা করুন · Please wait…' : message}</p>
   </main>;

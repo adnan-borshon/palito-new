@@ -144,6 +144,18 @@ export async function insuranceScenario(
     const insurerDecider = await actor("INSURER_STAFF", insurerOrgId);
     const otherInsurerStaff = await actor("INSURER_STAFF");
     const admin = await actor("ADMIN");
+    const inactive = await prisma.organization.create({
+      data: { kind: "INSURER", status: "PENDING", name: "Pending insurance review" },
+    });
+    const directory = await finance.institutions("INSURER", { limit: 100 });
+    const insurer = directory.items.find(row => row.id === insurerOrgId);
+    assert.ok(insurer?.name);
+    assert.deepEqual(Object.keys(insurer).sort(), ["id", "name"]);
+    assert.ok(!directory.items.some(row => row.id === inactive.id || row.id === bankOrgId));
+    const firstInsurer = await finance.institutions("INSURER", { limit: 1 });
+    assert.ok(firstInsurer.nextCursor);
+    const nextInsurer = await finance.institutions("INSURER", { limit: 1, cursor: firstInsurer.nextCursor });
+    assert.notEqual(firstInsurer.items[0]!.id, nextInsurer.items[0]!.id);
 
     const farm = await care.createFarm(farmer, key(), {
       name: "M7 Insurance Farm",
@@ -177,7 +189,11 @@ export async function insuranceScenario(
       [animalA, "3000000"],
       [animalB, "5000000"],
     ] as const) {
+      const request = await finance.requestValuation(farmer, key(), {
+        animalId: targetAnimal.id, bankId: bankOrgId, consent: true,
+      });
       const val = await finance.createValuation(bankAssessor, key(), {
+        requestId: request.id,
         animalId: targetAnimal.id,
         assessedValueMinor: "10000000",
         approvedValueMinor: "10000000",
@@ -224,6 +240,13 @@ export async function insuranceScenario(
       consentVersion: "ins-sandbox-v1",
     });
     assert.equal(policyV1.status, "SUBMITTED");
+    const listed = (await finance.listPolicies(insurerReviewer)).items.find(row => row.id === policyV1.id);
+    assert.deepEqual(listed?.animal, await prisma.animal.findUniqueOrThrow({
+      where: { id: animalA.id }, select: { name: true, tag: true },
+    }));
+    assert.equal(listed?.insurer.name, insurer.name);
+    assert.deepEqual(listed?.farmer, { displayName: farmer.displayName });
+    assert.ok(!(await finance.listPolicies(otherInsurerStaff)).items.some(row => row.id === policyV1.id));
 
     // Duplicate live policy on same animal rejected
     await denied(
@@ -240,6 +263,9 @@ export async function insuranceScenario(
     );
 
     // Foreign insurer cannot decide policy
+    await denied(finance.decidePolicy({ ...insurerReviewer, memberships: [] }, policyV1.id, key(), 1, {
+      decision: "approve", note: "No verified staff session",
+    }), 403);
     await denied(
       finance.decidePolicy(otherInsurerStaff, policyV1.id, key(), 1, {
         decision: "approve",
@@ -380,6 +406,19 @@ export async function insuranceScenario(
       note: "Please verify mortality photo evidence",
       expiresInHours: 48,
     });
+    assert.ok((await finance.listClaims(referredVet)).items.some(row => row.id === claimA.id));
+    // Expiration takes effect even before the cleanup worker changes the status.
+    const expiredVet = await actor("VET");
+    await prisma.claimReferralGrant.create({
+      data: {
+        claimId: claimA.id, animalId: animalA.id, vetId: expiredVet.userId,
+        referredById: insurerReviewer.userId, note: "Expired private access",
+        createdAt: new Date(Date.now() - 7200000), expiresAt: new Date(Date.now() - 3600000),
+      },
+    });
+    assert.ok(!(await finance.listClaims(expiredVet)).items.some(row => row.id === claimA.id));
+    await denied(finance.claimDetail(expiredVet, claimA.id), 404);
+    await denied(care.download(expiredVet, readyEvidenceA), 404);
 
     // Referred vet and case insurer staff can download linked private claim evidence; non-referred vet is denied (404)
     const insurerDownloaded = await care.download(
@@ -443,6 +482,7 @@ export async function insuranceScenario(
     assert.equal(animalAAfterClaim.status, "DECEASED");
     await denied(
       finance.createValuation(bankAssessor, key(), {
+        requestId: key(),
         animalId: animalA.id,
         assessedValueMinor: "9000000",
         approvedValueMinor: "9000000",

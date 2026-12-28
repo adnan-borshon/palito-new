@@ -46,13 +46,17 @@ test.each(['login', 'signup', 'activate'] as const)('phone %s uses the correct a
     await fireEvent.press(screen.getByText(/Activate existing account/));
     await fireEvent.changeText(screen.getByLabelText('Activation code'), 'a'.repeat(64));
   }
-  await fireEvent.changeText(screen.getByLabelText('Phone'), '+8801700000001');
+  await fireEvent.changeText(screen.getByLabelText('Phone'), '০১৭০০-০০০০০১');
   await fireEvent(screen.getByLabelText('SMS consent'), 'valueChange', true);
   await fireEvent.press(screen.getByText(/Send code/));
-  await fireEvent.changeText(await screen.findByLabelText('Code'), '987654');
+  await fireEvent.changeText(await screen.findByLabelText('Code'), '৯৮৭৬৫৪');
+  expect(screen.queryByLabelText('Phone')).toBeNull();
+  expect(screen.getByText('কোড পাঠানো হয়েছে · Code sent to +8801700000001')).toBeTruthy();
+  expect(jest.mocked(signInWithPhoneNumber).mock.lastCall?.[1]).toBe('+8801700000001');
   await fireEvent.press(screen.getByText(/Verify$/));
 
   await screen.findByText('স্বাগতম · Alice');
+  expect(confirmation.confirm).toHaveBeenCalledWith('987654');
   const requests = jest.mocked(globalThis.fetch).mock.calls;
   const signup = requests.filter(([url]) => String(url).endsWith('/onboarding'));
   expect(signup).toHaveLength(mode === 'signup' ? 1 : 0);

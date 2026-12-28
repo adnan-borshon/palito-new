@@ -17,7 +17,21 @@ import {
   Min,
 } from "class-validator";
 
+export class ValuationRequestDto {
+  @IsUUID()
+  animalId!: string;
+
+  @IsUUID()
+  bankId!: string;
+
+  @Equals(true)
+  consent!: boolean;
+}
+
 export class CreateValuationDto {
+  @IsUUID()
+  requestId!: string;
+
   @IsUUID()
   animalId!: string;
 

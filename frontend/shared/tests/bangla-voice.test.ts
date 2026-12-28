@@ -21,6 +21,7 @@ test("spoken guidance excludes input values and discloses the sandbox", () => {
     narrate({
       ...base,
       form: {
+        id: 1,
         title: "Draft",
         fields: [{ key: "private", value: "never-read", label: "Amount" }],
         submit: async () => {},

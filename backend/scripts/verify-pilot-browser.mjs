@@ -57,6 +57,7 @@ try {
     const mediaRoom = randomUUID();
     let advisoryStatus;
     let advisorySubmissions = 0;
+    const farmUpdates = [];
     const advisory = () => ({
       id: "advisory", status: advisoryStatus, createdAt: "2026-12-15T03:00:00Z",
       guidanceText: advisoryStatus === "COMPLETED" ? "Contact a veterinarian." : "Your request is queued.",
@@ -68,6 +69,10 @@ try {
       if (url.origin === mediaOrigin) return route.continue();
       if (url.origin !== origin) return route.abort();
       if (!url.pathname.startsWith("/api/v1/")) return route.continue();
+      if (url.pathname === "/api/v1/farms/second-farm" && route.request().method() === "PATCH") {
+        farmUpdates.push(route.request().postDataJSON());
+        return route.fulfill({ json: { id: "second-farm", version: 3 } });
+      }
       if (videoEnabled && url.pathname === "/api/v1/consultations/video-visit/video" &&
         route.request().method() === "POST") {
         assert.equal(route.request().headers()["x-csrf-token"], "fixture-csrf");
@@ -116,7 +121,10 @@ try {
             consultationVideo: videoEnabled,
           },
         },
-        "/farms": { items: [{ id: "farm", name: "রূপসা খামার · Rupsha Farm", district: "Dhaka", address: "Savar", areaAcres: "1.0", version: 1 }], nextCursor: null },
+        "/farms": { items: [
+          { id: "farm", name: "রূপসা খামার · Rupsha Farm", district: "Dhaka", address: "Savar", areaAcres: "1.0", version: 1 },
+          { id: "second-farm", name: "Second farm", district: "Rangpur", address: "Road 12", areaAcres: "2.0", version: 2 },
+        ], nextCursor: null },
         "/animals": { items: [{
           id: "animal", farmId: "farm", name: "সোনালি", tag: "RUP-01", breed: "Local", species: "cattle",
           status: "ACTIVE", weightKg: "240", estimateMinor: "20000000", birthDate: "2022-01-12", version: 1,
@@ -198,9 +206,22 @@ try {
     };
     await care();
     const farmerOverview = page.getByRole("region", { name: "Care overview" });
-    assert.equal(await farmerOverview.getByText("1", { exact: true }).count(), 2);
+    assert.equal(await farmerOverview.getByText("1", { exact: true }).count(), 1);
+    assert.equal(await farmerOverview.getByText("2", { exact: true }).count(), 1);
     assert.equal(await page.getByRole("navigation", { name: "Palito workspaces" }).getByRole("link", { name: /Finance sandbox|Financial services/ }).count(), 0);
     await fits();
+    const editFarm = page.getByRole("button", { name: "Edit farm", exact: true });
+    const farmName = page.getByRole("textbox", { name: /Farm name/ });
+    await editFarm.nth(0).click();
+    await farmName.fill("First farm draft");
+    assert.equal(await editFarm.nth(1).isDisabled(), true);
+    await click(/Close form/);
+    await editFarm.nth(1).click();
+    assert.equal(await farmName.inputValue(), "Second farm");
+    await farmName.fill("Updated second farm");
+    await click(/সংরক্ষণ · Save/);
+    await page.getByRole("status").filter({ hasText: "Saved" }).waitFor();
+    assert.deepEqual(farmUpdates, [{ name: "Updated second farm", district: "Rangpur", address: "Road 12", areaAcres: "2.0" }]);
     if (screenshots) await page.screenshot({ path: join(screenshots, "farmer-" + width + ".png"), fullPage: true });
     await page.evaluate(()=>{window.nextPhrase="আমার নতুন বিজ্ঞপ্তিগুলো পড়ে শোনাও"});
     await click(/নির্দেশ বলুন/);
@@ -297,9 +318,32 @@ try {
     await click(/Issue alert/);
     await page.getByLabel(/Reach/).waitFor();
     await fits();
+
+    await page.route("**/api/v1/staff/organizations", (route) => route.fulfill({ json: [
+      { id: "clinic-one", name: "First clinic", kind: "CLINIC" },
+      { id: "clinic-two", name: "Second clinic", kind: "CLINIC" },
+    ] }));
+    await page.route("**/api/v1/staff/recovery-requests", (route) => route.fulfill({ json: [] }));
+    await page.route("**/api/v1/staff/organizations/clinic-one/memberships", (route) => route.fulfill({ json: [{
+      id: "member-one", role: "VET", status: "ACTIVE",
+      user: { id: "vet", displayName: "First clinic staff", status: "ACTIVE" },
+    }] }));
+    await page.goto(origin + "/identity/admin");
+    await click(/Load organizations and review queue/);
+    const organization = page.getByLabel("Organization", { exact: true });
+    await organization.selectOption("clinic-one");
+    await click(/Load staff/);
+    await page.getByRole("heading", { name: "First clinic staff" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Revoke membership" }).isEnabled(), true);
+    await organization.selectOption("clinic-two");
+    await page.getByRole("heading", { name: "Staff approval status · Second clinic" }).waitFor();
+    assert.equal(await page.getByRole("heading", { name: "First clinic staff" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Revoke membership" }).count(), 0);
+    await fits();
+
     assert.deepEqual(errors, []);
     await page.close();
-    console.log("Passed demo route isolation, speech, advisory consent and sync, farmer and vet at width", width);
+    console.log("Passed route isolation, safe farm edits, advisory sync, vet controls and organization switching at width", width);
   }
 } finally {
   await browser?.close();

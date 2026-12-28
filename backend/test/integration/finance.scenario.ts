@@ -110,6 +110,8 @@ export async function financeScenario(
       loadConfig({ ...env, FINANCE_SANDBOX_ENABLED: "false", LOG_LEVEL: "silent" }),
     );
     await denied(disabledFinance.wallet(farmer), 503);
+    await denied(disabledFinance.institutions("BANK", { limit: 10 }), 503);
+    await denied(disabledFinance.valuationRequests(farmer, { limit: 10 }), 503);
 
     // 2. Setup farm, animal, and completed vet consultation with confidential clinical text
     const farm = await care.createFarm(farmer, key(), {
@@ -156,8 +158,36 @@ export async function financeScenario(
     });
 
     // 3. Maker/checker collateral valuations
+    const consent = { animalId: animal.id, bankId: bankOrgId, consent: true };
+    await denied(finance.requestValuation(otherFarmer, key(), consent), 404);
+    await denied(finance.requestValuation(farmer, key(), { ...consent, consent: false }), 400);
+    await denied(finance.requestValuation(farmer, key(), { ...consent, bankId: vet.memberships[0]!.organizationId }), 404);
+    await denied(finance.collateralEligibility(otherBankStaff, animal.id), 404);
+    await denied(finance.listValuations(otherBankStaff, animal.id), 404);
+    const first = await finance.requestValuation(farmer, key(), consent);
+    await denied(finance.withdrawValuation(otherFarmer, key(), first.id), 404);
+    await finance.withdrawValuation(farmer, key(), first.id);
+    const requestKey = key();
+    const open = await finance.requestValuation(farmer, requestKey, consent);
+    assert.deepEqual(await finance.requestValuation(farmer, requestKey, consent), open);
+    await denied(finance.requestValuation(farmer, key(), consent), 409);
+    const directory = await finance.institutions("BANK", { limit: 100 });
+    assert.ok(directory.items.some(bank => bank.id === bankOrgId));
+    const requests = await finance.valuationRequests(assessor, { limit: 10 });
+    assert.deepEqual(requests.items.map(row => row.id), [open.id]);
+    assert.equal(requests.items[0]!.animal.name, "M6 Bull");
+    assert.ok(!JSON.stringify(requests).includes(confidentialNote));
+    assert.equal((await finance.valuationRequests(otherBankStaff, { limit: 10 })).items.length, 0);
+    const assessment = {
+      requestId: open.id, animalId: animal.id, approvedValueMinor: "10000000",
+      notes: "Inspection", expiresAt: "2030-01-01T00:00:00Z",
+    };
+    await denied(finance.createValuation(assessor, key(), { ...assessment, requestId: first.id }), 404);
+    await denied(finance.createValuation({ ...assessor, memberships: [] }, key(), assessment), 403);
+    await denied(finance.createValuation(otherBankStaff, key(), assessment), 403);
     await denied(
       finance.createValuation(farmer, key(), {
+        requestId: open.id,
         animalId: animal.id,
         assessedValueMinor: "10000000",
         approvedValueMinor: "10000000",
@@ -168,6 +198,7 @@ export async function financeScenario(
     );
 
     const draftVal = await finance.createValuation(assessor, key(), {
+      requestId: open.id,
       animalId: animal.id,
       assessedValueMinor: "11000000",
       approvedValueMinor: "10000000",
@@ -175,6 +206,12 @@ export async function financeScenario(
       expiresAt: "2030-01-01T00:00:00Z",
     });
     assert.equal(draftVal.status, "DRAFT");
+    await denied(finance.createValuation(assessor, key(), assessment), 404);
+    await denied(finance.withdrawValuation(farmer, key(), open.id), 409);
+    assert.equal((await finance.valuationRequests(approver, { limit: 10 })).items.length, 0);
+    assert.equal((await finance.bankValuations(approver, { limit: 10 })).items[0]!.id, draftVal.id);
+    assert.equal((await finance.bankValuations(otherBankStaff, { limit: 10 })).items.length, 0);
+    await denied(finance.bankValuations(farmer, { limit: 10 }), 403);
 
     // Maker cannot approve own valuation; unrelated bank org cannot approve
     await denied(finance.approveValuation(assessor, draftVal.id, key(), 1), 403);

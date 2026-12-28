@@ -10,6 +10,8 @@ import {
 } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import { Prisma } from "../generated/prisma/client.js";
+import { page, pageInput } from "../care/care.service.js";
+import type { PageDto } from "../care/dto.js";
 import type { AccountPrincipal } from "../identity/accounts.js";
 import { APP_CONFIG, type AppConfig } from "../platform/config.js";
 import { lockWalletSpend } from "../platform/wallet-lock.js";
@@ -38,6 +40,7 @@ import type {
   ProviderWebhookDto,
   RenewPolicyDto,
   RepaymentIntentDto,
+  ValuationRequestDto,
 } from "./dto.js";
 import {
   addCalendarMonthsUtc,
@@ -86,6 +89,16 @@ function decorateValuation<
     approvedValueMinor: row.amountMinor.toString(),
     maxLoanCap70Minor: maxLoanCap70(row.amountMinor).toString(),
   };
+}
+
+const financeAnimal = { select: { ownerId: true, name: true, tag: true } } as const;
+
+function identifyAnimal<T extends {
+  farmerId: string;
+  animal: { ownerId: string; name: string; tag: string };
+}>({ animal, ...row }: T) {
+  // Never show a previous owner the new owner's edits to the animal.
+  return { ...row, animal: animal.ownerId === row.farmerId ? { name: animal.name, tag: animal.tag } : null };
 }
 
 function decorateLoan<
@@ -147,12 +160,14 @@ export class FinanceService {
     p: AccountPrincipal,
     organizationId?: string,
   ) {
+    const banks = p.memberships.filter(m => m.role === "BANK_STAFF").map(m => m.organizationId);
+    if (!banks.length || (organizationId && !banks.includes(organizationId))) throw new ForbiddenException();
     const membership = await tx.membership.findFirst({
       where: {
         userId: p.userId,
         role: "BANK_STAFF",
         status: "ACTIVE",
-        ...(organizationId ? { organizationId } : {}),
+        organizationId: organizationId ?? { in: banks },
         user: { status: "ACTIVE" },
         organization: { kind: "BANK", status: "ACTIVE" },
       },
@@ -162,8 +177,11 @@ export class FinanceService {
   }
 
   private async requireAdmin(tx: Tx, p: AccountPrincipal) {
+    const platforms = p.memberships.filter(m => m.role === "ADMIN").map(m => m.organizationId);
+    if (!platforms.length) throw new ForbiddenException();
     const membership = await tx.membership.findFirst({
       where: {
+        organizationId: { in: platforms },
         userId: p.userId,
         role: "ADMIN",
         status: "ACTIVE",
@@ -180,12 +198,14 @@ export class FinanceService {
     p: AccountPrincipal,
     organizationId?: string,
   ) {
+    const insurers = p.memberships.filter(m => m.role === "INSURER_STAFF").map(m => m.organizationId);
+    if (!insurers.length || (organizationId && !insurers.includes(organizationId))) throw new ForbiddenException();
     const membership = await tx.membership.findFirst({
       where: {
         userId: p.userId,
         role: "INSURER_STAFF",
         status: "ACTIVE",
-        ...(organizationId ? { organizationId } : {}),
+        organizationId: organizationId ?? { in: insurers },
         user: { status: "ACTIVE" },
         organization: { kind: "INSURER", status: "ACTIVE" },
       },
@@ -259,6 +279,8 @@ export class FinanceService {
       return;
     }
     if (
+      operation === "assessment.request" ||
+      operation.startsWith("assessment.withdraw:") ||
       operation === "quote.create" ||
       operation === "loan.create" ||
       operation === "policy.apply" ||
@@ -486,6 +508,110 @@ export class FinanceService {
     return credits - debits;
   }
 
+  async institutions(kind: "BANK" | "INSURER", q: PageDto) {
+    this.requireSandboxEnabled();
+    const paging = pageInput(q);
+    const rows = await this.db.prisma.organization.findMany({
+      where: { kind, status: "ACTIVE", ...paging.where },
+      select: { id: true, name: true, createdAt: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: paging.limit + 1,
+    });
+    const { items, nextCursor } = page(rows, paging.limit);
+    return { items: items.map(({ id, name }) => ({ id, name })), nextCursor };
+  }
+
+  async requestValuation(p: AccountPrincipal, key: string | undefined, d: ValuationRequestDto) {
+    return this.command(p, key, "assessment.request", d, async tx => {
+      if (d.consent !== true) throw new BadRequestException();
+      await this.lockAnimal(tx, d.animalId);
+      const animal = await this.requireActiveFarmerOwner(tx, p, d.animalId);
+      if (animal.status !== "ACTIVE") throw new ConflictException();
+      const bank = await tx.organization.findFirst({
+        where: { id: d.bankId, status: "ACTIVE", kind: "BANK" },
+      });
+      if (!bank) throw new NotFoundException();
+      const scope = { animalId: animal.id, bankId: bank.id };
+      if (await tx.valuationRequest.findFirst({ where: { ...scope, status: "OPEN" } }))
+        throw new ConflictException("An assessment request is already open with this bank");
+      const [request] = await tx.$queryRaw<{ id: string }[]>`
+        INSERT INTO palito.valuation_requests (animal_id, farmer_id, bank_id)
+        VALUES (${animal.id}::uuid, ${p.userId}::uuid, ${bank.id}::uuid) RETURNING id`;
+      await tx.auditEvent.create({ data: {
+        actorId: p.userId, actorKind: "USER", action: "VALUATION_REQUESTED",
+        targetKind: "valuation_request", targetId: request!.id,
+        metadata: { ...scope, consentVersion: "valuation-request-v1" },
+      } });
+      return { id: request!.id, ...scope, status: "OPEN" };
+    });
+  }
+
+  async withdrawValuation(p: AccountPrincipal, key: string | undefined, id: string) {
+    return this.command(p, key, `assessment.withdraw:${id}`, {}, async tx => {
+      const row = await tx.valuationRequest.findFirst({ where: { id, farmerId: p.userId } });
+      if (!row) throw new NotFoundException();
+      await this.lockAnimal(tx, row.animalId);
+      await this.requireActiveFarmerOwner(tx, p, row.animalId);
+      const closed = await tx.valuationRequest.updateMany({
+        where: { id, status: "OPEN" }, data: { status: "WITHDRAWN", closedAt: new Date() },
+      });
+      if (!closed.count) throw new ConflictException();
+      await tx.auditEvent.create({ data: {
+        actorId: p.userId, actorKind: "USER", action: "VALUATION_WITHDRAWN",
+        targetKind: "valuation_request", targetId: id, metadata: { animalId: row.animalId, bankId: row.bankId },
+      } });
+      return { id, animalId: row.animalId, status: "WITHDRAWN" };
+    });
+  }
+
+  async valuationRequests(p: AccountPrincipal, q: PageDto) {
+    this.requireSandboxEnabled();
+    const paging = pageInput(q);
+    const banks = p.memberships.filter(m => m.role === "BANK_STAFF").map(m => m.organizationId);
+    const rows = await this.db.prisma.valuationRequest.findMany({
+      where: {
+        status: "OPEN",
+        AND: [{ OR: [{ farmerId: p.userId }, { bankId: { in: banks }, bank: { status: "ACTIVE" } }] }, paging.where],
+      },
+      select: {
+        id: true, animalId: true, bankId: true, farmerId: true, createdAt: true,
+        farmer: { select: { displayName: true } }, bank: { select: { name: true } },
+        animal: { select: { name: true, tag: true, species: true, breed: true, weightKg: true } },
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: paging.limit + 1,
+    });
+    return page(rows, paging.limit);
+  }
+
+  async bankValuations(p: AccountPrincipal, q: PageDto) {
+    this.requireSandboxEnabled();
+    const banks = p.memberships.filter(m => m.role === "BANK_STAFF").map(m => m.organizationId);
+    if (!banks.length) throw new ForbiddenException();
+    const { after, limit } = pageInput(q);
+    const rows = await this.db.prisma.valuation.findMany({
+      where: {
+        organizationId: { in: banks }, organization: { status: "ACTIVE" },
+        ...(after ? { OR: [
+          { assessedAt: { lt: after.createdAt } },
+          { assessedAt: after.createdAt, id: { lt: after.id } },
+        ] } : {}),
+      },
+      select: {
+        id: true, animalId: true, assessedAt: true, status: true, version: true,
+        ownerAtAssessmentId: true, owner: { select: { displayName: true } },
+        animal: financeAnimal, organization: { select: { name: true } },
+      },
+      orderBy: [{ assessedAt: "desc" }, { id: "desc" }],
+      take: limit + 1,
+    });
+    return page(rows.map(row => identifyAnimal({
+      id: row.id, animalId: row.animalId, createdAt: row.assessedAt, status: row.status,
+      version: row.version, farmerId: row.ownerAtAssessmentId, farmer: row.owner,
+      animal: row.animal, bank: row.organization,
+    })), limit);
+  }
+
   async createValuation(
     p: AccountPrincipal,
     key: string | undefined,
@@ -493,7 +619,7 @@ export class FinanceService {
   ) {
     return this.command(p, key, "valuation.create", d, async (tx) => {
       await this.lockAnimal(tx, d.animalId);
-      const bankMembership = await this.requireBankStaff(tx, p);
+      await this.requireBankStaff(tx, p);
       const animal = await tx.animal.findUnique({ where: { id: d.animalId } });
       if (!animal) throw new NotFoundException();
       if (animal.status !== "ACTIVE") {
@@ -502,6 +628,12 @@ export class FinanceService {
       if (animal.ownerId === p.userId) {
         throw new ForbiddenException("Assessor cannot value their own animal");
       }
+      if (!d.requestId) throw new BadRequestException();
+      const request = await tx.valuationRequest.findFirst({
+        where: { id: d.requestId, animalId: animal.id, farmerId: animal.ownerId, status: "OPEN" },
+      });
+      if (!request) throw new NotFoundException();
+      const bankMembership = await this.requireBankStaff(tx, p, request.bankId);
       const rawApproved = d.approvedValueMinor ?? d.amountMinor;
       if (!rawApproved) {
         throw new BadRequestException(
@@ -543,6 +675,11 @@ export class FinanceService {
           expiresAt,
         },
       });
+      const consumed = await tx.valuationRequest.updateMany({
+        where: { id: request.id, status: "OPEN" },
+        data: { status: "ASSESSED", valuationId: valuation.id, closedAt: new Date() },
+      });
+      if (!consumed.count) throw new ConflictException();
       await tx.auditEvent.create({
         data: {
           actorId: p.userId,
@@ -551,6 +688,7 @@ export class FinanceService {
           targetKind: "valuation",
           targetId: valuation.id,
           metadata: {
+            requestId: request.id,
             animalId: animal.id,
             organizationId: bankMembership.organizationId,
             assessedValueMinor: assessedValueMinor.toString(),
@@ -647,6 +785,20 @@ export class FinanceService {
     );
   }
 
+  private async requireBankRelationship(tx: Tx, animalId: string, ownerId: string, banks: string[]) {
+    if (!banks.length) throw new NotFoundException();
+    const valuation = await tx.valuation.findFirst({
+      where: { animalId, ownerAtAssessmentId: ownerId, organizationId: { in: banks } },
+      select: { id: true },
+    });
+    if (valuation) return;
+    const loan = await tx.loan.findFirst({
+      where: { animalId, farmerId: ownerId, bankOrganizationId: { in: banks } },
+      select: { id: true },
+    });
+    if (!loan) throw new NotFoundException();
+  }
+
   async listValuations(p: AccountPrincipal, animalId: string) {
     this.requireSandboxEnabled();
     return this.db.prisma.$transaction(async (tx) => {
@@ -656,15 +808,12 @@ export class FinanceService {
       const bankOrgIds = p.memberships
         .filter((m) => m.role === "BANK_STAFF")
         .map((m) => m.organizationId);
-      if (!isOwner && bankOrgIds.length === 0) {
-        throw new NotFoundException();
-      }
+      if (!isOwner) await this.requireBankRelationship(tx, animalId, animal.ownerId, bankOrgIds);
       const rows = await tx.valuation.findMany({
         where: {
           animalId,
-          ...(isOwner
-            ? { ownerAtAssessmentId: p.userId }
-            : { organizationId: { in: bankOrgIds } }),
+          ownerAtAssessmentId: animal.ownerId,
+          ...(isOwner ? {} : { organizationId: { in: bankOrgIds } }),
         },
         orderBy: [{ assessedAt: "desc" }, { version: "desc" }],
       });
@@ -683,9 +832,7 @@ export class FinanceService {
       const bankOrgIds = p.memberships
         .filter((m) => m.role === "BANK_STAFF")
         .map((m) => m.organizationId);
-      if (!isOwner && bankOrgIds.length === 0) {
-        throw new NotFoundException();
-      }
+      if (!isOwner) await this.requireBankRelationship(tx, animalId, animal.ownerId, bankOrgIds);
       const liveCollateral = await tx.collateralReservation.findFirst({
         where: {
           animalId,
@@ -752,41 +899,31 @@ export class FinanceService {
       const bankOrgIds = p.memberships
         .filter((m) => m.role === "BANK_STAFF")
         .map((m) => m.organizationId);
-      if (!isOwner) {
-        if (bankOrgIds.length === 0) throw new NotFoundException();
-        const hasBankRelationship =
-          (await tx.valuation.count({
-            where: { animalId, organizationId: { in: bankOrgIds } },
-          })) > 0 ||
-          (await tx.loan.count({
-            where: { animalId, bankOrganizationId: { in: bankOrgIds } },
-          })) > 0;
-        if (!hasBankRelationship) throw new NotFoundException();
-      }
-      const [vaccinationCount, checkupCount, liveCollateral, latestApproved] =
-        await Promise.all([
-          tx.healthRecord.count({
-            where: { animalId, source: "VET", kind: "vaccination" },
-          }),
-          tx.healthRecord.count({
-            where: { animalId, source: "VET", kind: "checkup" },
-          }),
-          tx.collateralReservation.findFirst({
-            where: { animalId, status: { in: ["HELD", "ACTIVE"] } },
-          }),
-          tx.valuation.findFirst({
-            where: {
-              animalId,
-              ownerAtAssessmentId: animal.ownerId,
-              status: "APPROVED",
-              expiresAt: { gt: new Date() },
-            },
-            orderBy: [{ approvedAt: "desc" }],
-          }),
-        ]);
+      if (!isOwner) await this.requireBankRelationship(tx, animalId, animal.ownerId, bankOrgIds);
+      const vaccinationCount = await tx.healthRecord.count({
+        where: { animalId, source: "VET", kind: "vaccination" },
+      });
+      const checkupCount = await tx.healthRecord.count({
+        where: { animalId, source: "VET", kind: "checkup" },
+      });
+      const liveCollateral = await tx.collateralReservation.findFirst({
+        where: { animalId, status: { in: ["HELD", "ACTIVE"] } },
+      });
+      const latestApproved = await tx.valuation.findFirst({
+        where: {
+          animalId,
+          ownerAtAssessmentId: animal.ownerId,
+          status: "APPROVED",
+          expiresAt: { gt: new Date() },
+          ...(isOwner ? {} : { organizationId: { in: bankOrgIds } }),
+        },
+        orderBy: [{ approvedAt: "desc" }],
+      });
 
       return json({
         animalId: animal.id,
+        name: animal.name,
+        tag: animal.tag,
         species: animal.species,
         breed: animal.breed,
         status: animal.status,
@@ -1051,6 +1188,9 @@ export class FinanceService {
           : {}),
       },
       include: {
+        animal: financeAnimal,
+        farmer: { select: { displayName: true } },
+        bank: { select: { name: true } },
         collateralReservation: true,
         installments: {
           orderBy: { installmentNumber: "asc" },
@@ -1060,7 +1200,7 @@ export class FinanceService {
       take: limit + 1,
     });
     const more = rows.length > limit;
-    const items = rows.slice(0, limit).map(decorateLoan);
+    const items = rows.slice(0, limit).map(identifyAnimal).map(decorateLoan);
     const last = rows.slice(0, limit).at(-1);
     return json({
       items,
@@ -1111,6 +1251,7 @@ export class FinanceService {
       const decorated = decorateLoan(loan);
       return json({
         loanId: loan.id,
+        version: loan.version,
         status: loan.status,
         totalPayableMinor: loan.totalPayableMinor.toString(),
         totalRepayableMinor: decorated.totalRepayableMinor,
@@ -2240,11 +2381,16 @@ export class FinanceService {
             }
           : {}),
       },
+      include: {
+        animal: financeAnimal,
+        farmer: { select: { displayName: true } },
+        insurer: { select: { name: true } },
+      },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
     });
     const more = rows.length > limit;
-    const items = rows.slice(0, limit);
+    const items = rows.slice(0, limit).map(identifyAnimal);
     const last = items.at(-1);
     return json({
       items,
@@ -2840,7 +2986,10 @@ export class FinanceService {
                   referralGrants: {
                     some: {
                       vetId: p.userId,
-                      status: { in: ["ACTIVE", "COMPLETED"] },
+                      OR: [
+                        { status: "COMPLETED" },
+                        { status: "ACTIVE", expiresAt: { gt: new Date() } },
+                      ],
                     },
                   },
                 },
@@ -2862,6 +3011,8 @@ export class FinanceService {
           : {}),
       },
       include: {
+        animal: financeAnimal,
+        insurer: { select: { name: true } },
         evidenceLinks: true,
         reviews: { orderBy: { createdAt: "asc" } },
         referralGrants: { orderBy: { createdAt: "desc" } },
@@ -2871,7 +3022,7 @@ export class FinanceService {
       take: limit + 1,
     });
     const more = rows.length > limit;
-    const items = rows.slice(0, limit);
+    const items = rows.slice(0, limit).map(identifyAnimal);
     const last = items.at(-1);
     return json({
       items,

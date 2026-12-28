@@ -77,6 +77,68 @@ test("care does not offer disabled extension workflows", async () => {
   assert.match(actions, /Add farm|Notifications/);
 });
 
+test("a stale edit form cannot submit its values to another farm", async () => {
+  const writes: { path: string; body: unknown }[] = [];
+  const farms = [
+    { id: "one", name: "First farm", district: "Dhaka", address: "First address", areaAcres: "1", version: 1 },
+    { id: "two", name: "Second farm", district: "Rangpur", address: "Second address", areaAcres: "2", version: 2 },
+  ];
+  const transport: CareTransport = async <T>(path: string, request?: CareRequest) => {
+    if (path === "/me") return profile as T;
+    if (request?.method === "PATCH") {
+      writes.push({ path, body: request.body });
+      return {} as T;
+    }
+    return { items: path.startsWith("/farms?") ? farms : [], nextCursor: null } as T;
+  };
+  const workspace = new CareWorkspace(transport, () => "farm-update", () => {});
+  await workspace.home();
+  workspace.view.cards[0]!.actions[0]!.run();
+  await new Promise(resolve => setImmediate(resolve));
+  const first = workspace.view.form!;
+  workspace.dismiss();
+  workspace.view.cards[1]!.actions[0]!.run();
+  await new Promise(resolve => setImmediate(resolve));
+  const second = workspace.view.form!;
+  assert.notEqual(first.id, second.id);
+  assert.match(second.title, /Second farm/);
+  const draft = (form: typeof second) => Object.fromEntries(form.fields.map(field => [field.key, field.value]));
+  await workspace.submit({ ...draft(first), name: "Old edit" }, first.id);
+  assert.deepEqual(writes, []);
+  await workspace.submit({ ...draft(second), name: "Updated second farm" }, second.id);
+  assert.deepEqual(writes, [{
+    path: "/farms/two",
+    body: { name: "Updated second farm", district: "Rangpur", address: "Second address", areaAcres: "2" },
+  }]);
+});
+
+test("a veterinarian must confirm the named appointment and selected decision", async () => {
+  const decisions: unknown[] = [];
+  const appointment = {
+    id: "visit", animalId: "animal", animal: { name: "Maya", tag: "PAL-01" },
+    farmerId: "farmer", farmer: { displayName: "Jamal" }, vetId: profile.userId,
+    startsAt: "2026-12-30T03:00:00Z", status: "REQUESTED", version: 1,
+  };
+  const transport: CareTransport = async <T>(path: string, request?: CareRequest) => {
+    if (path === "/me") return { ...profile, memberships: [{ role: "VET", organizationId: "clinic" }] } as T;
+    if (path === "/appointments/visit/decision") {
+      decisions.push(request?.body);
+      return {} as T;
+    }
+    return { items: path.startsWith("/appointments?") ? [appointment] : [], nextCursor: null } as T;
+  };
+  const workspace = new CareWorkspace(transport, () => "visit-decision", () => {});
+  await workspace.home();
+  workspace.view.cards[0]!.actions.find(action => action.label === "Reject appointment")!.run();
+  await new Promise(resolve => setImmediate(resolve));
+  const form = workspace.view.form!;
+  assert.match(form.title, /Reject appointment.*Maya · PAL-01.*Jamal.*Dhaka/);
+  await workspace.submit({ note: "Please choose another time" }, form.id);
+  assert.deepEqual(decisions, []);
+  await workspace.submit({ note: "Please choose another time", confirm: "true" }, form.id);
+  assert.deepEqual(decisions, [{ decision: "reject", note: "Please choose another time" }]);
+});
+
 test("sensor passport pairs with a one-time code and renders only readings returned by the API", async () => {
   const deviceId = "50000000-0000-4000-8000-000000000042";
   const animalId = "animal-with-sensor";
@@ -221,11 +283,15 @@ test("care workspace loads notifications, updates notify-v1 preferences, and mar
       prefs = { ...(request.body as typeof prefs), version: prefs.version + 1 };
       return prefs as T;
     }
+    if (path.startsWith("/animals?")) {
+      return { items: [{ id: "animal-1", name: "Lal", tag: "TAG-1" }], nextCursor: null } as T;
+    }
     if (path.startsWith("/reminders?") && !request?.method) {
       return {
         items: [
           {
             id: reminderId,
+            animalId: "animal-1",
             title: "Morning vitamin dose",
             dueAt: "2026-11-15T08:00:00.000Z",
             status: "OPEN",
@@ -270,10 +336,15 @@ test("care workspace loads notifications, updates notify-v1 preferences, and mar
   await workspace.act(() => workspace.home());
   const reminderCard = workspace.view.cards.find((c) => c.id === reminderId);
   assert.ok(reminderCard);
+  assert.match(reminderCard.title, /Lal · TAG-1/);
   reminderCard.actions.find((a) => a.label === "Taken today")!.run();
   await new Promise((r) => setImmediate(r));
-  await new Promise((r) => setImmediate(r));
+  assert.match(workspace.view.form!.title, /Taken today · Lal · TAG-1/);
+  await workspace.submit({ confirm: "false" });
+  assert.equal(lastAdherence, null);
+  await workspace.submit({ confirm: "true" });
   assert.ok(calls.some((c) => c.path === `/reminders/${reminderId}/adherence-events` && c.method === "POST"));
+  assert.ok(!workspace.view.cards.find(c => c.id === reminderId)!.actions.some(a => a.label.endsWith("today")));
 });
 
 test("care workspace loads M8 published content, submits bounded AI triage, and views pharmacy catalog", async () => {

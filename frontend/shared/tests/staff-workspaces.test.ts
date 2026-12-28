@@ -62,6 +62,9 @@ test("admin dashboard protects draft access and publishes a versioned draft thro
   await tick();
   workspace.view.cards[0]?.actions.find((action) => action.label.includes("Publish"))!.run();
   await tick();
+  assert.match(workspace.view.form!.title, /Publish · খামার · Farm/);
+  assert.ok(!calls.some(({ path }) => path === "/content/draft/publication"));
+  await workspace.submit({ confirm: "true" });
   assert.ok(calls.some(({ path, request }) =>
     path === "/content/draft/publication" && request?.version === 2 && request.key === "test-audit-key",
   ));

@@ -13,6 +13,8 @@
     },
     "./pilot-sample": "./src/pilot-sample.ts",
     "./bangla-voice": "./src/bangla-voice.ts",
+    "./farmer-auth": "./src/farmer-auth.ts",
+    "./staff-access": "./src/staff-access.ts",
     "./care": {
       "types": "./src/care.ts",
       "default": "./src/care.ts"

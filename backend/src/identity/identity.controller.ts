@@ -51,6 +51,7 @@ export class IdentityController {
       partnerships: c.PARTNERSHIPS_ENABLED, voice: c.BANGLA_VOICE_ENABLED,
       financeSandbox: c.FINANCE_SANDBOX_ENABLED,
       extensionsSandbox: c.EXTENSIONS_SANDBOX_ENABLED,
+      educationalContent: true,
       vetAdvisory: c.AI_ADVISORY_PROVIDER === 'openai',
       consultationVideo: c.CONSULTATION_VIDEO_PROVIDER === 'livekit',
       telemetry: c.TELEMETRY_ENABLED,

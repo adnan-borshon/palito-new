@@ -12,6 +12,8 @@ import { SYNTHETIC_IDS } from "../../src/database/synthetic.js";
 import { loadConfig } from "../../src/platform/config.js";
 import { DatabaseService } from "../../src/platform/database.js";
 import { createLogger } from "../../src/platform/logger.js";
+import type { AuthRequest } from "../../src/platform/auth.js";
+import { WorkspaceSyncController } from "../../src/platform/workspace-sync.js";
 
 const key = () => randomUUID();
 const WEBHOOK_SECRET = "synthetic-m8-webhook-secret-value";
@@ -402,12 +404,24 @@ export async function extensionsScenario(
     assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: medProduct.id } })).stockQuantity, 10);
     assert.equal((await finance.wallet(farmer)).balanceMinor, "50000");
 
-    // 4. M8e: Admin users, draft vs published content isolation, audited reports/exports & ledger reconciliation
-    await denied(extensions.listAdminUsers(farmer, { limit: 25 }), 403);
-    const adminUsers = await extensions.listAdminUsers(admin, { limit: 25 });
+    // Administration uses PostgreSQL with both simulation flags disabled.
+    const administrationConfig = {
+      ...config, FINANCE_SANDBOX_ENABLED: false, EXTENSIONS_SANDBOX_ENABLED: false,
+    };
+    const administration = new ExtensionsService(db, administrationConfig);
+    const sync = new WorkspaceSyncController(db, administrationConfig);
+    const careRevision = async () =>
+      (await sync.revisions({ principal: farmer } as AuthRequest, { workspace: "care" })).revision;
+    await denied(administration.listAdminUsers(farmer, { limit: 25 }), 403);
+    const adminUsers = await administration.listAdminUsers(admin, { limit: 25 });
     assert.ok(adminUsers.items.length >= 4);
+    const first = await administration.listAdminUsers(admin, { limit: 1 });
+    assert.ok(first.nextCursor);
+    const second = await administration.listAdminUsers(admin, { limit: 1, cursor: first.nextCursor });
+    assert.notEqual(first.items[0]?.id, second.items[0]?.id);
 
-    const draft = await extensions.createContent(admin, key(), {
+    const beforeDraft = await careRevision();
+    const draft = await administration.createContent(admin, key(), {
       slug: `heat-stress-${key().slice(0, 6)}`,
       titleBn: "তাপদাহ ব্যবস্থাপনা",
       titleEn: "Heat Stress Management",
@@ -415,28 +429,34 @@ export async function extensionsScenario(
       bodyEn: "Keep cattle shaded with clean drinking water.",
       category: "HEALTH",
     });
-    await denied(extensions.publishedContentDetail(draft.id), 404);
-    await denied(extensions.listAdminContent(farmer, { limit: 25 }), 403);
-    const adminDrafts = await extensions.listAdminContent(admin, { limit: 25 });
+    await denied(administration.publishedContentDetail(draft.id), 404);
+    await denied(administration.listAdminContent(farmer, { limit: 25 }), 403);
+    const adminDrafts = await administration.listAdminContent(admin, { limit: 25 });
     assert.ok(adminDrafts.items.some((item) => item.id === draft.id && item.status === "DRAFT"));
-    assert.ok(!(await extensions.listPublishedContent()).items.some((item) => item.id === draft.id));
+    assert.ok(!(await administration.listPublishedContent()).items.some((item) => item.id === draft.id));
+    assert.equal(await careRevision(), beforeDraft);
 
-    await extensions.publishContent(admin, draft.id, key(), 1);
-    const published = await extensions.listPublishedContent({ limit: 25 });
+    await administration.publishContent(admin, draft.id, key(), 1);
+    assert.notEqual(await careRevision(), beforeDraft);
+    const published = await administration.listPublishedContent({ limit: 25 });
     assert.ok(published.items.some((c: { id: string }) => c.id === draft.id));
 
-    await denied(extensions.systemReport(farmer), 403);
-    const report = await extensions.systemReport(admin);
+    await denied(administration.systemReport(farmer), 403);
+    const report = await administration.systemReport(admin);
     assert.ok(report.aggregates.users >= 4);
+    assert.equal(Object.hasOwn(report.aggregates, "loans"), false);
 
-    const exportJob = await extensions.createExport(admin, key(), {
+    const exportJob = await administration.createExport(admin, key(), {
       reportKind: "SUMMARY",
+      fromDate: "2000-02-29",
+      toDate: "2000-02-29",
     });
-    const downloadedExport = await extensions.downloadExport(
+    const downloadedExport = await administration.downloadExport(
       admin,
       exportJob.id,
     );
     assert.equal(downloadedExport.sha256, exportJob.sha256);
+    assert.equal((downloadedExport.payload as { usersCount: number }).usersCount, 0);
 
     const recon = await finance.reconcileLedger(admin);
     assert.equal(recon.balanced, true);

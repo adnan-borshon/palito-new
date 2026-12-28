@@ -1,6 +1,7 @@
 "use client";
 import { BanglaVoice, Dictate } from "@/features/bangla-voice";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import {
   WORKSPACE_SYNC_MS,
   CareFailure,
@@ -33,7 +34,7 @@ const transport: CareTransport = async <T,>(path: string, request = {}) => {
     body: r?.body === undefined ? undefined : JSON.stringify(r.body),
   });
   if (!response.ok) throw new CareFailure(response.status);
-  return (await response.json()) as T;
+  return (r?.binary ? await response.arrayBuffer() : await response.json()) as T;
 };
 
 function EntryForm({
@@ -48,15 +49,19 @@ function EntryForm({
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(form.fields.map((f) => [f.key, f.value])),
   );
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
   return (
     <form
       className="rounded-2xl border border-amber-300 bg-white p-5 space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        void workspace.submit(values);
+        void workspace.submit(values, form.id);
       }}
     >
-      <h2 className="text-xl font-semibold">{form.title}</h2>
+      <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold">{form.title}</h2>
       {form.fields.map((field) => (
         <div className="block space-y-1" key={field.key}>
           <label htmlFor={`field-${field.key}`}>{field.label}</label>
@@ -70,9 +75,21 @@ function EntryForm({
                 }
               />
             )}
-          {field.type === "select" ? (
+          {field.type === "check" ? (
+            <input
+              id={`field-${field.key}`}
+              className="block size-6 accent-emerald-800"
+              type="checkbox"
+              disabled={busy}
+              required={!field.optional}
+              checked={values[field.key] === "true"}
+              onChange={(e) => setValues({ ...values, [field.key]: String(e.target.checked) })}
+            />
+          ) : field.type === "select" ? (
             <select
               id={`field-${field.key}`}
+              required={!field.optional}
+              disabled={busy}
               className="block rounded border p-3 w-full"
               value={values[field.key] ?? field.value}
               onChange={(e) =>
@@ -88,6 +105,7 @@ function EntryForm({
           ) : field.type === "multiline" ? (
             <textarea
               id={`field-${field.key}`}
+              disabled={busy}
               className="block rounded border p-3 w-full"
               required={!field.optional}
               maxLength={4000}
@@ -102,7 +120,8 @@ function EntryForm({
               id={`field-${field.key}`}
               className="block rounded border p-3 w-full"
               required={!field.optional}
-              type="text"
+              type={field.type === "date" || field.type === "time" ? field.type : "text"}
+              disabled={busy}
               inputMode={field.type === "number" ? "numeric" : "text"}
               maxLength={4000}
               value={values[field.key] ?? ""}
@@ -135,6 +154,10 @@ function EntryForm({
 
 export default function FinancePage() {
   const [view, setView] = useState<FinanceView>(financeInitialView);
+  const preview = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (view.evidence) preview.current?.focus();
+  }, [view.evidence]);
   const [workspace] = useState(
     () =>
       new FinanceWorkspace(
@@ -178,10 +201,10 @@ export default function FinancePage() {
   }, [workspace]);
 
   return (
-    <WorkspaceLayout area="finance" profile={view.profile} title={view.title} busy={view.busy}
+    <WorkspaceLayout area="finance" profile={view.profile} title={view.title} busy={view.busy || !!view.form || !!view.evidence}
       refresh={{
         label: "তথ্য আনুন · Refresh financial services",
-        run: () => void workspace.act(() => workspace.open()),
+        run: () => void workspace.refresh(),
       }}
     >
         {view.disclosure && <div
@@ -196,10 +219,18 @@ export default function FinancePage() {
         <p role="status" className="rounded-xl bg-white p-4">
           {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
         </p>
-        <WorkspaceActions actions={view.actions} busy={view.busy} />
+        {view.evidence && (
+          <section className="rounded-2xl bg-white p-4 space-y-3">
+            <h2 ref={preview} tabIndex={-1} className="font-semibold">{view.evidence.title}</h2>
+            <Image unoptimized alt="Private claim evidence" src={view.evidence.image} width={768} height={768}
+              className="h-auto max-h-[65vh] w-full object-contain" />
+            <button className="rounded border px-4 py-3" type="button" onClick={() => workspace.dismiss()}>Close evidence</button>
+          </section>
+        )}
+        <WorkspaceActions actions={view.actions} busy={view.busy || !!view.form || !!view.evidence} />
         {view.form && (
           <EntryForm
-            key={view.form.title}
+            key={view.form.id}
             form={view.form}
             workspace={workspace}
             busy={view.busy}
@@ -208,7 +239,7 @@ export default function FinancePage() {
         {view.profile && !view.busy && !view.cards.length && !view.form && (
           <p>কোনো রেকর্ড নেই · No records to show.</p>
         )}
-        <WorkspaceRecords cards={view.cards} busy={view.busy} />
+        <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.form || !!view.evidence} />
     </WorkspaceLayout>
   );
 }

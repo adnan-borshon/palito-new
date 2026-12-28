@@ -4,6 +4,7 @@ import { Link } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Button, ScrollView, Text, TextInput, Switch } from 'react-native';
 import { getAuth, onAuthStateChanged, signInWithPhoneNumber, signOut } from '@react-native-firebase/auth';
+import { asciiDigits, CODE_RESEND_WAIT_MS, farmerPhone, invalidFarmerCode, invalidFarmerPhone, phoneVerificationMessage } from '@palito/shared/farmer-auth';
 
 class IdentityRequestError extends Error {
   constructor(readonly status: number) {
@@ -17,8 +18,16 @@ export default function IdentityScreen() {
   const [activationCode, setActivationCode] = useState('');
   const canActivate = /^[a-f0-9]{64}$/.test(activationCode.trim().toLowerCase());
   const verifying = useRef(false);
+  const inFlight = useRef(false);
   const [consent, setConsent] = useState(false); const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<Awaited<ReturnType<typeof signInWithPhoneNumber>> | null>(null);
+  const [sentPhone, setSentPhone] = useState('');
+  const [resendAt, setResendAt] = useState(0);
+  useEffect(() => {
+    if (!resendAt) return;
+    const timer = setTimeout(() => setResendAt(0), Math.max(0, resendAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [resendAt]);
   const [profile, setProfile] = useState<{ features?:{alerts?:boolean;partnerships?:boolean;financeSandbox?:boolean}; displayName: string; memberships: { role: string }[] } | null>(null); const [message, setMessage] = useState('');
   const enabled = process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED === 'true';
   const api = useCallback(async (path: string, init: RequestInit = {}) => {
@@ -68,6 +77,8 @@ export default function IdentityScreen() {
     } finally { clearTimeout(timer); }
   }
   async function act(work: () => Promise<void>) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true); setMessage('');
     try { await work(); } catch (error) {
       if (error instanceof IdentityRequestError && error.status === 403 && mode === 'activate') {
@@ -77,24 +88,31 @@ export default function IdentityScreen() {
       } else if (error instanceof IdentityRequestError && error.status === 409) {
         setMessage('অ্যাকাউন্ট যাচাইয়ে সহায়তা নিন। Contact support to verify your existing account.');
       } else {
-        setMessage('সাইন ইন সম্পন্ন হয়নি। Check your details and try again.');
+        setMessage(phoneVerificationMessage(error) ?? 'সাইন ইন সম্পন্ন হয়নি। Check your details and try again.');
       }
     }
-    finally { setBusy(false); }
+    finally { inFlight.current = false; setBusy(false); }
   }
   async function send() {
-    if (!consent || !/^\+8801[3-9]\d{8}$/.test(phone) || (mode === 'activate' && !canActivate)) throw new Error('Invalid phone');
-    setConfirmation(await signInWithPhoneNumber(getAuth(), phone));
+    if (!consent || (mode === 'activate' && !canActivate) || resendAt > Date.now()) return;
+    const number = sentPhone || farmerPhone(phone);
+    if (!number) { setMessage(invalidFarmerPhone); return; }
+    setConfirmation(await signInWithPhoneNumber(getAuth(), number));
+    setSentPhone(number);
+    setResendAt(Date.now() + CODE_RESEND_WAIT_MS);
+    setCode('');
   }
   function selectMode(next: typeof mode) {
     if (next !== mode) setActivationCode('');
     setMode(next);
     setConfirmation(null);
+    setSentPhone('');
     setCode('');
     setMessage('');
   }
   async function verify() {
-    if (!confirmation || !/^\d{6}$/.test(code) || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)) throw new Error('Invalid code');
+    if (!confirmation || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)) return;
+    if (!/^\d{6}$/.test(code)) { setMessage(invalidFarmerCode); return; }
     verifying.current = true;
     let verified = false;
     try {
@@ -114,12 +132,14 @@ export default function IdentityScreen() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ idToken: await user.getIdToken(true), activationCode: activationCode.trim().toLowerCase() }),
         });
-        setActivationCode('');
       }
       const current = await api('/me');
       if (AppState.currentState !== 'background') setProfile(current);
+      setActivationCode('');
       setCode('');
       setConfirmation(null);
+      setSentPhone('');
+      setResendAt(0);
     } catch (error) {
       if (verified) {
         setCode('');
@@ -157,14 +177,24 @@ export default function IdentityScreen() {
       <Button title="সাইন ইন · Sign in" disabled={busy || mode === 'login'} onPress={() => selectMode('login')} />
       <Button title="অ্যাকাউন্ট সক্রিয় করুন · Activate existing account" disabled={busy || mode === 'activate'} onPress={() => selectMode('activate')} />
       <Button title="অ্যাকাউন্ট তৈরি করুন · Create account" disabled={busy || mode === 'signup'} onPress={() => selectMode('signup')} />
-      {mode === 'signup' && <TextInput accessibilityLabel="Name" placeholder="নাম · Name" maxLength={120} value={name} onChangeText={setName} />}
+      {mode === 'signup' && <TextInput accessibilityLabel="Name" placeholder="নাম · Name" editable={!busy && !sentPhone} maxLength={120} value={name} onChangeText={setName} />}
       {mode === 'activate' && <TextInput accessibilityLabel="Activation code" placeholder="অ্যাক্টিভেশন কোড · Activation code"
-        autoCapitalize="none" autoCorrect={false} secureTextEntry maxLength={64}
+        autoCapitalize="none" autoCorrect={false} secureTextEntry editable={!busy && !sentPhone} maxLength={64}
         value={activationCode} onChangeText={setActivationCode} />}
-      <TextInput accessibilityLabel="Phone" placeholder="+880" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
-      <Text>I agree to receive a verification SMS. Message rates may apply.</Text><Switch accessibilityLabel="SMS consent" value={consent} onValueChange={setConsent} />
-      <Button title="কোড পাঠান · Send code" disabled={busy || !consent || !!confirmation || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)} onPress={() => void act(send)} />
-      {confirmation && <><TextInput accessibilityLabel="Code" placeholder="কোড · Code" keyboardType="number-pad" textContentType="oneTimeCode" maxLength={6} value={code} onChangeText={setCode} /><Button title="যাচাই করুন · Verify" disabled={busy} onPress={() => void act(verify)} /><Button title="Start again" disabled={busy} onPress={() => selectMode(mode)} /></>}
+      {sentPhone ? <>
+        <Text>কোড পাঠানো হয়েছে · Code sent to {sentPhone}</Text>
+        <TextInput accessibilityLabel="Code" placeholder="কোড · Code" keyboardType="number-pad" textContentType="oneTimeCode"
+          editable={!busy} maxLength={6} value={code} onChangeText={value => setCode(asciiDigits(value))} />
+        <Button title="যাচাই করুন · Verify" disabled={busy || !confirmation} onPress={() => void act(verify)} />
+        <Button title="আবার কোড পাঠান · Resend code" disabled={busy || !!resendAt} onPress={() => void act(send)} />
+        {!!resendAt && <Text>এক মিনিট পর আবার কোড পাঠাতে পারবেন · You can resend one minute after the last code.</Text>}
+        <Button title="নম্বর বদলান · Change phone number" disabled={busy} onPress={() => selectMode(mode)} />
+      </> : <>
+        <TextInput accessibilityLabel="Phone" placeholder="+880" keyboardType="phone-pad" editable={!busy} value={phone} onChangeText={setPhone} />
+        <Text>যাচাইয়ের এসএমএস পেতে সম্মত · I agree to receive a verification SMS.</Text>
+        <Switch accessibilityLabel="SMS consent" disabled={busy} value={consent} onValueChange={setConsent} />
+        <Button title="কোড পাঠান · Send code" disabled={busy || !consent || !!resendAt || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)} onPress={() => void act(send)} />
+      </>}
     </>}
     <Text accessibilityRole="alert">{busy ? 'অপেক্ষা করুন · Please wait…' : message}</Text>
   </ScrollView>;

@@ -15,13 +15,15 @@ export async function browserJourney(vet?:import('./care-browser.scenario.js').B
   await page.goto('http://localhost:3000/identity');
   await page.getByRole('button',{name:/Create account/}).click();
   await page.getByLabel('নাম · Name',{exact:true}).fill('Browser farmer');
-  await page.getByLabel('ফোন · Phone (+880)',{exact:true}).fill('+8801700000021');
+  await page.getByLabel('ফোন · Phone (+880)',{exact:true}).fill('০১৭০০০০০০২১');
   await page.getByRole('checkbox').check();
   const sent=page.waitForResponse(r=>r.url().includes('accounts:sendVerificationCode')&&r.status()===200);
   await page.getByRole('button',{name:'কোড পাঠান · Send code',exact:true}).click();await sent;
   const codes=await (await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/emulator/v1/projects/demo-palito/verificationCodes`)).json();
   const code=codes.verificationCodes.find((v:{phoneNumber:string})=>v.phoneNumber==='+8801700000021').code;
-  await page.getByLabel('কোড · Code',{exact:true}).fill(code);
+  await page.getByLabel('কোড · Code',{exact:true}).fill(String(code).replace(/\d/g,digit=>'০১২৩৪৫৬৭৮৯'[Number(digit)]!));
+  assert.equal(await page.getByLabel('ফোন · Phone (+880)',{exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:/Resend code/}).isDisabled(),true);
   const onboarded = page.waitForResponse(r => r.url().endsWith('/api/v1/onboarding') && r.request().method() === 'POST');
   const exchanged=page.waitForResponse(r=>r.url().endsWith('/api/v1/sessions')&&r.request().method()==='POST').catch(() => undefined);
   await page.getByRole('button',{name:'যাচাই করুন · Verify',exact:true}).click();
@@ -108,6 +110,8 @@ export async function browserJourney(vet?:import('./care-browser.scenario.js').B
   await page.getByRole('button',{name:'Verify MFA code',exact:true}).click();
   await page.getByText('MFA verified. Accept your invitation or open your staff session.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Sign out all devices after MFA',exact:true}).click();
+  assert.equal(await page.evaluate(async()=> (await fetch('/api/v1/me')).status),200);
+  await page.getByRole('button',{name:'Confirm sign out on all devices',exact:true}).click();
   await page.getByText('All sessions revoked.',{exact:true}).waitFor();
   assert.equal(await page.evaluate(async()=>{const response=await fetch('/api/v1/me');return response.status;}),401);
   await context.close();

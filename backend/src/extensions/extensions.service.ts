@@ -179,11 +179,11 @@ export class ExtensionsService {
     operation: string,
     payload: unknown,
     work: (tx: Tx) => Promise<T>,
-    gate: "sandbox" | "advisory" | "telemetry" = "sandbox",
+    gate: "sandbox" | "advisory" | "telemetry" | "administration" = "sandbox",
   ): Promise<T> {
     if (gate === "telemetry") this.telemetryProtocol();
     else if (gate === "sandbox") this.requireExtensionsEnabled();
-    else if (this.config.AI_ADVISORY_PROVIDER !== "openai") throw new ServiceUnavailableException();
+    else if (gate === "advisory" && this.config.AI_ADVISORY_PROVIDER !== "openai") throw new ServiceUnavailableException();
     if (!key || !/^[A-Za-z0-9_-]{8,100}$/.test(key)) {
       throw new BadRequestException("Valid Idempotency-Key header is required");
     }
@@ -195,6 +195,7 @@ export class ExtensionsService {
         select: { status: true },
       });
       if (actor?.status !== "ACTIVE") throw new ForbiddenException();
+      if (gate === "administration") await this.requireAdmin(tx, p);
       const saved = await tx.extensionCommand.findUnique({
         where: { actorId_key: { actorId: p.userId, key } },
       });
@@ -1768,7 +1769,6 @@ export class ExtensionsService {
   // ==================== M8e: Admin Users, Published Content & Audited Exports ====================
 
   async listAdminUsers(p: AccountPrincipal, q: AdminUsersPageDto = {}) {
-    this.requireExtensionsEnabled();
     return this.db.prisma.$transaction(async (tx) => {
       await this.requireAdmin(tx, p);
       const limit = q.limit ?? 25;
@@ -1779,8 +1779,8 @@ export class ExtensionsService {
           ...(after
             ? {
                 OR: [
-                  { createdAt: { gt: after.createdAt } },
-                  { createdAt: after.createdAt, id: { gt: after.id } },
+                  { createdAt: { lt: after.createdAt } },
+                  { createdAt: after.createdAt, id: { lt: after.id } },
                 ],
               }
             : {}),
@@ -1810,7 +1810,6 @@ export class ExtensionsService {
     d: SaveContentDto,
   ) {
     return this.command(p, key, "content.create", d, async (tx) => {
-      await this.requireAdmin(tx, p);
       const existing = await tx.educationalContent.findUnique({
         where: { slug: d.slug.trim() },
       });
@@ -1838,7 +1837,7 @@ export class ExtensionsService {
         },
       });
       return content;
-    });
+    }, "administration");
   }
 
   async updateContent(
@@ -1854,7 +1853,6 @@ export class ExtensionsService {
       `content.update:${id}`,
       { version, d },
       async (tx) => {
-        await this.requireAdmin(tx, p);
         const before = await tx.educationalContent.findUnique({ where: { id } });
         if (!before) throw new NotFoundException();
         const updated = await tx.educationalContent.updateMany({
@@ -1870,8 +1868,19 @@ export class ExtensionsService {
           },
         });
         if (!updated.count) throw new ConflictException();
+        await tx.auditEvent.create({
+          data: {
+            actorId: p.userId,
+            actorKind: "USER",
+            action: "CONTENT_UPDATED",
+            targetKind: "educational_content",
+            targetId: id,
+            metadata: { previousVersion: version },
+          },
+        });
         return tx.educationalContent.findUniqueOrThrow({ where: { id } });
       },
+      "administration",
     );
   }
 
@@ -1887,7 +1896,6 @@ export class ExtensionsService {
       `content.publish:${id}`,
       { version },
       async (tx) => {
-        await this.requireAdmin(tx, p);
         const before = await tx.educationalContent.findUnique({ where: { id } });
         if (!before) throw new NotFoundException();
         const now = new Date();
@@ -1913,16 +1921,15 @@ export class ExtensionsService {
         });
         return tx.educationalContent.findUniqueOrThrow({ where: { id } });
       },
+      "administration",
     );
   }
 
   async listPublishedContent(q: ContentPageDto = {}) {
-    this.requireExtensionsEnabled();
     return this.listContent(this.db.prisma, q, true);
   }
 
   async listAdminContent(p: AccountPrincipal, q: ContentPageDto = {}) {
-    this.requireExtensionsEnabled();
     return this.db.prisma.$transaction(async (tx) => {
       await this.requireAdmin(tx, p);
       return this.listContent(tx, q, false);
@@ -1954,7 +1961,6 @@ export class ExtensionsService {
   }
 
   async publishedContentDetail(id: string) {
-    this.requireExtensionsEnabled();
     const content = await this.db.prisma.educationalContent.findFirst({
       where: { id, status: "PUBLISHED" },
     });
@@ -1963,7 +1969,6 @@ export class ExtensionsService {
   }
 
   async systemReport(p: AccountPrincipal) {
-    this.requireExtensionsEnabled();
     return this.db.prisma.$transaction(async (tx) => {
       await this.requireAdmin(tx, p);
       const [
@@ -1978,11 +1983,14 @@ export class ExtensionsService {
       ] = await Promise.all([
         tx.user.count(),
         tx.animal.count(),
-        tx.loan.count(),
-        tx.insurancePolicy.count(),
-        tx.insuranceClaim.count(),
-        tx.order.count(),
-        tx.deviceAlert.count({ where: { status: { in: ["OPEN", "ESCALATED"] } } }),
+        this.config.FINANCE_SANDBOX_ENABLED ? tx.loan.count() : null,
+        this.config.FINANCE_SANDBOX_ENABLED ? tx.insurancePolicy.count() : null,
+        this.config.FINANCE_SANDBOX_ENABLED ? tx.insuranceClaim.count() : null,
+        this.config.EXTENSIONS_SANDBOX_ENABLED ? tx.order.count() : null,
+        tx.deviceAlert.count({ where: {
+          status: { in: ["OPEN", "ESCALATED"] },
+          ...(this.config.EXTENSIONS_SANDBOX_ENABLED ? {} : { ruleVersion: "sensor-maintenance-v1" }),
+        } }),
         tx.outboxEvent.count({ where: { status: "DEAD_LETTER" } }),
       ]);
       return json({
@@ -1990,10 +1998,10 @@ export class ExtensionsService {
         aggregates: {
           users,
           animals,
-          loans,
-          policies,
-          claims,
-          orders,
+          ...(loans === null ? {} : { loans }),
+          ...(policies === null ? {} : { policies }),
+          ...(claims === null ? {} : { claims }),
+          ...(orders === null ? {} : { orders }),
           openAlerts,
           outboxDeadLetter,
         },
@@ -2006,18 +2014,35 @@ export class ExtensionsService {
     key: string | undefined,
     d: CreateExportDto,
   ) {
+    if (!this.config.EXTENSIONS_SANDBOX_ENABLED && d.reportKind !== "SUMMARY") {
+      throw new ServiceUnavailableException("Only summary exports are available in this environment");
+    }
+    function dateBoundary(value: string | undefined, lastDay: boolean) {
+      if (!value) return undefined;
+      const date = new Date(`${value}T00:00:00+06:00`);
+      if (!Number.isFinite(date.getTime()) ||
+        new Date(date.getTime() + 6 * 3_600_000).toISOString().slice(0, 10) !== value) {
+        throw new BadRequestException("Enter a valid calendar date");
+      }
+      return lastDay ? new Date(date.getTime() + 86_400_000) : date;
+    }
+    const from = dateBoundary(d.fromDate, false);
+    const until = dateBoundary(d.toDate, true);
+    if (from && until && from >= until) throw new BadRequestException("Start date must be on or before end date");
+    const where = { createdAt: { gte: from, lt: until } };
     return this.command(p, key, "export.create", d, async (tx) => {
-      await this.requireAdmin(tx, p);
       const summary = {
         reportKind: d.reportKind,
         fromDate: d.fromDate ?? null,
         toDate: d.toDate ?? null,
         generatedAt: new Date().toISOString(),
-        usersCount: await tx.user.count(),
-        animalsCount: await tx.animal.count(),
-        loansCount: await tx.loan.count(),
-        claimsCount: await tx.insuranceClaim.count(),
-        ordersCount: await tx.order.count(),
+        usersCount: await tx.user.count({ where }),
+        animalsCount: await tx.animal.count({ where }),
+        ...(this.config.FINANCE_SANDBOX_ENABLED ? {
+          loansCount: await tx.loan.count({ where }),
+          claimsCount: await tx.insuranceClaim.count({ where }),
+        } : {}),
+        ...(this.config.EXTENSIONS_SANDBOX_ENABLED ? { ordersCount: await tx.order.count({ where }) } : {}),
       };
       const payloadJson = json(summary);
       const digest = sha256Hex(JSON.stringify(payloadJson));
@@ -2043,11 +2068,10 @@ export class ExtensionsService {
         },
       });
       return job;
-    });
+    }, "administration");
   }
 
   async downloadExport(p: AccountPrincipal, id: string) {
-    this.requireExtensionsEnabled();
     return this.db.prisma.$transaction(async (tx) => {
       await this.requireAdmin(tx, p);
       const job = await tx.exportJob.findUnique({ where: { id } });

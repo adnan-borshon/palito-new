@@ -13,6 +13,7 @@ import {
 } from "@nestjs/common";
 import { Public, type AuthRequest } from "../platform/auth.js";
 import { revision } from "../care/care.service.js";
+import { PageDto } from "../care/dto.js";
 import {
   CareFeeIntentDto,
   ClaimDecisionDto,
@@ -35,6 +36,7 @@ import {
   ProviderWebhookDto,
   RenewPolicyDto,
   RepaymentIntentDto,
+  ValuationRequestDto,
 } from "./dto.js";
 import { FinanceService } from "./finance.service.js";
 
@@ -43,6 +45,40 @@ export class FinanceController {
   constructor(
     @Inject(FinanceService) private readonly finance: FinanceService,
   ) {}
+
+  @Get("banks")
+  banks(@Query() q: PageDto) {
+    return this.finance.institutions("BANK", q);
+  }
+
+  @Get("valuation-requests")
+  valuationRequests(@Req() r: AuthRequest, @Query() q: PageDto) {
+    return this.finance.valuationRequests(r.principal, q);
+  }
+
+  @Post("valuation-requests")
+  requestValuation(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") key: string | undefined,
+    @Body() d: ValuationRequestDto,
+  ) {
+    return this.finance.requestValuation(r.principal, key, d);
+  }
+
+  @Post("valuation-requests/:id/withdraw")
+  @HttpCode(200)
+  withdrawValuation(
+    @Req() r: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Headers("idempotency-key") key: string | undefined,
+  ) {
+    return this.finance.withdrawValuation(r.principal, key, id);
+  }
+
+  @Get("bank/valuations")
+  bankValuations(@Req() r: AuthRequest, @Query() q: PageDto) {
+    return this.finance.bankValuations(r.principal, q);
+  }
 
   @Post("valuations")
   @HttpCode(200)
@@ -231,6 +267,11 @@ export class FinanceController {
     @Body() d: CreatePolicyDto,
   ) {
     return this.finance.applyPolicy(r.principal, key, d);
+  }
+
+  @Get("insurers")
+  insurers(@Query() q: PageDto) {
+    return this.finance.institutions("INSURER", q);
   }
 
   @Get("policies")

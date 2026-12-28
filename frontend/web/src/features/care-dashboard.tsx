@@ -1,7 +1,7 @@
 "use client";
 import { BanglaVoice, Dictate } from "./bangla-voice";
 import Image from "next/image";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   CareWorkspace,
   WORKSPACE_SYNC_MS,
@@ -53,6 +53,10 @@ function EntryForm({
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(form.fields.map((f) => [f.key, f.value])),
   );
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
   const [count, setCount] = useState(1);
   const fields = [
     ...form.fields,
@@ -63,10 +67,10 @@ function EntryForm({
       className="rounded-2xl border border-emerald-200 bg-white p-5 space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        void workspace.submit(values);
+        void workspace.submit(values, form.id);
       }}
     >
-      <h2 className="text-xl font-semibold">{form.title}</h2>
+      <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold">{form.title}</h2>
       {fields.map((field) => (
         <div className="block space-y-1" key={field.key}>
           <label htmlFor={`field-${field.key}`}>{field.label}</label>
@@ -241,10 +245,10 @@ export function CareDashboard({
   );
   return (
     <WorkspaceLayout
-      area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={view.busy}
+      area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={view.busy || !!view.form}
       refresh={{
         label: operations ? "তথ্য আনুন · Refresh administration" : "তথ্য আনুন · Load / refresh care",
-        run: () => void workspace.act(() => workspace.home()),
+        run: () => void workspace.refresh(),
       }}
     >
         {view.profile && !operations && (
@@ -257,7 +261,7 @@ export function CareDashboard({
                 key={section.id}
                 type="button"
                 aria-pressed={view.section === section.id}
-                disabled={view.busy}
+                disabled={view.busy || !!view.form}
                 className="rounded-lg border border-emerald-700 bg-white px-4 py-2 aria-pressed:bg-emerald-800 aria-pressed:text-white"
                 onClick={() =>
                   void workspace.act(() => workspace.home(section.id))
@@ -288,18 +292,18 @@ export function CareDashboard({
             এই তালিকা খালি · No records to show.
           </p>
         )}
-        <WorkspaceActions actions={view.actions} busy={view.busy} />
+        <WorkspaceActions actions={view.actions} busy={view.busy || !!view.form} />
         {view.form && (
           <EntryForm
-            key={view.form.title}
+            key={view.form.id}
             form={view.form}
             workspace={workspace}
             busy={view.busy}
           />
         )}
-        {view.uploadAnimalId && !view.form && (
-          <label className="block rounded-xl border p-4 bg-white">
-            {view.uploadOwner
+        {view.uploadAnimalId && !view.form && (view.uploadOwner ? [false, true] : [true]).map(evidence => (
+          <label key={String(evidence)} className="block rounded-xl border p-4 bg-white">
+            {!evidence
               ? "পশুর ছবি · Upload animal photo"
               : "Upload clinical evidence"}{" "}
             (PNG / JPEG, up to 1 MiB)
@@ -318,12 +322,13 @@ export function CareDashboard({
                       animalId,
                       await file.arrayBuffer(),
                       file.type,
+                      evidence,
                     ),
                   );
               }}
             />
           </label>
-        )}
+        ))}
         {view.image && (
           <div>
             <Image
@@ -337,7 +342,7 @@ export function CareDashboard({
             <button onClick={() => workspace.dismiss()}>Close image</button>
           </div>
         )}
-        <WorkspaceRecords cards={view.cards} busy={view.busy} />
+        <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.form} />
     </WorkspaceLayout>
   );
 }
