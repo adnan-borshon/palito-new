@@ -14,6 +14,10 @@ If Firebase accepted a change and the confirmation failed, retry synchronization
 
 ## Activate an existing farmer account
 
+On the website or phone, choose **Administration → Users & access → Farmer account activation**. This opens the pending farmers and review queue. Staff invitations are under **Staff organizations → View staff → Invite staff**. The organization determines the staff role. The separate website identity administration page also supports these actions.
+
+One-time codes appear for up to two minutes. Use the approved private delivery channel while the code is visible. A hidden code cannot be redisplayed. Hiding a code does not revoke it. Cancel an unused farmer activation before issuing a replacement.
+
 Farmer records without a sign-in have a pending Palito account with a reserved Bangladesh phone number and a null Firebase UID. They can hold genuine records under that account ID. The normal signup path rejects a phone already reserved by one of these accounts. The activation path preserves the Palito account ID and all records attached to it.
 
 1. Open **Identity administration → Farmer account activation** after staff MFA. Use a pending account's ID from the verified import or reserve a pending account in this panel. Review the ownership evidence and registered phone using your organization's approved support process. Keep the evidence in the support system and provide only its case reference in Palito.

@@ -266,9 +266,10 @@ export function BanglaVoice({
             নির্দেশ বলুন
           </button>
         )}
-        <label>
+        <label className="inline-flex min-h-11 items-center gap-2">
           গতি{" "}
           <select
+            className="rounded-lg border border-emerald-700 bg-white px-2"
             value={rate}
             onChange={(e) => setRate(Number(e.target.value))}
           >
@@ -277,9 +278,10 @@ export function BanglaVoice({
             ))}
           </select>
         </label>
-        <label>
+        <label className="inline-flex min-h-11 items-center gap-2">
           <input
             type="checkbox"
+            className="size-6 shrink-0 accent-emerald-800"
             checked={auto}
             onChange={(e) => setAuto(e.target.checked)}
           />{" "}

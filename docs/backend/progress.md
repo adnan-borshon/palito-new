@@ -1,3 +1,23 @@
+# Web and mobile workflow review · 2026-12-28
+
+**Release remains on hold.** The [review by role](ui-workflow-review.md) distinguishes local checks from the remaining provider, partner, accessibility and physical-device work.
+
+The current PostgreSQL schema declares 82 Prisma models. Migration 22 adds farmer consent for a specific bank to assess a particular animal. The owner can withdraw an open request. Assessment consumes that request, and another eligible reviewer must approve the valuation. The previous 21 migrations retain their checksums. Lending, payments, insurance and commerce remain restricted to controlled tests. No real funds moved.
+
+The shared care and finance workspaces name the record before consequential actions. Farmers can upload private clinical evidence without replacing the profile photo. Insurer forms use active institutions, eligible evidence, selected vets and Bangladesh incident times. Staff review and decision permissions are checked at the API. The administration workspace includes pending farmer activation and invitation creation by organization. The UI separates approval from request creation and removes one-time codes when hidden. Sensitive credentials stay out of voice readback.
+
+Sign-in now separates farmer and staff verification steps. Phone changes check the active UID and current phone before requesting and applying the replacement. Web confirmation uses the updated bearer credential without the old cookie. Native screens account for safe areas, keyboard insets and longer Bangla labels. Failed revision checks pause editing, and reconnecting does not submit the form.
+
+All 32 local integration checks passed with zero skips using PostgreSQL 18, the Firebase Auth emulator, Edge and a loopback Moto S3 service. The storage check exercised authorization, an interrupted worker, conditional replay and checksum verification. Earlier runs skipped storage. The browser exercised cancellation and approval of an organization, farmer activation and staff invitations. A missed confirmation and an unreliable one-time code label found in the earlier runs were corrected. The browser verifies the code length and that hiding it removes the field.
+
+The new release data check accepted an upgraded database with a linked account and a pending activation. It rejected known sample users and records and detected sandbox finance, products and simulated devices. A separate run of the command-line preflight accepted a clean database, then rejected it after local seeding. The API and worker apply this check before starting in production. See the [rehearsal procedure](runbook.md#check-an-upgraded-database-before-opening-access) for its limits and the required manual reconciliation.
+
+After an earlier server startup timeout, the listener and readiness checks passed in isolation with unchanged deadlines. Integration files now run serially, retaining concurrent booking, collateral and settlement tests within each file. A focused rerun of lending and claim settlement passed without the earlier PostgreSQL driver warning after the related reads were sequenced.
+
+The production web build passed layout and workflow checks at 320, 375 and 1366 CSS pixels using intercepted API responses. These include visible control bounds and labels, sign-in mode changes, a frozen draft during disconnection, reconnect without automatic submission, farm editing, advisory refresh, vet controls and switching organizations. The test now runs in CI. The Android and iOS JavaScript exports passed with synthetic native configuration and push enabled. The Next.js and Expo exports passed the retired demo entry point and code scans.
+
+Local PostgreSQL and Firebase Auth emulator results establish local behavior. They do not certify live providers, real subscriber numbers, hosted storage, signed devices, sensor hardware, partner approval or migration of genuine accounts. No cloud resources were deployed.
+
 # Workflow safety and production administration checkpoint
 
 Care, operations and finance forms on both clients now submit against the form instance that supplied their values. Record actions and refresh controls stay disabled while a form is open. Veterinary appointment decisions identify the animal, farmer and visit time and require confirmation. The web identity administration screen clears the staff list and its actions when the organization changes.

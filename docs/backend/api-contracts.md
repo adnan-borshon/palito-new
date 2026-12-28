@@ -20,6 +20,8 @@ A foreground client normally probes every three seconds. Changed revisions reloa
 - GET and POST /staff/farmer-activations list recent requests and create a request for a pending account. A request takes userId and caseReference. Listings expose the phone suffix and the activation status.
 - POST /staff/farmer-activations/:id/approve requires a different administrator and returns activationCode once. POST /staff/farmer-activations/:id/cancel invalidates an unused request.
 - POST /onboarding/activate accepts activationCode and idToken from a recent Firebase phone sign-in. The verified phone, unlinked pending account, current administrator approvals and unused code must match before access is granted. The web then exchanges the verified token for its regular session cookie. The mobile app uses the verified Firebase token as usual.
+- POST /me/contact-check accepts a recent phone idToken and optionally newPhone. It checks the signed-in UID and current contact. The client calls it again before committing the provider change. POST /me/verified-contact consumes proof of the new Firebase phone for the same UID. See [contact changes](identity.md#change-a-farmer-phone-number).
+- GET /banks and GET /insurers list eligible institutions in the finance sandbox. POST /valuation-requests records the owner's consent to one assessment by one bank. See the [lending endpoints](lending-m6.md) for withdrawal, scope and approval.
 
 ## Common rules
 

@@ -15,7 +15,8 @@ import { ADVISORY_TOPIC } from '../../src/extensions/vet-advisory.js';
 import type { AccountPrincipal } from '../../src/identity/accounts.js';
 import { OutboxWorkerService } from '../../src/ops/outbox.worker.js';
 import { loadConfig } from '../../src/platform/config.js';
-import type { DatabaseService } from '../../src/platform/database.js';
+import { DatabaseService } from '../../src/platform/database.js';
+import { assertReleaseData } from '../../src/platform/release-data.js';
 import { createLogger } from '../../src/platform/logger.js';
 import { ConsultationVideoService, VIDEO_ROOM_CLOSED } from '../../src/care/consultation-video.js';
 import { TokenVerifier } from 'livekit-server-sdk';
@@ -89,6 +90,18 @@ test('clean official migrations and idempotent synthetic seed expose typed Prism
   assert.equal(animal.weightKg.toFixed(3),'450.000');
   assert.equal((await prisma.vetCredential.findUniqueOrThrow({where:{userId:ids.vet}})).status,'PENDING');
   const role=await runtime.query('SELECT current_user'); assert.equal(role.rows[0].current_user,'palito_runtime');
+});
+
+test('production startup rejects seeded data and leaves development records intact', async () => {
+  const config = loadConfig({ ...urls(databaseName), LOG_LEVEL: 'silent' });
+  const service = new DatabaseService({ ...config, DEPLOYMENT_TIER: 'production' }, createLogger(config));
+  try {
+    await assert.rejects(service.onModuleInit(), /^Error: Release data check failed for sample_accounts, sample_records$/);
+    await assert.rejects(service.ping(), /shutting down/);
+    assert.equal(await prisma.user.count(), 4);
+  } finally {
+    await service.onApplicationShutdown();
+  }
 });
 
 function localObjectStorage() {
@@ -405,13 +418,30 @@ test('upgrade from first migration preserves existing rows; deploy is repeatable
     runPrisma(['migrate','deploy','--config',config],env);
     const client=new pg.Client({connectionString:env.MIGRATION_DATABASE_URL});await client.connect();
     const sentinel=randomUUID();
-    try {await client.query("INSERT INTO palito.users(id,firebase_uid,display_name) VALUES($1,'synthetic-upgrade-survivor','Synthetic survivor')",[sentinel]);} finally {await client.end();}
+    try {await client.query("INSERT INTO palito.users(id,firebase_uid,display_name,status) VALUES($1,$2,'Upgrade survivor','ACTIVE')",[sentinel, randomUUID()]);} finally {await client.end();}
     runPrisma(['migrate','deploy'],env);runPrisma(['migrate','deploy'],env);
     const upgraded=new pg.Client({connectionString:env.DATABASE_URL});await upgraded.connect();
     try {
       assert.equal((await upgraded.query('SELECT id FROM palito.users WHERE id=$1',[sentinel])).rowCount,1);
       await rejected("INSERT INTO palito.users(firebase_uid,display_name) VALUES('','Invalid')",[],'23514',upgraded);
     } finally {await upgraded.end();}
+    const candidate = new PrismaClient({adapter:new PrismaPg({connectionString:env.DATABASE_URL},{schema:'palito'})});
+    try {
+      const pending = await candidate.user.create({data:{displayName:'Pending activation',phoneE164:'+8801700000101'}});
+      await assertReleaseData(candidate);
+      assert.equal((await candidate.user.findUniqueOrThrow({where:{id:sentinel}})).status,'ACTIVE');
+      assert.deepEqual(await candidate.user.findUniqueOrThrow({where:{id:pending.id}}),pending);
+      await assert.rejects(candidate.$transaction(async tx => {
+        await tx.user.create({data:{displayName:'Local account',firebaseUid:'palito-local-vet'}});
+        await assert.rejects(assertReleaseData(tx), /failed for sample_accounts$/);
+        await tx.ledgerAccount.create({data:{accountKind:'USER_WALLET',ownerUserId:sentinel}});
+        await tx.product.create({data:{sku:'LOCAL',nameBn:'খাদ্য',nameEn:'Feed',category:'FEED',unitPriceMinor:100n,stockQuantity:1}});
+        await tx.device.create({data:{serialNumber:'local-only',secretHash:'a'.repeat(64)}});
+        await assert.rejects(assertReleaseData(tx), /failed for sample_accounts, sandbox_finance, sandbox_commerce, simulated_services$/);
+        throw new Error('rollback test records');
+      }), /rollback test records/);
+      await assertReleaseData(candidate);
+    } finally {await candidate.$disconnect();}
     runPrisma(['migrate','diff','--from-config-datasource','--to-schema','prisma/schema.prisma','--exit-code'],env);
   } finally {rmSync(temporary,{recursive:true,force:true});}
 });

@@ -1,9 +1,10 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api, csrf, IdentityRequestError } from '@/lib/firebase';
 import { FarmerActivations } from './farmer-activations';
+import { AdminAccess, useAdminReader, type AdminReaders } from './access';
 
 type Organization = { id: string; name: string; kind: 'PLATFORM' | 'BANK' | 'INSURER' | 'CLINIC' };
 type Member = {
@@ -17,6 +18,10 @@ type Recovery = { id: string; kind: string; user: { displayName: string; emailNo
 const roles = { PLATFORM: 'ADMIN', BANK: 'BANK_STAFF', INSURER: 'INSURER_STAFF', CLINIC: 'VET' } as const;
 
 export default function IdentityAdministration() {
+  return <AdminAccess>{readers => <AdministrationForms readers={readers} />}</AdminAccess>;
+}
+
+function AdministrationForms({ readers }: { readers: AdminReaders }) {
   const [orgs, setOrgs] = useState<Organization[]>([]);
   const [org, setOrg] = useState('');
   const [email, setEmail] = useState('');
@@ -30,6 +35,41 @@ export default function IdentityAdministration() {
   const inFlight = useRef(false);
   const selected = orgs.find(organization => organization.id === org);
   const members = staff?.organizationId === selected?.id ? staff?.members : undefined;
+  const generation = useRef(0);
+  useAdminReader(readers, async signal => {
+    if (inFlight.current) return false;
+    if (queue === null) return true;
+    const version = generation.current;
+    const [organizations, recovery, roster]: [Organization[], Recovery[], Member[] | undefined] = await Promise.all([
+      api('/staff/organizations', { signal }), api('/staff/recovery-requests', { signal }),
+      members && org ? api(`/staff/organizations/${org}/memberships`, { signal }) : undefined,
+    ]);
+    if (signal.aborted || version !== generation.current) return false;
+    setOrgs(organizations);
+    setQueue(recovery);
+    if (org && !organizations.some(row => row.id === org)) {
+      setOrg('');
+      setStaff(null);
+      setEmail('');
+      setToken('');
+    } else if (roster) setStaff({ organizationId: org, members: roster });
+    return true;
+  });
+  useEffect(() => {
+    function hide() { setToken(''); }
+    function visibility() { if (document.hidden) hide(); }
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('pagehide', hide);
+    return () => {
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pagehide', hide);
+    };
+  }, []);
+  useEffect(() => {
+    if (!token) return;
+    const timeout = window.setTimeout(() => setToken(''), 120_000);
+    return () => window.clearTimeout(timeout);
+  }, [token]);
 
   async function post(path: string, body: object) {
     return api(path, {
@@ -40,7 +80,8 @@ export default function IdentityAdministration() {
   }
 
   async function act(work: () => Promise<void>) {
-    if (inFlight.current) return;
+    if (inFlight.current || !navigator.onLine) return;
+    generation.current++;
     inFlight.current = true;
     setBusy(true);
     setMessage('');
@@ -101,7 +142,7 @@ export default function IdentityAdministration() {
       <button type="button" disabled={busy} onClick={() => void act(refresh)}>Load organizations and review queue</button>
       <form className="space-y-3" onSubmit={event => {
         event.preventDefault();
-        if (!name.trim()) return;
+        if (!name.trim() || !window.confirm(`Approve ${kind} · ${name.trim()}?`)) return;
         void act(async () => {
           await post('/staff/organizations', { name: name.trim(), kind });
           setName('');
@@ -121,19 +162,21 @@ export default function IdentityAdministration() {
       </form>
       <form className="space-y-3" onSubmit={event => {
         event.preventDefault();
-        if (!selected) return;
+        if (!selected || !window.confirm(`Invite ${email.trim()} as ${roles[selected.kind]} · ${selected.name}?`)) return;
         void act(async () => {
           const result = await post('/staff/invitations', {
             organizationId: selected.id, email: email.trim(), role: roles[selected.kind],
           });
-          setToken(result.invitationToken);
-          setMessage('Share this one-time invitation through your approved private channel. It expires in 48 hours.');
+          if (!document.hidden) setToken(result.invitationToken);
+          setMessage(document.hidden ? 'Invitation created. The code was hidden when you left this tab.' :
+            'Share through your approved private channel. This invitation expires in 48 hours and is hidden after two minutes or when you leave this tab.');
         });
       }}>
         <h2 className="text-lg font-semibold">Invite staff</h2>
         <div>
           <label htmlFor="staff-organization">Organization</label>
           <select id="staff-organization" value={org} disabled={busy} onChange={event => {
+            generation.current++;
             setOrg(event.target.value);
             setStaff(null);
             setToken('');
@@ -149,7 +192,11 @@ export default function IdentityAdministration() {
           <button type="submit" disabled={busy || !selected}>Create invitation</button>
           <button type="button" disabled={busy || !selected} onClick={() => selected && void act(() => loadStaff(selected.id))}>Load staff</button>
         </div>
-        {token && <label>One-time invitation<textarea readOnly value={token} /></label>}
+        {token && <>
+          <label htmlFor="staff-invitation-code">One-time invitation</label>
+          <textarea id="staff-invitation-code" readOnly autoComplete="off" spellCheck={false} value={token} />
+          <button type="button" onClick={() => setToken('')}>Hide invitation</button>
+        </>}
       </form>
       <section className="space-y-3" aria-labelledby="staff-status">
         <h2 id="staff-status" className="text-lg font-semibold">Staff approval status{selected ? ` · ${selected.name}` : ''}</h2>
@@ -203,7 +250,7 @@ export default function IdentityAdministration() {
         </article>)}
       </section>
       <p role="status">{busy ? 'অপেক্ষা করুন · Please wait…' : message}</p>
-      <FarmerActivations />
+      <FarmerActivations readers={readers} />
     </main>
   );
 }

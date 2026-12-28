@@ -1,5 +1,5 @@
 import { WorkspaceSync } from "./workspace-sync.ts";
-export { WORKSPACE_SYNC_MS, SYNC_PAUSED } from "./workspace-sync.ts";
+export { WorkspaceSync, WORKSPACE_SYNC_MS, SYNC_PAUSED } from "./workspace-sync.ts";
 
 /** Real API projections. This module never imports or serializes DemoState. */
 export interface CareProfile {

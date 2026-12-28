@@ -268,6 +268,11 @@ export default function CareScreen({
     }, [workspace, inbox, operations]),
   );
   const call = view.videoCall;
+  useEffect(() => {
+    if (!view.privateCode) return;
+    const timer = setTimeout(() => workspace.hidePrivateCode(), 120_000);
+    return () => clearTimeout(timer);
+  }, [view.privateCode, workspace]);
   const leaveVideo = useCallback((notice?: string) => {
     if (workspace.view.videoCall === call) workspace.leaveVideo(notice);
   }, [workspace, call]);
@@ -364,7 +369,15 @@ export default function CareScreen({
         <WorkspaceOverview metrics={view.overview} />
       )}
       {view.paused && <Text accessibilityRole="alert" style={styles.text}>{SYNC_PAUSED}</Text>}
-      {!view.paused && view.profile?.features?.voice && (
+      {operations && view.privateCode && (
+        <View style={styles.card} onLayout={event => scroll.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: false })}>
+          <Text style={styles.text} accessibilityRole="header">{view.privateCode.label}</Text>
+          <Text style={styles.text}>This code is shown once and will be hidden in two minutes. Expires {view.privateCode.expiresAt}.</Text>
+          <Text style={styles.input} selectable>{view.privateCode.value}</Text>
+          <Button title="Hide code" onPress={() => workspace.hidePrivateCode()} />
+        </View>
+      )}
+      {!view.paused && !view.privateCode && view.profile?.features?.voice && (
         <Suspense fallback={null}>
           <VoicePanel
             view={view}

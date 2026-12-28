@@ -199,8 +199,10 @@ try {
           if (!el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby") &&
               !el.innerText?.trim() && !el.labels?.length && !el.querySelector("img[alt]"))
             issues.push("Unlabelled " + description);
-          if (el.closest(".identity-controls") && el.type !== "checkbox" && rect.height < 43.9)
-            issues.push("Small target " + description);
+          if (el.closest(".identity-controls, .palito-workspace")) {
+            const target = el.type === "checkbox" ? el.labels?.[0]?.getBoundingClientRect() ?? rect : rect;
+            if (target.height < 43.9) issues.push("Small target " + description);
+          }
         }
         return issues;
       });
@@ -388,6 +390,13 @@ try {
     await page.getByLabel(/Reach/).waitFor();
     await fits();
 
+    let adminAllowed = true;
+    let adminRevision = 1;
+    await page.route("**/api/v1/sync/revisions?workspace=operations", (route) => {
+      if (disconnected) return route.abort("internetdisconnected");
+      if (!adminAllowed) return route.fulfill({ status: 403, json: {} });
+      return route.fulfill({ json: { userId: vet ? "vet" : "owner", access: "admin", revision: String(adminRevision) } });
+    });
     await page.route("**/api/v1/staff/organizations", (route) => route.fulfill({ json: [
       { id: "clinic-one", name: "First clinic", kind: "CLINIC" },
       { id: "clinic-two", name: "Second clinic", kind: "CLINIC" },
@@ -395,7 +404,7 @@ try {
     await page.route("**/api/v1/staff/recovery-requests", (route) => route.fulfill({ json: [] }));
     await page.route("**/api/v1/staff/organizations/clinic-one/memberships", (route) => route.fulfill({ json: [{
       id: "member-one", role: "VET", status: "ACTIVE",
-      user: { id: "vet", displayName: "First clinic staff", status: "ACTIVE" },
+      user: { id: "vet", displayName: adminRevision === 1 ? "First clinic staff" : "Updated clinic staff", status: "ACTIVE" },
     }] }));
     await page.goto(origin + "/identity/admin");
     await click(/Load organizations and review queue/);
@@ -404,11 +413,28 @@ try {
     await click(/Load staff/);
     await page.getByRole("heading", { name: "First clinic staff" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "Revoke membership" }).isEnabled(), true);
+    const draft = page.getByLabel("Invitee email");
+    await draft.fill("review@palito.example");
+    adminRevision++;
+    await page.getByRole("heading", { name: "Updated clinic staff" }).waitFor();
+    disconnected = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await page.getByRole("alert").filter({ hasText: "Sync paused" }).waitFor();
+    assert.equal(await draft.isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Create invitation" }).isDisabled(), true);
+    disconnected = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.getByRole("alert").filter({ hasText: "Sync paused" }).waitFor({ state: "hidden" });
+    assert.equal(await draft.inputValue(), "review@palito.example");
     await organization.selectOption("clinic-two");
+    assert.equal(await draft.inputValue(), "");
     await page.getByRole("heading", { name: "Staff approval status · Second clinic" }).waitFor();
-    assert.equal(await page.getByRole("heading", { name: "First clinic staff" }).count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "Updated clinic staff" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Revoke membership" }).count(), 0);
     await fits();
+    adminAllowed = false;
+    await page.getByRole("alert").filter({ hasText: "Administrator access has changed" }).waitFor();
+    assert.equal(await draft.count(), 0);
 
     assert.deepEqual(errors, []);
     await page.close();

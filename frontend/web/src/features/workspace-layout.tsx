@@ -26,7 +26,7 @@ export function WorkspaceLayout({
   const links = workspaceLinks(profile);
   const admin = profile?.memberships.some(member => member.role === "ADMIN");
   return (
-    <div className="min-h-dvh bg-[#F8FAFC] text-[#1F2937]">
+    <div className="palito-workspace min-h-dvh bg-[#F8FAFC] text-[#1F2937]">
       <header className="border-b border-[#D8E9DE] bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
           <Link href="/identity" prefetch={false} aria-label="পালিতো · Palito" className="flex shrink-0 items-center gap-2 rounded-lg py-1 focus-visible:outline-2 focus-visible:outline-[#15803D]">

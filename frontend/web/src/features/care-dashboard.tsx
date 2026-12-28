@@ -74,7 +74,7 @@ function EntryForm({
       <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold">{form.title}</h2>
       {fields.map((field) => (
         <div className="block space-y-1" key={field.key}>
-          <label htmlFor={`field-${field.key}`}>{field.label}</label>
+          <label className={field.type === "check" ? "inline-flex min-h-11 items-center align-middle" : undefined} htmlFor={`field-${field.key}`}>{field.label}</label>
           {!busy && workspace.view.profile?.features?.voice &&
             ["text", "multiline", "number"].includes(field.type ?? "text") && (
               <Dictate
@@ -245,6 +245,13 @@ export function CareDashboard({
     };
   }, [workspace]);
   const leaveVideo = useCallback((notice?: string) => workspace.leaveVideo(notice), [workspace]);
+  const secretHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!view.privateCode) return;
+    secretHeading.current?.focus();
+    const timer = window.setTimeout(() => workspace.hidePrivateCode(), 120_000);
+    return () => window.clearTimeout(timer);
+  }, [view.privateCode, workspace]);
   useEffect(() => view.videoCall ? workspace.watchVideoAccess(view.videoCall) : undefined, [view.videoCall, workspace]);
   if (view.videoCall) return (
     <Suspense fallback={<button className="m-4 rounded border p-3" onClick={() => leaveVideo()}>Cancel video connection</button>}>
@@ -262,7 +269,7 @@ export function CareDashboard({
         {view.profile && !operations && (
           <nav
             aria-label="Care dashboard sections"
-            className="flex flex-wrap gap-2"
+            className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
           >
             {careSections.map((section) => (
               <button
@@ -270,7 +277,7 @@ export function CareDashboard({
                 type="button"
                 aria-pressed={view.section === section.id}
                 disabled={view.busy || !!view.paused || !!view.form}
-                className="rounded-lg border border-emerald-700 bg-white px-4 py-2 aria-pressed:bg-emerald-800 aria-pressed:text-white"
+                className="min-w-0 rounded-lg border border-emerald-700 bg-white px-2 py-2 text-sm wrap-anywhere sm:px-4 sm:text-base aria-pressed:bg-emerald-800 aria-pressed:text-white"
                 onClick={() =>
                   void workspace.act(() => workspace.home(section.id))
                 }
@@ -284,7 +291,17 @@ export function CareDashboard({
           <WorkspaceOverview metrics={view.overview} />
         )}
         {view.paused && <p role="alert" className="rounded-xl bg-amber-100 p-4 text-amber-950">{SYNC_PAUSED}</p>}
-        {!view.paused && view.profile?.features?.voice && (
+        {operations && view.privateCode && (
+          <section className="space-y-3 rounded-xl border border-emerald-200 bg-white p-4">
+            <h2 className="font-semibold" ref={secretHeading} tabIndex={-1}>{view.privateCode.label}</h2>
+            <p>This code is shown once and will be hidden in two minutes. Expires {view.privateCode.expiresAt}.</p>
+            <label className="block" htmlFor="operations-one-time-code">One-time code</label>
+            <textarea id="operations-one-time-code" className="block w-full rounded border p-3"
+              autoComplete="off" spellCheck={false} readOnly value={view.privateCode.value} rows={3} />
+            <button type="button" className="rounded border px-4 py-3" onClick={() => workspace.hidePrivateCode()}>Hide code</button>
+          </section>
+        )}
+        {!view.paused && !view.privateCode && view.profile?.features?.voice && (
           <BanglaVoice
             workspace={workspace}
             view={view}

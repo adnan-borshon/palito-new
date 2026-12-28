@@ -79,6 +79,15 @@ body {
   background: var(--bg-surface);
 }
 
+.palito-workspace :is(button, a[href], select, textarea, input:not([type="checkbox"])) {
+  min-height: 44px;
+}
+
+.palito-workspace :is(button, a[href], select, textarea, input):focus-visible {
+  outline: 2px solid #0f602d;
+  outline-offset: 3px;
+}
+
 .identity-controls label {
   font-weight: 600;
 }

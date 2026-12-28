@@ -65,7 +65,7 @@ function EntryForm({
       <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold">{form.title}</h2>
       {form.fields.map((field) => (
         <div className="block space-y-1" key={field.key}>
-          <label htmlFor={`field-${field.key}`}>{field.label}</label>
+          <label className={field.type === "check" ? "inline-flex min-h-11 items-center align-middle" : undefined} htmlFor={`field-${field.key}`}>{field.label}</label>
           {!busy && workspace.view.profile?.features?.voice &&
             ["text", "multiline", "number"].includes(field.type ?? "text") && (
               <Dictate

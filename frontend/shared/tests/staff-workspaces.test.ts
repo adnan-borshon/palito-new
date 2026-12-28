@@ -1,10 +1,57 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AdminWorkspace } from "../src/admin-workspace.ts";
+import { narrate } from "../src/bangla-voice.ts";
 import type { CareRequest, CareTransport } from "../src/care.ts";
 import { FinanceWorkspace } from "../src/finance-workspace.ts";
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+test("admin activation separates reviewers and keeps invitations out of voice and subsequent views", async () => {
+  const writes: { path: string; body: unknown }[] = [];
+  const transport: CareTransport = async <T>(path: string, request?: CareRequest) => {
+    if (request?.method === "POST") {
+      writes.push({ path, body: request.body });
+      return { invitationToken: "confidential-invite", expiresAt: "2026-12-29T06:00:00Z" } as T;
+    }
+    if (path === "/me") return { userId: "admin", displayName: "Admin", memberships: [{ role: "ADMIN" }] } as T;
+    if (path === "/admin/system-health") return { deploymentTier: "test", outbox: {} } as T;
+    if (path === "/staff/organizations") return [{ id: "bank", name: "Bank", kind: "BANK" }] as T;
+    if (path.endsWith("/memberships")) return [] as T;
+    if (path === "/staff/unlinked-farmers") return [{ id: "owner", displayName: "Owner", phoneEnding: "4321" }] as T;
+    if (path === "/staff/farmer-activations") return [{
+      id: "pending", userId: "owner", displayName: "Owner", phoneEnding: "4321",
+      caseReference: "CASE-1", status: "PENDING", requestedByYou: true, expiresAt: "2026-12-29T06:00:00Z",
+    }] as T;
+    return { items: [], nextCursor: null } as T;
+  };
+  const workspace = new AdminWorkspace(transport, () => "test-key", () => {});
+  const press = async (label: string) => {
+    const { cards, actions } = workspace.view;
+    [...actions, ...cards.flatMap(card => card.actions)].find(item => item.label.includes(label))!.run();
+    await tick();
+  };
+  await workspace.home();
+  await press("Users & access");
+  await press("Farmer account activation");
+  assert.equal(workspace.view.cards.length, 1);
+  assert.deepEqual(workspace.view.cards[0]!.actions.map(action => action.label), ["Cancel farmer activation"]);
+  await press("Back to users");
+  await press("Staff organizations");
+  await press("View staff");
+  await press("Invite staff");
+  const invitation = { email: "Officer@example.com", confirm: "false" };
+  await workspace.submit(invitation);
+  assert.equal(writes.length, 0);
+  await workspace.submit({ ...invitation, confirm: "true" });
+  assert.deepEqual(writes, [{ path: "/staff/invitations", body: {
+    organizationId: "bank", role: "BANK_STAFF", email: "officer@example.com",
+  } }]);
+  assert.equal(workspace.view.privateCode?.value, "confidential-invite");
+  assert.doesNotMatch(narrate(workspace.view), /confidential-invite/);
+  workspace.clear();
+  assert.ok(!JSON.stringify(workspace.view).includes("confidential-invite"));
+});
 
 test("verified bank and insurer land on their own server lists", async () => {
   const calls: string[] = [];

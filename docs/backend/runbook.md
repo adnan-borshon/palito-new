@@ -2,6 +2,15 @@
 
 > Current M3 update (2026-11-15): Firebase identity/session paths and opt-in `/identity` client screens are implemented. M3 software now includes staff invitation/approval, MFA/recovery, verified contact changes, revocation and native configuration; live-provider/device acceptance remains separate. Read [identity checkpoint](identity.md) for exact endpoints, setup, actual tests and provider/device release gates and completed staff/recovery implementation. Earlier milestone descriptions below remain historical or proposed unless superseded there.
 
+## Check an upgraded database before opening access
+
+1. Restore a copy in isolation. Keep notification delivery, payments, incoming traffic and the worker stopped. Record the source backup and counts for verified users, unlinked farmers, farms, animals, ownership and clinical history. Preserve the original backup. Apply the reviewed migrations to the copy with the migrator role.
+2. Set the runtime environment for the copy, including its `palito_runtime` connection in `DATABASE_URL`. Keep admin credentials out of the checking process. From the repository root run `npm run preflight:deploy --workspace @palito/backend -- --check-release-data`. Check the exit code and the `releaseDataChecked` field. The default preflight without this flag checks configuration and migration files only.
+3. Treat a failed check as a stop. Identify the affected source batch in the isolated copy. Rebuild a clean candidate from reviewed records with their original IDs and complete dependent histories. Keep excluded samples and disputed links in a separate restricted archive. Never reassign a linked UID, delete ledger history, or convert a sandbox event to a receipt. Repeat the reconciliation and check.
+4. Match every retained Firebase UID to the intended project and owner. Verify farmer phone ownership and current staff memberships with the responsible organization. Check official contact records against the candidate. Leave unlinked farmers pending until the two-person approval, private code and verified phone flow succeeds. Test new login, old history, access denial from a different account and restored private file contents.
+
+The production API and worker run the same read-only query during startup before serving requests or handling jobs. It returns only category flags for known local seed IDs and UID prefixes, invalid active unlinked accounts, sandbox-only finance and commerce data, and simulated devices, AI or calls. Through migration 22 the financial and commerce tables checked have only sandbox writers. Review the predicates when adding live providers. A successful check cannot detect arbitrary copied test data with new IDs or prove that a Firebase account belongs to its recorded owner.
+
 # Baseline and future operations
 
 M2 is implemented for review. Follow [backend setup](../../backend/README.md) for the executable local workflow and [current progress](progress.md) for actual results. Core Prisma migrations and database roles now exist. No provider credentials or deployment exist. Historical M0 results are in [M0 report](milestone-0-report.md).

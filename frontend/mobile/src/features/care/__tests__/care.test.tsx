@@ -63,6 +63,12 @@ beforeEach(() => {
       const path = String(input).split("/api/v1")[1]!;
       let value: unknown = { items: [], nextCursor: null };
       if (path === "/me") value = profile;
+      else if (path === "/admin/system-health") value = { deploymentTier: "test", workerEnabled: true, outbox: {} };
+      else if (path === "/staff/unlinked-farmers") value = [];
+      else if (path === "/staff/farmer-activations") value = [{
+        id: "activation", userId: "owner", displayName: "Farmer", phoneEnding: "4321",
+        status: "PENDING", requestedByYou: false, caseReference: "SUP-123", expiresAt: "2026-12-31T00:00:00Z",
+      }];
       else if (path === "/sync/revisions?workspace=care")
         value = { revision, userId: profile.userId, access: "same-scope" };
       else if (path.startsWith("/farms?"))
@@ -91,6 +97,8 @@ beforeEach(() => {
       if (init?.method && init.method !== "GET") {
         writes.push({ path, body: JSON.parse(String(init.body)) });
         value = { id: "new", version: 2, prescriptionId: "rx" };
+        if (path === "/staff/farmer-activations/activation/approve")
+          value = { activationCode: "private-activation", expiresAt: "2026-12-31T00:00:00Z" };
         if (path.includes("/consultations"))
           appointments[0]!.status = "IN_PROGRESS";
       }
@@ -221,6 +229,22 @@ test("native administration hides operational actions without an administrator s
     "https://api.palito.test/api/v1/me",
     expect.objectContaining({ headers: { Authorization: "Bearer synthetic-sdk-token" } }),
   );
+});
+
+test("mobile activation requires a named support review and hides the returned code", async () => {
+  profile.memberships = [{ role: "ADMIN" }];
+  await render(<CareScreen operations />);
+  await fireEvent.press(await screen.findByText(/Users & access/));
+  await fireEvent.press(await screen.findByText("Farmer account activation"));
+  await fireEvent.press(await screen.findByText("Approve farmer activation"));
+  await screen.findByText(/Approve · Farmer · Phone ending 4321 · SUP-123/);
+  expect(writes).toHaveLength(0);
+  await fireEvent(screen.getByLabelText(/I checked the support case/), "valueChange", true);
+  await fireEvent.press(screen.getByText("সংরক্ষণ · Save"));
+  await screen.findByText("private-activation");
+  expect(writes).toEqual([{ path: "/staff/farmer-activations/activation/approve", body: {} }]);
+  await fireEvent.press(screen.getByText("Hide code"));
+  expect(screen.queryByText("private-activation")).toBeNull();
 });
 
 test("a failed sync locks native edits until the same account reconnects", async () => {

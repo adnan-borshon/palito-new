@@ -114,7 +114,20 @@ export async function browserJourney(vet?:import('./care-browser.scenario.js').B
   await page.getByRole('button',{name:'Load organizations and review queue',exact:true}).click();
   await page.getByRole('option',{name:'Palito administration',exact:true}).waitFor({state:'attached'});
   await page.getByLabel('Organization name',{exact:true}).fill('Browser clinic');
-  await page.getByRole('button',{name:'Approve organization',exact:true}).click();
+  const approveOrganization = page.getByRole('button',{name:'Approve organization',exact:true});
+  const expectedDialog = 'Approve CLINIC · Browser clinic?';
+  const chooseApproval = async (approve: boolean) => {
+    const dialog = page.waitForEvent('dialog').then(async prompt => {
+      const message = prompt.message();
+      if (approve && prompt.type() === 'confirm' && message === expectedDialog) await prompt.accept();
+      else await prompt.dismiss();
+      assert.equal(message, expectedDialog);
+    });
+    await Promise.all([dialog, approveOrganization.click()]);
+  };
+  await chooseApproval(false);
+  assert.equal(await page.getByRole('option',{name:'Browser clinic',exact:true}).count(),0);
+  await chooseApproval(true);
   await page.getByRole('option',{name:'Browser clinic',exact:true}).waitFor({state:'attached'});
   // Reauthenticate through the actual staff UI, then exercise cookie + fresh-proof logout-all.
   await page.goto('http://localhost:3000/identity/staff');

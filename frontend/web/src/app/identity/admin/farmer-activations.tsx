@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { farmerPhone } from '@palito/shared/farmer-auth';
 import { api, csrf, IdentityRequestError } from '@/lib/firebase';
+import { useAdminReader, type AdminReaders } from './access';
 
 type Activation = {
   id: string;
@@ -16,7 +18,7 @@ type Activation = {
 const endpoint = '/staff/farmer-activations';
 const pendingEndpoint = '/staff/unlinked-farmers';
 
-export function FarmerActivations() {
+export function FarmerActivations({ readers }: { readers: AdminReaders }) {
   const [farmerId, setFarmerId] = useState('');
   const [caseReference, setCaseReference] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -26,12 +28,35 @@ export function FarmerActivations() {
   const [issued, setIssued] = useState<{ activationCode: string; expiresAt: string } | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const normalizedPhone = farmerPhone(phone);
+  const generation = useRef(0);
+  useAdminReader(readers, async signal => {
+    if (inFlight.current) return false;
+    if (!rows) return true;
+    const version = generation.current;
+    const [requests, accounts] = await Promise.all([api(endpoint, { signal }), api(pendingEndpoint, { signal })]);
+    if (signal.aborted || version !== generation.current) return false;
+    setRows(requests);
+    setPending(accounts);
+    return true;
+  });
 
   useEffect(() => {
     function hide() { setIssued(null); }
+    function visibility() { if (document.hidden) hide(); }
+    document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pagehide', hide);
-    return () => window.removeEventListener('pagehide', hide);
+    return () => {
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pagehide', hide);
+    };
   }, []);
+  useEffect(() => {
+    if (!issued) return;
+    const timeout = window.setTimeout(() => setIssued(null), 120_000);
+    return () => window.clearTimeout(timeout);
+  }, [issued]);
 
   async function refresh() {
     const [requests, accounts] = await Promise.all([api(endpoint), api(pendingEndpoint)]);
@@ -46,6 +71,9 @@ export function FarmerActivations() {
     });
   }
   async function act(work: () => Promise<void>) {
+    if (inFlight.current || !navigator.onLine) return;
+    generation.current++;
+    inFlight.current = true;
     setBusy(true);
     setMessage('');
     setIssued(null);
@@ -62,6 +90,7 @@ export function FarmerActivations() {
         setMessage('Check the entered details and try again.');
       }
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -74,9 +103,10 @@ export function FarmerActivations() {
         <legend>Reserve an account for a verified farmer</legend>
         <label className="block">Farmer name <input value={displayName} maxLength={120} onChange={e => setDisplayName(e.target.value)} /></label>
         <label className="block">Registered phone (+880) <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} /></label>
-        <button type="button" disabled={!displayName.trim() || !/^\+8801[3-9]\d{8}$/.test(phone)}
+        <button type="button" disabled={!displayName.trim() || !normalizedPhone}
           onClick={() => void act(async () => {
-            const account = await post(pendingEndpoint, { displayName, phone, locale: 'bn' });
+            if (!normalizedPhone || !window.confirm(`Reserve account for ${displayName.trim()} · ${normalizedPhone}?`)) return;
+            const account = await post(pendingEndpoint, { displayName: displayName.trim(), phone: normalizedPhone, locale: 'bn' });
             setFarmerId(account.id);
             setDisplayName('');
             setPhone('');
@@ -98,7 +128,10 @@ export function FarmerActivations() {
         </label>}
         <label className="block">Farmer account ID <input value={farmerId} maxLength={36} onChange={e => setFarmerId(e.target.value)} /></label>
         <label className="block">Support case reference <input value={caseReference} maxLength={64} onChange={e => setCaseReference(e.target.value)} /></label>
-        <button type="button" disabled={!farmerId.trim() || !caseReference.trim()} onClick={() => void act(async () => {
+        <button type="button" disabled={!farmerId.trim() || !/^[A-Za-z0-9._-]{3,64}$/.test(caseReference.trim())} onClick={() => void act(async () => {
+          const selected = pending.find(account => account.id === farmerId.trim());
+          const target = selected ? `${selected.displayName} · Phone ending ${selected.phoneEnding}` : farmerId.trim();
+          if (!window.confirm(`Request activation for ${target} · Case ${caseReference.trim()}?`)) return;
           await post(endpoint, { userId: farmerId.trim(), caseReference: caseReference.trim() });
           setCaseReference('');
           await refresh();
@@ -114,15 +147,17 @@ export function FarmerActivations() {
           <p>{row.caseReference} · Phone ending {row.phoneEnding} · {row.status}</p>
           {row.status === 'PENDING' && !row.requestedByYou && (
             <button type="button" disabled={busy} onClick={() => void act(async () => {
+              if (!window.confirm(`Approve activation for ${row.displayName} · Phone ending ${row.phoneEnding} · Case ${row.caseReference}?`)) return;
               const result = await post(endpoint + '/' + row.id + '/approve');
-              setIssued(result);
+              if (!document.hidden) setIssued(result);
               setRows(previous => previous?.map(entry => entry.id === row.id
                 ? { ...entry, status: 'APPROVED', expiresAt: result.expiresAt } : entry) ?? null);
-              setMessage('Activation approved. Share the code privately with the verified farmer.');
+              setMessage(document.hidden ? 'Code hidden. Cancel and reissue if required.' : 'Activation approved. Share the code privately with the verified farmer.');
             })}>Approve farmer activation</button>
           )}
           {(row.status === 'PENDING' || row.status === 'APPROVED') && (
             <button type="button" disabled={busy} onClick={() => void act(async () => {
+              if (!window.confirm(`Cancel activation for ${row.displayName} · Phone ending ${row.phoneEnding} · Case ${row.caseReference}?`)) return;
               await post(endpoint + '/' + row.id + '/cancel');
               await refresh();
               setMessage('Activation cancelled.');
@@ -131,8 +166,9 @@ export function FarmerActivations() {
         </article>
       ))}
       {issued && <div>
-        <p>This code is shown once. It expires {new Date(issued.expiresAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' })} Dhaka time.</p>
-        <label className="block">One-time farmer activation code <textarea readOnly value={issued.activationCode} /></label>
+        <p>This code is hidden after two minutes or when you leave this tab. It expires {new Date(issued.expiresAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' })} Dhaka time.</p>
+        <label className="block" htmlFor="farmer-activation-code">One-time farmer activation code</label>
+        <textarea id="farmer-activation-code" readOnly autoComplete="off" spellCheck={false} value={issued.activationCode} />
         <button type="button" onClick={() => setIssued(null)}>Hide activation code</button>
       </div>}
       <p role="status">{busy ? 'Please wait…' : message}</p>

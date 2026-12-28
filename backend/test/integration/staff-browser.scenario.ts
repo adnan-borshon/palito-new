@@ -134,6 +134,39 @@ export async function staffBrowserJourney(browser: Browser) {
     await page.unroute("**/api/v1/admin/content?*");
     await page.getByRole("button", { name: /Refresh administration/ }).click();
     await article.getByText(/PUBLISHED/).waitFor();
+
+    await page.getByRole("button", { name: /Users & access/ }).click();
+    await page.getByRole("button", { name: "Farmer account activation" }).click();
+    await page.getByRole("button", { name: "Reserve farmer account" }).click();
+    await page.getByLabel("Farmer name", { exact: true }).fill("Browser pending farmer");
+    await page.getByLabel("Registered phone (+880)", { exact: true }).fill("০১৭০০০০০০৮৭");
+    await page.getByRole("checkbox", { name: /I verified ownership/ }).check();
+    await page.getByRole("button", { name: /সংরক্ষণ · Save/ }).click();
+    const pendingFarmer = page.getByRole("article").filter({ hasText: "Browser pending farmer" });
+    await pendingFarmer.getByText(/Phone ending 0087/).waitFor();
+    await pendingFarmer.getByRole("button", { name: "Request farmer activation" }).click();
+    await page.getByLabel("Support case reference").fill("REVIEW-87");
+    await page.getByRole("checkbox", { name: /another administrator/i }).check();
+    await page.getByRole("button", { name: /সংরক্ষণ · Save/ }).click();
+    await pendingFarmer.getByText(/REVIEW-87 · PENDING/).waitFor();
+    assert.equal(await pendingFarmer.getByRole("button", { name: "Approve farmer activation" }).count(), 0);
+    await pendingFarmer.getByRole("button", { name: "Cancel farmer activation" }).click();
+    await page.getByRole("checkbox", { name: "Confirm this change" }).check();
+    await page.getByRole("button", { name: /সংরক্ষণ · Save/ }).click();
+    await page.getByText(/REVIEW-87 · CANCELLED/).waitFor();
+    await page.getByRole("button", { name: "Back to users" }).click();
+    await page.getByRole("button", { name: /Staff organizations/ }).click();
+    const clinic = page.getByRole("article").filter({ has: page.getByText("CLINIC", { exact: true }) }).first();
+    await clinic.getByRole("button", { name: "View staff" }).click();
+    await page.getByRole("button", { name: "Invite staff" }).click();
+    await page.getByLabel("Invitee email").fill("invited-vet@palito.example");
+    await page.getByRole("checkbox", { name: /I checked the organization/ }).check();
+    await page.getByRole("button", { name: /সংরক্ষণ · Save/ }).click();
+    const invitation = page.getByLabel("One-time code", { exact: true });
+    assert.equal((await invitation.inputValue()).length, 64);
+    await assertFitsPhone(page);
+    await page.getByRole("button", { name: "Hide code" }).click();
+    await invitation.waitFor({ state: "detached" });
   } finally {
     await context.close();
   }

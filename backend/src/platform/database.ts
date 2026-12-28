@@ -1,16 +1,17 @@
-import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
+import { Inject, Injectable, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client.js';
 import type { Logger } from 'pino';
 import { APP_CONFIG, type AppConfig } from './config.js';
 import { APP_LOGGER } from './logger.js';
+import { assertReleaseData } from './release-data.js';
 
 @Injectable()
-export class DatabaseService implements OnApplicationShutdown {
+export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   readonly prisma: PrismaClient;
   private closing?: Promise<void>;
   private closed = false;
-  constructor(@Inject(APP_CONFIG) config: AppConfig, @Inject(APP_LOGGER) logger: Logger) {
+  constructor(@Inject(APP_CONFIG) private readonly config: AppConfig, @Inject(APP_LOGGER) logger: Logger) {
     const adapter = new PrismaPg({
       connectionString: config.DATABASE_URL,
       max: 5,
@@ -20,6 +21,15 @@ export class DatabaseService implements OnApplicationShutdown {
       idleTimeoutMillis: 10000,
     }, { schema: 'palito', onPoolError: () => logger.error({ event: 'database_connection_error' }) });
     this.prisma = new PrismaClient({ adapter, log: [] });
+  }
+  async onModuleInit(): Promise<void> {
+    if (this.config.DEPLOYMENT_TIER !== 'production') return;
+    try {
+      await assertReleaseData(this.prisma);
+    } catch (error) {
+      await this.onApplicationShutdown();
+      throw error;
+    }
   }
   async ping(): Promise<void> {
     if (this.closed) throw new Error('Database is shutting down');
