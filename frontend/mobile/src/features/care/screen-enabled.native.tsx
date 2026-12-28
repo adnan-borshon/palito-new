@@ -21,6 +21,7 @@ import {
   WORKSPACE_SYNC_MS,
   SYNC_PAUSED,
   CareFailure,
+  careDisplayGroups,
   careSections,
   CareWorkspace,
   careInitialView,
@@ -320,6 +321,8 @@ export default function CareScreen({
       }),
     );
   }
+  const { urgentActions, otherActions, urgentCards, otherCards } = careDisplayGroups(view);
+  const controlsDisabled = view.busy || !!view.paused || !!view.form;
   if (call) return (
     <Suspense fallback={<Button title="Cancel video connection" onPress={() => leaveVideo()} />}>
       <ConsultationVideo call={call} leave={leaveVideo} />
@@ -332,12 +335,14 @@ export default function CareScreen({
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
     >
-      <WorkspaceHeader area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={view.busy || !!view.paused || !!view.form}
+      <WorkspaceHeader area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={controlsDisabled}
         refresh={{
           label: operations ? "তথ্য আনুন · Refresh administration" : "তথ্য আনুন · Load / refresh care",
           run: () => void workspace.refresh(),
         }}
       />
+      {view.paused && <Text accessibilityRole="alert" style={styles.text}>{SYNC_PAUSED}</Text>}
+      <WorkspaceActions actions={urgentActions} busy={controlsDisabled} />
       {view.profile && !operations && (
         <View accessibilityRole="tablist" style={styles.sections}>
           {careSections.map((section) => {
@@ -347,7 +352,7 @@ export default function CareScreen({
                 key={section.id}
                 accessibilityRole="tab"
                 accessibilityState={{ selected, disabled: view.busy || !!view.paused || !!view.form }}
-                disabled={view.busy || !!view.paused || !!view.form}
+                disabled={controlsDisabled}
                 style={[styles.section, selected && styles.selected]}
                 onPress={() =>
                   void workspace.act(() => workspace.home(section.id))
@@ -365,10 +370,10 @@ export default function CareScreen({
           })}
         </View>
       )}
+      {urgentCards.length > 0 && <WorkspaceRecords cards={urgentCards} busy={controlsDisabled} />}
       {view.section === "home" && !operations && !view.form && view.overview && (
         <WorkspaceOverview metrics={view.overview} />
       )}
-      {view.paused && <Text accessibilityRole="alert" style={styles.text}>{SYNC_PAUSED}</Text>}
       {operations && view.privateCode && (
         <View style={styles.card} onLayout={event => scroll.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: false })}>
           <Text style={styles.text} accessibilityRole="header">{view.privateCode.label}</Text>
@@ -394,7 +399,7 @@ export default function CareScreen({
       {view.section && !view.busy && !view.notice && !view.cards.length && (
         <Text style={styles.text}>এই তালিকা খালি · No records to show.</Text>
       )}
-      <WorkspaceActions actions={view.actions} busy={view.busy || !!view.paused || !!view.form} />
+      <WorkspaceActions actions={otherActions} busy={controlsDisabled} />
       {!operations && view.profile?.features?.push && (
         <Suspense fallback={null}><PushRefresh workspace={workspace} userId={view.profile.userId} /></Suspense>
       )}
@@ -428,7 +433,7 @@ export default function CareScreen({
           <Button title="Close image" onPress={() => workspace.dismiss()} />
         </View>
       )}
-      <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.paused || !!view.form} />
+      <WorkspaceRecords cards={otherCards} busy={controlsDisabled} />
     </ScrollView>
   );
 }

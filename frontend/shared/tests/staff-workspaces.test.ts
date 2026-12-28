@@ -7,6 +7,34 @@ import { FinanceWorkspace } from "../src/finance-workspace.ts";
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
+test("administrator replies only to the selected support request after confirmation", async () => {
+  const pending = ["12345678", "87654321"].map(id => ({
+    id, message: "Private issue " + id, createdAt: new Date().toISOString(),
+  }));
+  const writes: { path: string; body: unknown }[] = [];
+  const transport: CareTransport = async <T>(path: string, request?: CareRequest) => {
+    if (path === "/me") return { userId: "admin", displayName: "Admin", memberships: [{ role: "ADMIN" }] } as T;
+    if (request?.method === "POST") {
+      writes.push({ path, body: request.body });
+      return pending.pop() as T;
+    }
+    if (path === "/admin/system-health") return { deploymentTier: "test", outbox: {} } as T;
+    return { items: path.startsWith("/admin/support-requests?") ? pending : [], nextCursor: null } as T;
+  };
+  const workspace = new AdminWorkspace(transport, () => "support-test", () => {});
+  await workspace.home();
+  workspace.view.actions.find(a => a.label.includes("Support inbox"))!.run();
+  await tick();
+  assert.doesNotMatch(narrate(workspace.view), /Private issue/);
+  workspace.view.cards[1]!.actions[0]!.run();
+  await tick();
+  await workspace.submit({ message: "Reply", confirm: "false" });
+  assert.equal(writes.length, 0);
+  await workspace.submit({ message: "Reply", confirm: "true" });
+  assert.deepEqual(writes, [{ path: "/admin/support-requests/87654321/reply", body: { message: "Reply" } }]);
+  assert.deepEqual(workspace.view.cards.map(card => card.id), ["12345678"]);
+});
+
 test("admin activation separates reviewers and keeps invitations out of voice and subsequent views", async () => {
   const writes: { path: string; body: unknown }[] = [];
   const transport: CareTransport = async <T>(path: string, request?: CareRequest) => {
@@ -59,7 +87,7 @@ test("verified bank and insurer land on their own server lists", async () => {
   const transport: CareTransport = async <T>(path: string) => {
     calls.push(path);
     if (path === "/me") {
-      return { userId: role, displayName: role, memberships: [{ role, organizationId: "org" }] } as T;
+      return { userId: role, displayName: role, memberships: [{ role, organizationId: "org" }], features: { financeSandbox: true } } as T;
     }
     return { items: [], nextCursor: null } as T;
   };

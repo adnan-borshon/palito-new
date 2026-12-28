@@ -19,12 +19,42 @@ import {
   MarkNotificationsReadDto,
   NotificationPrefsDto,
   NotificationsPageDto,
+  SupportMessageDto,
 } from "./dto.js";
 import { OpsService } from "./ops.service.js";
 
 @Controller()
 export class OpsController {
   constructor(private readonly ops: OpsService) {}
+
+  @Get("me/support-requests")
+  mySupport(@Req() r: AuthRequest, @Query() q: PageDto) {
+    return this.ops.supportHistory(r.principal, q);
+  }
+
+  @Post("me/support-requests")
+  requestSupport(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") key: string | undefined,
+    @Body() body: SupportMessageDto,
+  ) {
+    return this.ops.requestSupport(r.principal, key, body.message);
+  }
+
+  @Get("admin/support-requests")
+  pendingSupport(@Req() r: AuthRequest, @Query() q: PageDto) {
+    return this.ops.pendingSupport(r.principal, q);
+  }
+
+  @Post("admin/support-requests/:id/reply")
+  answerSupport(
+    @Req() r: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Headers("idempotency-key") key: string | undefined,
+    @Body() body: SupportMessageDto,
+  ) {
+    return this.ops.answerSupport(r.principal, key, id, body.message);
+  }
 
   @Get("me/notification-preferences")
   getPreferences(@Req() r: AuthRequest) {

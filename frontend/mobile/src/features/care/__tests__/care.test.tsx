@@ -37,6 +37,7 @@ const originalFetch = globalThis.fetch;
 const profile = {
   userId: "farmer",
   displayName: "Farmer",
+  features: { appointmentBooking: false },
   memberships: [] as { role: string }[],
 };
 const appointments: Record<string, unknown>[] = [];
@@ -47,6 +48,7 @@ beforeEach(() => {
   process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED = "true";
   process.env.EXPO_PUBLIC_PALITO_API_ORIGIN = "https://api.palito.test";
   profile.userId = "farmer";
+  profile.features.appointmentBooking = false;
   profile.memberships = [];
   appointments.length = 0;
   writes.length = 0;
@@ -63,6 +65,9 @@ beforeEach(() => {
       const path = String(input).split("/api/v1")[1]!;
       let value: unknown = { items: [], nextCursor: null };
       if (path === "/me") value = profile;
+      else if (path === "/vets/me/availability") value = { version: 3, items: [
+        { id: "reserved", startsAt: new Date(Date.now() + 3600000).toISOString(), status: "BOOKED" },
+      ] };
       else if (path === "/admin/system-health") value = { deploymentTier: "test", workerEnabled: true, outbox: {} };
       else if (path === "/staff/unlinked-farmers") value = [];
       else if (path === "/staff/farmer-activations") value = [{
@@ -73,6 +78,11 @@ beforeEach(() => {
         value = { revision, userId: profile.userId, access: "same-scope" };
       else if (path.startsWith("/farms?"))
         value = { items: farms, nextCursor: null };
+      else if (profile.features.appointmentBooking && path.startsWith("/animals?"))
+        value = { items: [{ id: "cow", name: "Shapla", tag: "C-01", species: "cattle", status: "ACTIVE" }] };
+      else if (path === "/animals/cow/urgent-slots")
+        value = { windowMinutes: 15, items: [{ id: "time", vetName: "Local vet", district: "Dhaka",
+          startsAt: new Date(Date.now() + 600_000).toISOString() }] };
       else if (path.startsWith("/appointments?"))
         value = { items: appointments, nextCursor: null };
       else if (path.startsWith("/prescriptions?"))
@@ -115,6 +125,58 @@ afterEach(() => {
   delete process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED;
   delete process.env.EXPO_PUBLIC_PALITO_API_ORIGIN;
 });
+test("native support request needs consent before sending the message", async () => {
+  await render(<CareScreen />);
+  await fireEvent.press(await screen.findByText(/Help & support/));
+  await fireEvent.press(await screen.findByText(/Request help/));
+  await fireEvent.changeText(screen.getByLabelText(/Describe the issue/), "Help with settings");
+  await fireEvent.press(screen.getByText("সংরক্ষণ · Save"));
+  expect(writes).toEqual([]);
+  await fireEvent(screen.getByLabelText(/Share with Palito administrators/), "valueChange", true);
+  await fireEvent.press(screen.getByText("সংরক্ষণ · Save"));
+  await waitFor(() => expect(writes).toEqual([{
+    path: "/me/support-requests", body: { message: "Help with settings" },
+  }]));
+});
+
+test("native vet can add Bangladesh visit times without replacing booked appointments", async () => {
+  profile.userId = "vet";
+  profile.memberships = [{ role: "VET" }];
+  mockAuth.currentUser = { uid: "vet", getIdToken: async () => "synthetic-sdk-token" };
+  await render(<CareScreen />);
+  await fireEvent.press(await screen.findByText(/My availability/));
+  expect(await screen.findByText(/· Booked/)).toBeTruthy();
+  expect(screen.queryByText(/Withdraw time/)).toBeNull();
+  await fireEvent.press(screen.getByText(/Add visit times/));
+  const day = new Date(Date.now() + 48 * 3600000).toISOString().slice(0, 10);
+  await fireEvent.changeText(await screen.findByLabelText(/Date \(YYYY-MM-DD\)/), day);
+  await fireEvent.changeText(screen.getByLabelText(/Bangladesh time/), "১৪:০০");
+  await fireEvent.press(screen.getByLabelText(/Consecutive visits: 2 · 60 min/));
+  await fireEvent(screen.getByLabelText(/Publish these times/), "valueChange", true);
+  await fireEvent.press(screen.getByText("সংরক্ষণ · Save"));
+  await waitFor(() => expect(writes).toEqual([{
+    path: "/vets/me/availability",
+    body: { action: "add", startsAt: [day + "T08:00:00.000Z", day + "T08:30:00.000Z"] },
+  }]));
+});
+
+test("native urgent visit confirms the selected animal, clinician and consent", async () => {
+  profile.features.appointmentBooking = true;
+  await render(<CareScreen />);
+  await fireEvent.press(await screen.findByText(/Urgent visit/));
+  await fireEvent.press(await screen.findByText(/Check urgent times/));
+  await fireEvent.press(await screen.findByText(/Request urgent visit/));
+  expect(await screen.findByText(/Shapla · C-01 · Local vet/)).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText("কারণ · Reason"), "Needs a visit");
+  expect(writes).toEqual([]);
+  await fireEvent(screen.getByLabelText(/I allow this assigned vet/), "valueChange", true);
+  await fireEvent.press(screen.getByText("সংরক্ষণ · Save"));
+  await waitFor(() => expect(writes).toEqual([{
+    path: "/appointments", body: { urgent: true, mode: "visit", animalId: "cow", slotId: "time",
+      reason: "Needs a visit", consent: true, consentVersion: "care-v1" },
+  }]));
+});
+
 test("native farmer form writes the real API and SDK sign-out discards private state", async () => {
   await render(<CareScreen />);
   await fireEvent.press(screen.getByText("তথ্য আনুন · Load / refresh care"));
@@ -215,7 +277,7 @@ test("disabled native care never initializes provider transport", async () => {
   process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED = "false";
   await render(<Disabled />);
   expect(
-    screen.getByText("Native care requires a configured development build."),
+    screen.getByText("Sign in on the Palito website to access this workspace."),
   ).toBeTruthy();
   expect(globalThis.fetch).not.toHaveBeenCalled();
 });

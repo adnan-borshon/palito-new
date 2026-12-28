@@ -5,10 +5,9 @@ export default function Finance() {
   return (
     <View style={{ padding: 24, gap: 16 }}>
       <Text>
-        Open the financial sandbox in the web app or a configured native
-        development build.
+        Sign in on the Palito website to check financial services.
       </Text>
-      <Link href="/identity">Sign in</Link>
+      <Link href="/identity">Sign-in help</Link>
     </View>
   );
 }

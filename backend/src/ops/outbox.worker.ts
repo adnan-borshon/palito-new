@@ -659,6 +659,21 @@ export class OutboxWorkerService implements OnApplicationShutdown {
         ? item.payload.linkId
         : undefined;
 
+    if (item.topic === "URGENT_VISIT_REQUESTED") {
+      if (linkKind !== "appointment" || !linkId) return `invalid:${item.dedupeKey}`;
+      const current = await this.db.prisma.appointment.findFirst({
+        where: {
+          id: linkId, vetId: recipientId, urgent: true, status: "REQUESTED",
+          endsAt: { gt: now }, grant: { revokedAt: null, expiresAt: { gt: now } },
+          vet: { status: "VERIFIED", user: { memberships: { some: {
+            role: "VET", status: "ACTIVE", organization: { kind: "CLINIC", status: "ACTIVE" },
+          } } } },
+        },
+        select: { farmerId: true, animal: { select: { ownerId: true } } },
+      });
+      if (!current || current.farmerId !== current.animal.ownerId) return `superseded:${item.dedupeKey}`;
+    }
+
     if (item.topic === "SENSOR_MAINTENANCE" && (!this.config.TELEMETRY_ENABLED || !linkId ||
       !await this.db.prisma.deviceAlert.findFirst({ where: { id: linkId, farmerId: recipientId,
         status: "OPEN", ruleVersion: "sensor-maintenance-v1", animal: { ownerId: recipientId, status: "ACTIVE" },

@@ -84,6 +84,13 @@ export function minimalNotificationCopy(
         body: "নির্ধারিত ফলো-আপ ৪ ঘণ্টা পেরিয়ে গেছে এবং এখনও নিশ্চিত করা হয়নি। অনুগ্রহ করে দ্রুত পরীক্ষা করুন। · A care follow-up is over 4 hours past due without confirmation.",
         urgent: true,
       };
+    case "URGENT_VISIT_REQUESTED":
+      return {
+        category: "APPOINTMENT",
+        title: "জরুরি ভিজিটের অনুরোধ · Urgent visit requested",
+        body: "অনুগ্রহ করে পালিতোতে অনুরোধটি দেখুন। · Open Palito to review the time and respond.",
+        urgent: true,
+      };
     case "APPOINTMENT_BOOKED":
       return {
         category: "APPOINTMENT",

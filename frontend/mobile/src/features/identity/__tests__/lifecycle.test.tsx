@@ -21,7 +21,7 @@ test('SDK session restores profile after component remount and SDK sign-out clea
  await fireEvent.press(screen.getByText('সাইন আউট · Sign out'));await waitFor(()=>expect(screen.queryByText('স্বাগতম · Alice')).toBeNull());expect(mockAuth.currentUser).toBeNull();
 });
 test('disabled native route does not initialize Firebase or expose cached profile',async()=>{
- process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED='false';await render(<DisabledIdentity/>);expect(screen.getByText('Native sign-in requires a configured development build.')).toBeTruthy();expect(globalThis.fetch).not.toHaveBeenCalled();
+ process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED='false';await render(<DisabledIdentity/>);expect(screen.getByText(/Sign-in is unavailable in this version/)).toBeTruthy();expect(globalThis.fetch).not.toHaveBeenCalled();
 });
 
 test('a failed session check can be retried without a new SMS or exposing a cached account', async () => {

@@ -40,6 +40,7 @@ import type {
 import { areas } from "./areas.js";
 type Tx = Prisma.TransactionClient;
 const active = ["REQUESTED", "ACCEPTED", "IN_PROGRESS"] as const;
+const urgentWindowMinutes = 15;
 const json = <T>(value: T): T =>
   JSON.parse(
     JSON.stringify(value, (_key, item) =>
@@ -328,6 +329,7 @@ export class CareService {
     p: AccountPrincipal,
     id: string,
     ownerOnly = false,
+    appointmentId?: string,
   ) {
     const animal = await tx.animal.findUnique({ where: { id } });
     if (!animal) throw new NotFoundException();
@@ -336,6 +338,7 @@ export class CareService {
       await this.vet(tx, p);
       const grant = await tx.careGrant.findFirst({
         where: {
+          ...(appointmentId ? { appointmentId } : {}),
           farmerId: animal.ownerId,
           revokedAt: null,
           expiresAt: { gt: new Date() },
@@ -370,7 +373,8 @@ export class CareService {
   ) {
     const row = await tx.appointment.findUnique({ where: { id } });
     if (!row) throw new NotFoundException();
-    await this.patient(tx, p, row.animalId, owner);
+    const animal = await this.patient(tx, p, row.animalId, owner, id);
+    if (animal.ownerId !== row.farmerId) throw new NotFoundException();
     if (
       owner
         ? row.farmerId !== p.userId
@@ -1457,22 +1461,23 @@ export class CareService {
       }),
     });
   }
-  async schedule(p: AccountPrincipal) {
+  async schedule(p: AccountPrincipal, after?: string) {
     return this.db.prisma.$transaction(async (tx) => {
       await this.vet(tx, p);
+      const now = new Date();
+      const version = (await tx.vetSchedule.findUnique({ where: { vetId: p.userId } }))?.version ?? 0;
+      const slots = await tx.vetSlot.findMany({
+        where: {
+          vetId: p.userId,
+          OR: [{ status: "OPEN", startsAt: { gt: now } }, { status: "BOOKED", endsAt: { gt: now } }],
+          ...(after ? { startsAt: { gt: instant(after) } } : {}),
+        },
+        orderBy: { startsAt: "asc" },
+        take: 101,
+      });
       return json({
-        version:
-          (await tx.vetSchedule.findUnique({ where: { vetId: p.userId } }))
-            ?.version ?? 0,
-        items: await tx.vetSlot.findMany({
-          where: {
-            vetId: p.userId,
-            status: { in: ["OPEN", "BOOKED"] },
-            endsAt: { gt: new Date() },
-          },
-          orderBy: { startsAt: "asc" },
-          take: 100,
-        }),
+        version, items: slots.slice(0, 100),
+        nextAfter: slots.length > 100 ? slots[99]!.startsAt : null,
       });
     });
   }
@@ -1481,7 +1486,9 @@ export class CareService {
     key: string | undefined,
     version: number,
     starts: string[],
+    action: "replace" | "add" | "withdraw" = "replace",
   ) {
+    if (action !== "replace" && !starts.length) throw new BadRequestException();
     const dates = starts.map(instant);
     const now = Date.now();
     if (
@@ -1505,7 +1512,7 @@ export class CareService {
       p,
       key,
       "vet.availability",
-      { version, starts },
+      action === "replace" ? { version, starts } : { version, starts, action },
       async (tx) => {
         await this.vet(tx, p);
         await tx.$queryRaw`SELECT user_id FROM palito.vet_credentials WHERE user_id=${p.userId}::uuid FOR UPDATE`;
@@ -1515,12 +1522,20 @@ export class CareService {
           update: {},
         });
         if (schedule.version !== version) throw new ConflictException();
-        await tx.vetSlot.updateMany({
-          where: { vetId: p.userId, status: "OPEN" },
-          data: { status: "WITHDRAWN" },
-        });
-        for (const date of dates) {
+        if (action !== "add") {
+          const changed = await tx.vetSlot.updateMany({
+            where: { vetId: p.userId, status: "OPEN",
+              ...(action === "withdraw" ? { startsAt: { in: dates } } : {}) },
+            data: { status: "WITHDRAWN" },
+          });
+          if (action === "withdraw" && changed.count !== dates.length) throw new ConflictException();
+        }
+        for (const date of action === "withdraw" ? [] : dates) {
           const end = new Date(date.getTime() + 1800000);
+          if (action === "add" && await tx.vetSlot.findFirst({
+            where: { vetId: p.userId, status: { in: ["OPEN", "BOOKED"] },
+              startsAt: { lt: end }, endsAt: { gt: date } }, select: { id: true },
+          })) throw new ConflictException();
           const existing = await tx.vetSlot.findUnique({
             where: {
               vetId_startsAt_endsAt: {
@@ -1551,15 +1566,67 @@ export class CareService {
       },
     );
   }
+  private async urgentCriteria(
+    tx: Tx, p: AccountPrincipal, animal: { farmId: string; species: string },
+  ): Promise<Prisma.VetSlotWhereInput> {
+    const farm = await tx.farm.findFirst({
+      where: { id: animal.farmId, ownerId: p.userId }, select: { district: true },
+    });
+    if (!farm) throw new NotFoundException();
+    const now = new Date();
+    return {
+      status: "OPEN",
+      startsAt: { gt: now, lte: new Date(now.getTime() + urgentWindowMinutes * 60_000) },
+      vetId: { not: p.userId },
+      vet: {
+        status: "VERIFIED",
+        user: {
+          status: "ACTIVE",
+          memberships: { some: {
+            role: "VET", status: "ACTIVE", organization: { kind: "CLINIC", status: "ACTIVE" },
+          } },
+        },
+        profile: {
+          district: { equals: farm.district.trim(), mode: "insensitive" },
+          species: { has: animal.species },
+        },
+      },
+    };
+  }
+
+  async urgentSlots(p: AccountPrincipal, animalId: string) {
+    if (!this.config.HEALTHCARE_NO_CHARGE_PILOT) throw new ServiceUnavailableException();
+    return this.db.prisma.$transaction(async tx => {
+      const animal = await this.patient(tx, p, animalId, true);
+      if (animal.status !== "ACTIVE") throw new ConflictException();
+      const slots = await tx.vetSlot.findMany({
+        where: await this.urgentCriteria(tx, p, animal),
+        select: { id: true, startsAt: true, endsAt: true, vet: { select: {
+          user: { select: { displayName: true } }, profile: { select: { district: true } },
+        } } },
+        orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+        take: 25,
+      });
+      return json({ windowMinutes: urgentWindowMinutes,
+        items: slots.map(({ vet, ...slot }) => ({
+          ...slot, vetName: vet.user.displayName, district: vet.profile?.district,
+        })),
+      });
+    });
+  }
+
   async book(p: AccountPrincipal, key: string | undefined, d: BookingDto) {
     if (!this.config.HEALTHCARE_NO_CHARGE_PILOT)
       throw new ServiceUnavailableException();
+    if (d.urgent && d.mode !== "visit") throw new BadRequestException();
     return this.command(p, key, "appointment.book", d, async (tx) => {
       await this.lock(tx, d.animalId);
       const animal = await this.patient(tx, p, d.animalId, true);
       if (animal.status !== "ACTIVE") throw new ConflictException();
       await tx.$queryRaw`SELECT id FROM palito.vet_slots WHERE id=${d.slotId}::uuid FOR UPDATE`;
-      const slot = await tx.vetSlot.findUnique({ where: { id: d.slotId } });
+      const slot = await tx.vetSlot.findFirst({
+        where: { id: d.slotId, ...(d.urgent ? await this.urgentCriteria(tx, p, animal) : {}) },
+      });
       if (
         !slot ||
         slot.status !== "OPEN" ||
@@ -1595,6 +1662,7 @@ export class CareService {
           startsAt: slot.startsAt,
           endsAt: slot.endsAt,
           mode: d.mode,
+          urgent: d.urgent === true,
           reason: d.reason.trim(),
         },
       });
@@ -1614,7 +1682,7 @@ export class CareService {
         appointmentId: appointment.id,
       });
       await OutboxWorkerService.enqueue(tx, {
-        topic: "APPOINTMENT_BOOKED",
+        topic: d.urgent ? "URGENT_VISIT_REQUESTED" : "APPOINTMENT_BOOKED",
         dedupeKey: `appointment-booked:${appointment.id}`,
         aggregateKind: "appointment",
         aggregateId: appointment.id,
@@ -1655,9 +1723,14 @@ export class CareService {
       include: {
         animal: { select: { name: true, tag: true } },
         farmer: { select: { displayName: true } },
+        vet: { select: { user: { select: { displayName: true } } } },
+        grant: { select: { revokedAt: true, expiresAt: true, farmerId: true } },
       },
     });
-    return page(rows, paging.limit);
+    return page(rows.map(({ vet, grant, ...row }) => ({
+      ...row, vetName: vet.user.displayName,
+      consentActive: !!grant && grant.farmerId === row.farmerId && !grant.revokedAt && grant.expiresAt.getTime() > Date.now(),
+    })), paging.limit);
   }
   async appointmentDetail(p: AccountPrincipal, id: string) {
     return json(
@@ -1684,6 +1757,7 @@ export class CareService {
         const row = await this.appointment(tx, p, id);
         if (row.vetId !== p.userId) throw new NotFoundException();
         if (row.status !== "REQUESTED") throw new ConflictException();
+        if (row.urgent && d.decision === "accept" && row.endsAt.getTime() <= Date.now()) throw new ConflictException();
         const changed = await tx.appointment.updateMany({
           where: { id, version, status: "REQUESTED" },
           data: {
@@ -1820,6 +1894,7 @@ export class CareService {
             slotId,
             startsAt: next.startsAt,
             endsAt: next.endsAt,
+            urgent: false,
             status: "REQUESTED",
             version: { increment: 1 },
           },
@@ -1837,7 +1912,7 @@ export class CareService {
         const grant = await tx.careGrant.findUniqueOrThrow({
           where: { appointmentId: id },
         });
-        if (grant.revokedAt) throw new ConflictException();
+        if (grant.revokedAt || grant.expiresAt.getTime() <= Date.now()) throw new ConflictException();
         await tx.careGrant.update({
           where: { appointmentId: id },
           data: { expiresAt: new Date(next.endsAt.getTime() + 72 * 3600000) },

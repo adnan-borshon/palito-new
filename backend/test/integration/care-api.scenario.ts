@@ -229,6 +229,7 @@ export async function careApiScenario(
       .expect(201);
     const startsAt = [
       new Date(Math.ceil((Date.now() + 120000) / 60000) * 60000).toISOString(),
+      new Date(Math.ceil((Date.now() + 3600000) / 60000) * 60000).toISOString(),
     ];
     const availability = (token: string) =>
       request(server)
@@ -241,6 +242,46 @@ export async function careApiScenario(
     await availability(vet.token).expect(200);
     const slot = (await get(a, `/vets/${vet.id}/slots`).expect(200)).body
       .items[0];
+    const urgentPath = `/animals/${animal.id}/urgent-slots`;
+    const urgent = { animalId: animal.id, slotId: slot.id, mode: "visit", urgent: true,
+      reason: "Urgent animal visit", consent: true, consentVersion: "care-v1" };
+    assert.equal((await get(a, "/me").expect(200)).body.features.appointmentBooking, true);
+    await get(b, urgentPath).expect(404);
+    const hasSlot = async () => (await get(a, urgentPath).expect(200)).body.items
+      .some((entry: { id: string }) => entry.id === slot.id);
+    const practice = (district: string, species: string, version: number) => request(server)
+      .put("/api/v1/vets/me/profile").set("Authorization", `Bearer ${vet.token}`)
+      .set("Idempotency-Key", randomUUID()).set("If-Match", String(version))
+      .send({ district, species: [species], bio: "Farm visits" }).expect(200);
+    assert.equal(await hasSlot(), false);
+    await practice("Dhaka", "goat", 0);
+    assert.equal(await hasSlot(), false);
+    await practice("Rangpur", "cattle", 1);
+    assert.equal(await hasSlot(), false);
+    await post(a, "/appointments").send(urgent).expect(409);
+    await practice("dhaka", "cattle", 2);
+    const offered = (await get(a, urgentPath).expect(200)).body;
+    assert.equal(offered.windowMinutes, 15);
+    assert.deepEqual(offered.items.find((entry: { id: string }) => entry.id === slot.id), {
+      id: slot.id, startsAt: slot.startsAt, endsAt: slot.endsAt, district: "dhaka", vetName: "Synthetic care vet",
+    });
+    const late = (await get(a, `/vets/${vet.id}/slots`).expect(200)).body.items[1];
+    assert.ok(!offered.items.some((entry: { id: string }) => entry.id === late.id));
+    await post(a, "/appointments").send({ ...urgent, slotId: late.id }).expect(409);
+    const editTimes = (version: number, action: string, times: string[], token = vet.token) => request(server)
+      .patch("/api/v1/vets/me/availability").set("Authorization", `Bearer ${token}`)
+      .set("Idempotency-Key", randomUUID()).set("If-Match", String(version)).send({ action, startsAt: times });
+    const laterTime = new Date(Date.parse(late.startsAt) + 3600000).toISOString();
+    await editTimes(1, "add", [laterTime], a).expect(403);
+    await editTimes(1, "add", []).expect(400);
+    await editTimes(1, "add", [new Date(Date.parse(late.startsAt) + 60000).toISOString()]).expect(409);
+    await editTimes(1, "add", [laterTime]).expect(200, { version: 2 });
+    await editTimes(1, "withdraw", [laterTime]).expect(409);
+    await editTimes(2, "withdraw", [laterTime]).expect(200, { version: 3 });
+    assert.deepEqual((await get(vet.token, "/vets/me/availability").expect(200)).body.items
+      .map((item: { startsAt: string }) => item.startsAt), startsAt);
+    await post(a, "/appointments").send({ ...urgent, mode: "video" }).expect(400);
+    await post(b, "/appointments").send(urgent).expect(404);
     await post(a, "/appointments")
       .send({
         animalId: animal.id,
@@ -251,18 +292,26 @@ export async function careApiScenario(
         consentVersion: "care-v1",
       })
       .expect(400);
-    const appointment = (
-      await post(a, "/appointments")
-        .send({
-          animalId: animal.id,
-          slotId: slot.id,
-          mode: "visit",
-          reason: "Synthetic API request",
-          consent: true,
-          consentVersion: "care-v1",
-        })
-        .expect(201)
-    ).body;
+    const urgentKey = randomUUID();
+    const bookUrgent = () => post(a, "/appointments").set("Idempotency-Key", urgentKey).send(urgent).expect(201);
+    const appointment = (await bookUrgent()).body;
+    assert.equal((await bookUrgent()).body.id, appointment.id);
+    await editTimes(3, "withdraw", [slot.startsAt, late.startsAt]).expect(409);
+    const latest = (await get(vet.token, "/vets/me/availability").expect(200)).body;
+    assert.equal(latest.version, 3);
+    assert.deepEqual(latest.items.map((item: { status: string }) => item.status), ["BOOKED", "OPEN"]);
+    assert.equal(await hasSlot(), false);
+    await post(a, "/appointments").send(urgent).expect(409);
+    const event = await prisma.outboxEvent.findUniqueOrThrow({
+      where: { dedupeKey: `appointment-booked:${appointment.id}` },
+    });
+    assert.equal(event.topic, "URGENT_VISIT_REQUESTED");
+    assert.ok(!JSON.stringify(event.payload).includes(urgent.reason));
+    for (const token of [a, vet.token]) {
+      const visit = (await get(token, `/appointments/${appointment.id}`).expect(200)).body;
+      assert.equal(visit.urgent, true);
+      assert.equal(visit.status, "REQUESTED");
+    }
     assert.equal(appointment.payment.mode, "NO_CHARGE_PILOT");
     await get(vet.primary, `/animals/${animal.id}/passport`).expect(404);
     await post(vet.token, `/appointments/${appointment.id}/decision`, 1)
@@ -347,6 +396,18 @@ export async function careApiScenario(
     assert.equal((await get(a, "/prescriptions").expect(200)).body.items[0].id, signed.prescriptionId);
 
     assert.equal((await get(a, "/reminders").expect(200)).body.items.length, 1);
+    // A separate appointment gives the vet access to this patient's history again,
+    // but must never restore access to the withdrawn appointment itself.
+    const second = (await post(a, "/appointments")
+      .send({ ...urgent, urgent: false, slotId: late.id }).expect(201)).body;
+    await get(vet.token, `/appointments/${second.id}`).expect(200);
+    await get(vet.token, `/appointments/${appointment.id}`).expect(404);
+    const ownAppointments = (await get(a, "/appointments").expect(200)).body.items;
+    assert.equal(ownAppointments.find((row: { id: string }) => row.id === appointment.id).consentActive, false);
+    const current = ownAppointments.find((row: { id: string }) => row.id === second.id);
+    assert.equal(current.consentActive, true);
+    assert.equal(current.vetName, "Synthetic care vet");
+    assert.equal(current.grant, undefined);
     await request(server)
       .put(`/api/v1/files/${file.id}/content`)
       .set("Authorization", `Bearer ${a}`)

@@ -14,6 +14,13 @@ import {
 } from "class-validator";
 import { PageDto } from "../care/dto.js";
 
+export class SupportMessageDto {
+  @IsString()
+  @Matches(/\S/u)
+  @MaxLength(2000)
+  message!: string;
+}
+
 export class NotificationPrefsDto {
   @IsBoolean() inAppEnabled!: boolean;
   @IsBoolean() smsEnabled!: boolean;

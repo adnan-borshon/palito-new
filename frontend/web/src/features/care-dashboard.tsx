@@ -6,6 +6,7 @@ import {
   CareWorkspace,
   WORKSPACE_SYNC_MS,
   SYNC_PAUSED,
+  careDisplayGroups,
   careSections,
   careInitialView,
   CareFailure,
@@ -132,7 +133,7 @@ function EntryForm({
               id={`field-${field.key}`}
               className="block rounded border p-3 w-full"
               required={!field.optional}
-              type={field.type === "secret" ? "password" : field.type === "date" ? "date" : "text"}
+              type={field.type === "secret" ? "password" : field.type === "date" || field.type === "time" ? field.type : "text"}
               autoComplete={field.type === "secret" ? "off" : undefined}
               inputMode={field.type === "number" ? "decimal" : "text"}
               maxLength={field.maxLength ?? 4000}
@@ -253,6 +254,8 @@ export function CareDashboard({
     return () => window.clearTimeout(timer);
   }, [view.privateCode, workspace]);
   useEffect(() => view.videoCall ? workspace.watchVideoAccess(view.videoCall) : undefined, [view.videoCall, workspace]);
+  const { urgentActions, otherActions, urgentCards, otherCards } = careDisplayGroups(view);
+  const controlsDisabled = view.busy || !!view.paused || !!view.form;
   if (view.videoCall) return (
     <Suspense fallback={<button className="m-4 rounded border p-3" onClick={() => leaveVideo()}>Cancel video connection</button>}>
       <ConsultationVideo call={view.videoCall} leave={leaveVideo} />
@@ -260,12 +263,14 @@ export function CareDashboard({
   );
   return (
     <WorkspaceLayout
-      area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={view.busy || !!view.paused || !!view.form}
+      area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={controlsDisabled}
       refresh={{
         label: operations ? "তথ্য আনুন · Refresh administration" : "তথ্য আনুন · Load / refresh care",
         run: () => void workspace.refresh(),
       }}
     >
+        {view.paused && <p role="alert" className="rounded-xl bg-amber-100 p-4 text-amber-950">{SYNC_PAUSED}</p>}
+        <WorkspaceActions actions={urgentActions} busy={controlsDisabled} />
         {view.profile && !operations && (
           <nav
             aria-label="Care dashboard sections"
@@ -276,7 +281,7 @@ export function CareDashboard({
                 key={section.id}
                 type="button"
                 aria-pressed={view.section === section.id}
-                disabled={view.busy || !!view.paused || !!view.form}
+                disabled={controlsDisabled}
                 className="min-w-0 rounded-lg border border-emerald-700 bg-white px-2 py-2 text-sm wrap-anywhere sm:px-4 sm:text-base aria-pressed:bg-emerald-800 aria-pressed:text-white"
                 onClick={() =>
                   void workspace.act(() => workspace.home(section.id))
@@ -287,10 +292,10 @@ export function CareDashboard({
             ))}
           </nav>
         )}
+        {urgentCards.length > 0 && <WorkspaceRecords cards={urgentCards} busy={controlsDisabled} />}
         {view.section === "home" && !operations && !view.form && view.overview && (
           <WorkspaceOverview metrics={view.overview} />
         )}
-        {view.paused && <p role="alert" className="rounded-xl bg-amber-100 p-4 text-amber-950">{SYNC_PAUSED}</p>}
         {operations && view.privateCode && (
           <section className="space-y-3 rounded-xl border border-emerald-200 bg-white p-4">
             <h2 className="font-semibold" ref={secretHeading} tabIndex={-1}>{view.privateCode.label}</h2>
@@ -318,7 +323,7 @@ export function CareDashboard({
             এই তালিকা খালি · No records to show.
           </p>
         )}
-        <WorkspaceActions actions={view.actions} busy={view.busy || !!view.paused || !!view.form} />
+        <WorkspaceActions actions={otherActions} busy={controlsDisabled} />
         {view.form && (
           <EntryForm
             key={view.form.id}
@@ -368,7 +373,7 @@ export function CareDashboard({
             <button type="button" className="rounded border px-4 py-3" onClick={() => workspace.dismiss()}>Close image</button>
           </div>
         )}
-        <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.paused || !!view.form} />
+        <WorkspaceRecords cards={otherCards} busy={controlsDisabled} />
     </WorkspaceLayout>
   );
 }

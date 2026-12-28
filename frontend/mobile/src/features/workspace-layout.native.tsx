@@ -54,7 +54,7 @@ export function WorkspaceOverview({ metrics }: { metrics: readonly CareMetric[] 
 export function WorkspaceActions({ actions, busy }: { actions: readonly CareAction[]; busy: boolean }) {
   const grouped = actions.length > 4;
   return actions.length ? <View style={grouped ? styles.row : styles.actions}>
-    {actions.map(action => <Button key={action.label} title={action.label} variant="secondary"
+    {actions.map(action => <Button key={action.label} title={action.label} variant={action.urgent ? "primary" : "secondary"}
       style={grouped ? styles.quickAction : undefined} disabled={busy} onPress={action.run} />)}
   </View> : null;
 }

@@ -59,6 +59,8 @@ test("ops-math: minimalNotificationCopy avoids clinical or PII content across al
     "CARE_REMINDER_DUE",
     "CARE_REMINDER_ESCALATION",
     "APPOINTMENT_REQUESTED",
+    "URGENT_VISIT_REQUESTED",
+    "URGENT_VISIT_REQUESTED",
     "APPOINTMENT_ACCEPTED",
     "APPOINTMENT_REJECTED",
     "APPOINTMENT_CANCELLED",

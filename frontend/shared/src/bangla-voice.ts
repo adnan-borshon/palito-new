@@ -81,7 +81,7 @@ export function narrate(view: SpokenView) {
         label(view.notice),
         ...view.cards.flatMap((card) => [
           label(card.title),
-          ...card.lines.filter((line) => typeof line === "string").map((line) =>
+          ...(card.privateLines ? [] : card.lines).filter((line) => typeof line === "string").map((line) =>
             line.includes(" · ") &&
             /[\u0980-\u09ff]/.test(line.split(" · ")[0]!) &&
             /^[A-Z][a-z]+ /.test(line.split(" · ")[1] ?? "")

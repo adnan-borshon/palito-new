@@ -81,7 +81,7 @@ export function WorkspaceActions({ actions, busy }: { actions: readonly CareActi
       ? "grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3"
       : "flex flex-wrap gap-3"}>
       {actions.map(action => (
-        <Button key={action.label} variant="secondary" className="min-h-11 min-w-0 whitespace-normal wrap-anywhere text-center" disabled={busy} onClick={action.run}>
+        <Button key={action.label} variant={action.urgent ? "primary" : "secondary"} className="min-h-11 min-w-0 whitespace-normal wrap-anywhere text-center" disabled={busy} onClick={action.run}>
           {action.label}
         </Button>
       ))}

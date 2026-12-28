@@ -57,6 +57,7 @@ try {
     const mediaRoom = randomUUID();
     let advisoryStatus;
     let advisorySubmissions = 0;
+    let openUrgentTime = false;
     let disconnected = false;
     const farmUpdates = [];
     const advisory = () => ({
@@ -121,8 +122,10 @@ try {
             partnerships: true,
             vetAdvisory: true,
             consultationVideo: videoEnabled,
+            appointmentBooking: true,
           },
         },
+        "/me/support-requests": { items: [], nextCursor: null },
         "/farms": { items: [
           { id: "farm", name: "রূপসা খামার · Rupsha Farm", district: "Dhaka", address: "Savar", areaAcres: "1.0", version: 1 },
           { id: "second-farm", name: "Second farm", district: "Rangpur", address: "Road 12", areaAcres: "2.0", version: 2 },
@@ -133,6 +136,13 @@ try {
         }], nextCursor: null },
         "/sync/revisions": { userId: vet ? "vet" : "owner", access: "fixture-scope", revision: advisoryStatus ?? "fixture-revision" },
         "/sessions/csrf": { csrfToken: "fixture-csrf" },
+        "/vets/me/availability": { version: 4, items: [
+          { id: "booked", status: "BOOKED", startsAt: new Date(Date.now() + 3_600_000).toISOString() },
+          { id: "open", status: "OPEN", startsAt: new Date(Date.now() + 7_200_000).toISOString() },
+        ] },
+        "/animals/animal/urgent-slots": { windowMinutes: 15, items: openUrgentTime ? [
+          { id: "near", startsAt: new Date(Date.now() + 600_000).toISOString(), vetName: "Local veterinarian", district: "Dhaka" },
+        ] : [] },
         "/ai/requests": { items: advisoryStatus ? [advisory()] : [] },
         "/appointments": { items: videoEnabled ? [{
           id: "video-visit", animalId: "animal", farmerId: "owner", vetId: "vet",
@@ -253,6 +263,11 @@ try {
     await fits();
     await click(/Cancel/);
     await page.getByRole("button", { name: /Verify existing phone/ }).waitFor();
+    await page.goto(origin + "/finance");
+    await page.getByRole("status").filter({ hasText: /service is unavailable/ }).waitFor();
+    assert.doesNotMatch(await page.locator("main").innerText(), /sandbox|preview|demo/i);
+    assert.equal(await page.getByRole("note").count(), 0);
+    await fits();
     const care = async () => {
       const res = await page.goto(origin + "/care");
       assert.match(res.headers()["permissions-policy"], /microphone=\(self\)/);
@@ -270,6 +285,22 @@ try {
     assert.equal(await farmerOverview.getByText("2", { exact: true }).count(), 1);
     assert.equal(await page.getByRole("navigation", { name: "Palito workspaces" }).getByRole("link", { name: /Finance sandbox|Financial services/ }).count(), 0);
     await fits();
+    const urgentButton = page.getByRole("button", { name: /Urgent visit/ });
+    const bounds = await urgentButton.boundingBox();
+    assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= 568,
+      "Urgent visit must be visible without scrolling on a short phone");
+    await urgentButton.click();
+    await click(/Check urgent times/);
+    await page.getByText(/No matching vet has an open time/).waitFor();
+    assert.equal(await page.getByRole("button", { name: /Request urgent visit/ }).count(), 0);
+    openUrgentTime = true;
+    await click(/Request urgent visit/);
+    await page.getByRole("heading", { name: /RUP-01 · Local veterinarian/ }).waitFor();
+    await page.getByRole("textbox", { name: /কারণ · Reason/ }).fill("Urgent visit request");
+    await fits();
+    await click(/Close form/);
+    await click(/Back to visits/);
+    await click(/প্রধান পাতা · Home/);
     const editFarm = page.getByRole("button", { name: "Edit farm", exact: true });
     const farmName = page.getByRole("textbox", { name: /Farm name/ });
     await editFarm.nth(0).click();
@@ -298,6 +329,13 @@ try {
     await click(/নির্দেশ বলুন/);
     await page.waitForFunction(()=>window.readback.some(line=>line.includes("পরীক্ষামূলক বিজ্ঞপ্তি")));
     await care();
+    await click(/Help & support/);
+    await click(/Request help/);
+    await page.getByRole("textbox", { name: /Describe the issue/ }).fill("Check sync");
+    await page.getByRole("checkbox", { name: /Share with Palito administrators/ }).check();
+    await fits();
+    await click(/Close form/);
+    await click(/Back to workspace/);
     await click(/Add calf/);
     await page.getByLabel(/Mother/).waitFor();
     await fits();
@@ -385,6 +423,16 @@ try {
     assert.equal(await vetOverview.getByText(/Active animals/).count(), 0);
     await fits();
     if (screenshots) await page.screenshot({ path: join(screenshots, "vet-" + width + ".png"), fullPage: true });
+    await click(/My availability/);
+    await page.getByText(/· Booked/).waitFor();
+    assert.equal(await page.getByRole("button", { name: /Withdraw time/ }).count(), 1);
+    await click(/Add visit times/);
+    await page.getByLabel(/Bangladesh time/).fill("17:30");
+    await page.getByLabel(/Consecutive visits/).selectOption("3");
+    await fits();
+    await click(/Close form/);
+    await click(/Back to visits/);
+    await click(/প্রধান পাতা · Home/);
     await click(/Disease alerts/);
     await click(/Issue alert/);
     await page.getByLabel(/Reach/).waitFor();
@@ -406,6 +454,25 @@ try {
       id: "member-one", role: "VET", status: "ACTIVE",
       user: { id: "vet", displayName: adminRevision === 1 ? "First clinic staff" : "Updated clinic staff", status: "ACTIVE" },
     }] }));
+    await page.route("**/api/v1/me", route => route.fulfill({ json: {
+      userId: "vet", displayName: "Platform administrator",
+      memberships: [{ role: "ADMIN", organizationId: "platform" }], features: {},
+    } }));
+    await page.route("**/api/v1/admin/system-health", route => route.fulfill({ json: {
+      deploymentTier: "test", workerEnabled: true, outbox: {},
+    } }));
+    await page.route("**/api/v1/admin/outbox/dead-letter?*", route => route.fulfill({ json: { items: [], nextCursor: null } }));
+    await page.route("**/api/v1/admin/support-requests?*", route => route.fulfill({ json: {
+      items: [{ id: "12345678", message: "How can I view my requests?", createdAt: new Date().toISOString() }],
+      nextCursor: null,
+    } }));
+    await page.goto(origin + "/operations");
+    await click(/Support inbox/);
+    await click(/Reply to 12345678/);
+    await page.getByRole("textbox", { name: /Reply to the requester/ }).fill("Open Help & support.");
+    await page.getByRole("checkbox", { name: /Send this final reply/ }).check();
+    await fits();
+    await click(/Close form/);
     await page.goto(origin + "/identity/admin");
     await click(/Load organizations and review queue/);
     const organization = page.getByLabel("Organization", { exact: true });
@@ -438,7 +505,7 @@ try {
 
     assert.deepEqual(errors, []);
     await page.close();
-    console.log("Passed identity flows, control layout and labels, route isolation, farm edits, advisory sync, vet controls and organization switching at width", width);
+    console.log("Passed identity flows, control layout and labels, route isolation, farm edits, urgent booking, support forms, advisory sync, vet controls and organization switching at width", width);
   }
 } finally {
   await browser?.close();

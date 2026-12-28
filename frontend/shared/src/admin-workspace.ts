@@ -5,12 +5,14 @@ import {
   type CareCard,
   type CareField,
   type CarePage,
+  type SupportRequest,
 } from "./care.ts";
 import { farmerPhone, invalidFarmerPhone } from "./farmer-auth.ts";
 
-type AdminSection = "overview" | "users" | "content" | "audit" | "reports";
+type AdminSection = "support" | "overview" | "users" | "content" | "audit" | "reports";
 const sections: { id: AdminSection; label: string }[] = [
   { id: "overview", label: "সিস্টেম · Overview" },
+  { id: "support", label: "সহায়তা · Support inbox" },
   { id: "users", label: "ব্যবহারকারী · Users & access" },
   { id: "content", label: "শিক্ষামূলক কন্টেন্ট · Content" },
   { id: "audit", label: "অডিট · Audit log" },
@@ -64,6 +66,32 @@ export class AdminWorkspace extends CareWorkspace {
       let nextCursor: string | null = null;
 
       switch (section) {
+        case "support": {
+          const pending = await read<CarePage<SupportRequest>>(`/admin/support-requests${query}`);
+          nextCursor = pending.nextCursor;
+          cards = pending.items.map(row => {
+            const reference = row.id.slice(0, 8);
+            return {
+              id: row.id, privateLines: true,
+              title: "Support request · " + reference,
+              lines: [careTime(row.createdAt), row.message],
+              actions: [this.action("Reply to " + reference, async () => this.form(
+                "Reply to support request · " + reference,
+                [
+                  { key: "message", value: "", type: "multiline", maxLength: 2000,
+                    label: "Reply to the requester. Never ask for passwords, codes or payment credentials." },
+                  checked("Send this final reply and close request " + reference),
+                ],
+                async values => {
+                  await this.write(`/admin/support-requests/${row.id}/reply`, { message: values.message!.trim() });
+                  this.emit({ form: null, cards: [] });
+                  await this.openPage("support");
+                },
+              ))],
+            };
+          });
+          break;
+        }
         case "overview": {
           const [health, dead] = await Promise.all([
             read<{ deploymentTier: string; workerEnabled: boolean; outbox: Record<string, number>;

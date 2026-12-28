@@ -37,6 +37,7 @@ const originalFetch = globalThis.fetch;
 const profile = {
   userId: "farmer",
   displayName: "Farmer",
+  features: { financeSandbox: true },
   memberships: [] as { role: string }[],
 };
 const writes: { path: string; body: unknown }[] = [];
@@ -185,7 +186,7 @@ test("native finance screen stays fail-closed when EXPO_PUBLIC_FIREBASE_NATIVE_E
   process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED = "false";
   await render(<Disabled />);
   expect(
-    screen.getByText(/requires a configured development build/i),
+    screen.getByText(/Financial services are unavailable/i),
   ).toBeTruthy();
 });
 

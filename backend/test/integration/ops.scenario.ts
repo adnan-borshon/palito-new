@@ -92,6 +92,48 @@ export async function opsScenario(
     const vet = await actor("VET");
     const admin = await actor("ADMIN");
 
+    const careRevision = async (subject: string) => (await prisma.workspaceRevision.findUnique({
+      where: { topic_subject: { topic: "care", subject } },
+    }))?.revision ?? 0n;
+    const unrelated = await careRevision(otherFarmer.userId);
+    const supportKey = key();
+    const text = "Please check my notification settings";
+    const request = await ops.requestSupport(farmer, supportKey, text);
+    assert.deepEqual(await ops.requestSupport(farmer, supportKey, text), request);
+    await denied(ops.requestSupport(farmer, supportKey, "Changed text"), 409);
+    assert.equal((await ops.supportHistory(otherFarmer, { limit: 25 })).items.length, 0);
+    await denied(ops.pendingSupport(vet, { limit: 25 }), 403);
+    await denied(ops.answerSupport(farmer, key(), request.id, "No"), 403);
+    const queue = await ops.pendingSupport(admin, { limit: 25 });
+    assert.equal(queue.items.filter(item => item.id === request.id).length, 1);
+    assert.equal("requesterId" in queue.items[0]!, false);
+    const beforeAnswer = await careRevision(farmer.userId);
+    const replies = ["Open notification preferences", "Review your push settings"];
+    const keys = [key(), key()];
+    const outcomes = await Promise.allSettled(replies.map((reply, index) =>
+      ops.answerSupport(admin, keys[index], request.id, reply)));
+    const winner = outcomes.findIndex(result => result.status === "fulfilled");
+    assert.equal(outcomes.filter(result => result.status === "fulfilled").length, 1);
+    const conflict = outcomes[1 - winner]!;
+    assert.ok(conflict.status === "rejected" && conflict.reason.getStatus() === 409);
+    assert.deepEqual(await ops.answerSupport(admin, keys[winner], request.id, replies[winner]!), request);
+    assert.ok((await careRevision(farmer.userId)) > beforeAnswer);
+    assert.equal(await careRevision(otherFarmer.userId), unrelated);
+    assert.ok(!(await ops.pendingSupport(admin, { limit: 25 })).items.some(item => item.id === request.id));
+    const history = (await ops.supportHistory(farmer, { limit: 25 })).items;
+    assert.equal(history.length, 1);
+    assert.equal(history[0]!.reply, replies[winner]);
+    assert.equal("responderId" in history[0]!, false);
+    const audit = await ops.auditEvents(admin, { limit: 25, targetKind: "support_request", targetId: request.id });
+    assert.equal(audit.items.length, 2);
+    assert.ok(audit.items.every(row => !Object.keys(row.metadata as object).length));
+    await assert.rejects(db.prisma.supportRequest.update({
+      where: { id: request.id }, data: { reply: "Overwrite" },
+    }));
+    await assert.rejects(db.prisma.supportRequest.update({
+      where: { id: request.id }, data: { message: "Overwrite" },
+    }));
+
     const farm = await care.createFarm(farmer, key(), {
       name: "M5 Ops Farm",
       district: "Dhaka",

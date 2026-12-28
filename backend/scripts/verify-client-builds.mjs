@@ -22,7 +22,7 @@ if (native) {
   directories.push(resolve(web, 'static'), resolve(web, 'server'), resolve(root, 'frontend/mobile/dist/_expo/static/js'));
 }
 
-const retiredCode = /palito\.demo\.v1|(?:^|[^\w])(?:createDemoRepository|DEMO_ACCOUNTS)(?:[^\w]|$)|Try the demo|Pilot preview/;
+const retiredCode = /palito\.demo\.v1|(?:^|[^\w])(?:createDemoRepository|DEMO_ACCOUNTS)(?:[^\w]|$)|Try the demo|Pilot preview|Loading financial sandbox|Open the financial sandbox|Native financial sandbox|requires a configured development build/;
 for (const directory of directories) {
   const files = (await readdir(directory, { recursive: true })).filter(file => file.endsWith('.js'));
   assert.ok(files.length > 0, 'No JavaScript artifacts under ' + directory);

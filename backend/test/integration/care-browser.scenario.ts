@@ -18,6 +18,17 @@ export async function careBrowserJourney(
     await page.getByRole("heading", { name: heading }).waitFor();
   };
   await load(farmer);
+  await farmer.getByRole("button", { name: /Help & support/ }).click();
+  await farmer.getByRole("button", { name: /Request help/ }).click();
+  const question = "How do I change my notification preferences?";
+  await farmer.getByRole("textbox", { name: /Describe the issue/ }).fill(question);
+  await farmer.getByRole("checkbox", { name: /Share with Palito administrators/ }).check();
+  await farmer.getByRole("button", { name: "সংরক্ষণ · Save", exact: true }).click();
+  await farmer.getByText(question, { exact: true }).waitFor();
+  await load(farmer);
+  await farmer.getByRole("button", { name: /Help & support/ }).click();
+  await farmer.getByText(question, { exact: true }).waitFor();
+  await farmer.getByRole("button", { name: /Back to workspace/ }).click();
   await farmer
     .getByRole("button", { name: "খামার যোগ · Add farm", exact: true })
     .click();
@@ -128,19 +139,17 @@ export async function careBrowserJourney(
         exact: true,
       })
       .click();
-    const startsAt = new Date(
-      Math.ceil((Date.now() + 120000) / 60000) * 60000,
-    ).toISOString();
-    await doctor
-      .getByLabel(
-        "One UTC start per line, e.g. 2030-01-01T10:00:00Z. Replace open times; booked times stay reserved.",
-        { exact: true },
-      )
-      .fill(startsAt);
+    await doctor.getByRole("button", { name: /Add visit times/ }).click();
+    const localTime = new Date(Math.ceil((Date.now() + 180000) / 60000) * 60000 + 6 * 3600000).toISOString();
+    await doctor.getByLabel(/Date \(YYYY-MM-DD\)/).fill(localTime.slice(0, 10));
+    await doctor.getByLabel(/Bangladesh time/).fill(localTime.slice(11, 16));
+    await doctor.getByRole("checkbox", { name: /Publish these times/ }).check();
     await doctor
       .getByRole("button", { name: "সংরক্ষণ · Save", exact: true })
       .click();
     await doctor.getByText("সংরক্ষিত · Saved", { exact: true }).waitFor();
+    await doctor.getByText("খালি · Open", { exact: true }).waitFor();
+    await doctor.getByRole("button", { name: "Back to visits" }).click();
     await load(farmer);
     await farmer
       .getByRole("button", { name: "পশু চিকিৎসক · Find a vet", exact: true })
@@ -297,6 +306,8 @@ export async function careBrowserJourney(
       .getByRole("button", { name: "সংরক্ষণ · Save", exact: true })
       .click();
     await farmer.getByText("সংরক্ষিত · Saved", { exact: true }).waitFor();
+    await farmer.getByText(/Vet access for this appointment has ended/).waitFor();
+    assert.equal(await farmer.getByRole("button", { name: "Withdraw vet access", exact: true }).count(), 0);
     await load(doctor, /Vet dashboard/);
     assert.equal(
       await doctor

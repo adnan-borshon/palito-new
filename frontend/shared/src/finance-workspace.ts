@@ -359,7 +359,7 @@ export class FinanceWorkspace {
     const before = await this.transport<CareProfile>("/me");
     if (epoch !== this.generation || (this.identity && this.identity !== before.userId))
       throw new CareFailure(401);
-    if (before.features?.financeSandbox === false) {
+    if (before.features?.financeSandbox !== true) {
       throw new CareFailure(503);
     }
     this.identity = before.userId;
@@ -371,6 +371,7 @@ export class FinanceWorkspace {
     const after = await this.transport<CareProfile>("/me");
     if (epoch !== this.generation || after.userId !== before.userId)
       throw new CareFailure(401);
+    if (after.features?.financeSandbox !== true) throw new CareFailure(503);
     if (before.memberships.some((member) => !after.memberships.some(
       (current) => current.role === member.role && current.organizationId === member.organizationId,
     ))) throw new CareFailure(403);
@@ -445,7 +446,7 @@ export class FinanceWorkspace {
           notice:
             error instanceof Error
               ? error.message
-              : "Sandbox request failed. Please retry.",
+              : "Financial services could not load. Please retry.",
         });
       }
     } finally {

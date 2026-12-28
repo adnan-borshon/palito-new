@@ -188,6 +188,69 @@ export class OpsService {
     }
   }
 
+  async supportHistory(p: AccountPrincipal, q: PageDto) {
+    const paging = pageInput(q, true);
+    const rows = await this.db.prisma.supportRequest.findMany({
+      where: { requesterId: p.userId, ...paging.where },
+      select: { id: true, message: true, createdAt: true, answeredAt: true, reply: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: paging.limit + 1,
+    });
+    return page(rows, paging.limit);
+  }
+
+  async pendingSupport(p: AccountPrincipal, q: PageDto) {
+    const paging = pageInput(q);
+    return this.db.prisma.$transaction(async (tx) => {
+      await this.verifyAdmin(tx, p);
+      const rows = await tx.supportRequest.findMany({
+        where: { answeredAt: null, requesterId: { not: p.userId }, ...paging.where },
+        select: { id: true, message: true, createdAt: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: paging.limit + 1,
+      });
+      return page(rows, paging.limit);
+    });
+  }
+
+  requestSupport(p: AccountPrincipal, key: string | undefined, text: string) {
+    const message = text.trim();
+    if (!message) throw new BadRequestException();
+    return this.command(p, key, "support.open", { message }, async (tx) => {
+      // The runtime may only insert these two columns. PostgreSQL assigns the ID and time.
+      const [request] = await tx.$queryRaw<{ id: string }[]>`
+        INSERT INTO palito.support_requests (requester_id, message)
+        VALUES (${p.userId}::uuid, ${message})
+        RETURNING id
+      `;
+      if (!request) throw new ConflictException();
+      await tx.auditEvent.create({
+        data: { actorId: p.userId, actorKind: "USER", action: "SUPPORT_REQUESTED",
+          targetKind: "support_request", targetId: request.id, metadata: {} },
+      });
+      return request;
+    });
+  }
+
+  answerSupport(p: AccountPrincipal, key: string | undefined, id: string, text: string) {
+    const reply = text.trim();
+    if (!reply) throw new BadRequestException();
+    return this.command(p, key, "support.reply", { id, reply }, async (tx) => {
+      await this.verifyAdmin(tx, p);
+      const updated = await tx.$executeRaw`
+        UPDATE palito.support_requests
+        SET reply = ${reply}, responder_id = ${p.userId}::uuid, answered_at = CURRENT_TIMESTAMP
+        WHERE id = ${id}::uuid AND answered_at IS NULL AND requester_id <> ${p.userId}::uuid
+      `;
+      if (!updated) throw new ConflictException();
+      await tx.auditEvent.create({
+        data: { actorId: p.userId, actorKind: "USER", action: "SUPPORT_ANSWERED",
+          targetKind: "support_request", targetId: id, metadata: {} },
+      });
+      return { id };
+    }, tx => this.verifyAdmin(tx, p));
+  }
+
   async getPreferences(p: AccountPrincipal) {
     const row = await this.db.prisma.notificationPreference.findUnique({
       where: { userId: p.userId },

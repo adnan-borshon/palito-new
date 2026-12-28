@@ -80,6 +80,8 @@ enum ValuationStatus {
 }
 
 model User {
+  supportRequests SupportRequest[] @relation("SupportRequester")
+  supportReplies SupportRequest[] @relation("SupportResponder")
   valuationRequests ValuationRequest[]
   farmerActivations FarmerActivation[] @relation("ActivationFarmer")
   activationRequests FarmerActivation[] @relation("ActivationRequester")
@@ -323,6 +325,21 @@ model OwnershipHistory {
   @@schema("palito")
 }
 
+model SupportRequest {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requesterId String @map("requester_id") @db.Uuid
+  message String @db.VarChar(2000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  responderId String? @map("responder_id") @db.Uuid
+  reply String? @db.VarChar(2000)
+  answeredAt DateTime? @map("answered_at") @db.Timestamptz(3)
+  requester User @relation("SupportRequester",fields:[requesterId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  responder User? @relation("SupportResponder",fields:[responderId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  @@index([requesterId,createdAt,id])
+  @@map("support_requests")
+  @@schema("palito")
+}
+
 model ValuationRequest {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   animalId String @map("animal_id") @db.Uuid
@@ -386,6 +403,7 @@ model Appointment {
   endsAt DateTime @map("ends_at") @db.Timestamptz(3)
   mode String @db.VarChar(10)
   reason String @db.VarChar(2000)
+  urgent Boolean @default(false)
   status AppointmentStatus @default(REQUESTED)
   version Int @default(1)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -542,6 +560,7 @@ model VetSlot {
   appointments Appointment[]
   @@unique([vetId,startsAt,endsAt])
   @@index([vetId,status,startsAt])
+  @@index([status,startsAt,id])
   @@map("vet_slots")
   @@schema("palito")
 }

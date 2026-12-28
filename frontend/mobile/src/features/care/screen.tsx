@@ -4,10 +4,10 @@ export default function Care({ operations = false }: { operations?: boolean }) {
   return (
     <View style={{ padding: 24, gap: 16 }}>
       <Text>
-        {operations ? "Open administration in the web app or a configured native development build." :
-          "Open farm & care in the web app or a configured native development build."}
+        {operations ? "Sign in on the Palito website to open administration." :
+          "Sign in on the Palito website to manage your farm and animal care."}
       </Text>
-      <Link href="/identity">Sign in</Link>
+      <Link href="/identity">Sign-in help</Link>
     </View>
   );
 }

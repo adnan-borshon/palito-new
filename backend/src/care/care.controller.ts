@@ -40,6 +40,8 @@ import {
   ReminderDto,
   RescheduleDto,
   SlotsDto,
+  SlotChangesDto,
+  ScheduleQueryDto,
   UploadDto,
   VetProfileDto,
   VetsPageDto,
@@ -197,6 +199,12 @@ export class CareController {
   ) {
     return this.care.vaccineVisit(r.principal, id, key, revision(v), dto);
   }
+  @Get("animals/:id/urgent-slots") urgentSlots(
+    @Req() r: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return this.care.urgentSlots(r.principal, id);
+  }
   @Get("animals/:id/passport") passport(
     @Req() r: AuthRequest,
     @Param("id", ParseUUIDPipe) id: string,
@@ -246,8 +254,16 @@ export class CareController {
   @Get("vets") vets(@Query() q: VetsPageDto) {
     return this.care.vets(q);
   }
-  @Get("vets/me/availability") schedule(@Req() r: AuthRequest) {
-    return this.care.schedule(r.principal);
+  @Get("vets/me/availability") schedule(@Req() r: AuthRequest, @Query() q: ScheduleQueryDto) {
+    return this.care.schedule(r.principal, q.after);
+  }
+  @Patch("vets/me/availability") changeAvailability(
+    @Req() r: AuthRequest,
+    @Headers("idempotency-key") k: string | undefined,
+    @Headers("if-match") v: string | undefined,
+    @Body() d: SlotChangesDto,
+  ) {
+    return this.care.availability(r.principal, k, revision(v), d.startsAt, d.action);
   }
   @Put("vets/me/availability") availability(
     @Req() r: AuthRequest,

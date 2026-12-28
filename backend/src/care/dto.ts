@@ -69,7 +69,14 @@ export class SlotsDto {
   @IsISO8601({ strict: true }, { each: true })
   startsAt!: string[];
 }
+export class SlotChangesDto extends SlotsDto {
+  @IsIn(["add", "withdraw"]) action!: "add" | "withdraw";
+}
+export class ScheduleQueryDto {
+  @IsOptional() @IsISO8601({ strict: true }) after?: string;
+}
 export class BookingDto {
+  @IsOptional() @IsBoolean() urgent?: boolean;
   @IsUUID() animalId!: string;
   @IsUUID() slotId!: string;
   @IsIn(["visit", "video"]) mode!: "visit" | "video";

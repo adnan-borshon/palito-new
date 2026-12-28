@@ -7,12 +7,12 @@ export default function Finance() {
   if (process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED !== "true") {
     return (
       <Text>
-        Native financial sandbox requires a configured development build.
+        Financial services are unavailable in this version of the app.
       </Text>
     );
   }
   return (
-    <Suspense fallback={<Text>Loading financial sandbox…</Text>}>
+    <Suspense fallback={<Text>Checking financial services…</Text>}>
       <Enabled />
     </Suspense>
   );

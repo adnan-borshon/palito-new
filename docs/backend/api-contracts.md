@@ -6,7 +6,18 @@
 
 Domain contracts remain M0 design. M1 implements only GET `/api/v1/health/live`, GET `/api/v1/health/ready` and development-only GET `/api/openapi.json`, with the common validation/error/request-safeguard boundary; no domain routes/DTOs are implemented. M2 adds the database layer, not additional HTTP endpoints. Prefix `/api/v1`. Methods below complement all command mappings in [command inventory](command-inventory.md) and requirement reads in [traceability](requirements-traceability.md). Exact provider DTOs and financial product fields remain gated by [decisions](decisions.md) before their implementation milestone.
 
-## Cross-device workspace refresh
+## Support requests
+
+Migration 24 adds a private request and a single final reply. All paths use the authenticated `/api/v1` API. Both writes require `Idempotency-Key` and a nonblank `message` with a maximum of 2,000 characters.
+
+| Method and path | Access and result |
+|---|---|
+| `POST /me/support-requests` | Derive the sender from the signed-in account. Return the new request ID. |
+| `GET /me/support-requests` | Show only the caller's questions and replies, newest first. |
+| `GET /admin/support-requests` | Active platform administrators receive pending requests oldest first, excluding their own. Omit account identifiers and contact details. |
+| `POST /admin/support-requests/:id/reply` | Recheck administrator membership. Only one reply can close an open request. A conflicting response receives HTTP 409. Replaying the same command returns its original result. |
+
+Lists accept `limit` and `cursor`. A committed change updates the requester
 
 Authenticated `GET /api/v1/sync/revisions` accepts `workspace=care`, `workspace=finance` or `workspace=operations`. The response contains the caller's `userId` and two opaque strings, `access` and `revision`. The endpoint does not accept account IDs, organization IDs or subscription filters. It uses the same authentication guard as the working screens. Operations requires an active administrator context. Finance remains subject to the existing sandbox gate.
 
@@ -54,11 +65,15 @@ A foreground client normally probes every three seconds. Changed revisions reloa
 | POST /animals/:id/archive | `reason:text(1000)`, `If-Match` | F; dependent record checks and audit; no hard deletion of history |
 | GET /animals/:id/passport | Authorized scope; no `includeAll` | F/V clinical projections; B approved collateral summary; I permitted coverage evidence; unapproved disclosure fields absent |
 | POST /animals/:id/observations | Allowed observation kind, `title:{bn,en}`, `note:text(4000)`, optional future `nextDueAt`, authorized `fileIds[]` | F labels farmer observation; cannot impersonate prescriber/sign clinical entries |
-| PUT /vets/me/availability | Bounded slot/time-zone rules with explicit UTC instants and `If-Match` | Verified vet self; reject overlaps and keep booked slots protected |
-| POST /appointments | `animalId`, `vetId`, `scheduledAt`, `mode:"video"\|"visit"`, `reason:text(2000)`, optional `alertId` | F animal ownership; server validates slot, alert/priority and cost policy; do not trust client `priority`/price |
-| POST /appointments/:id/decision | `decision:"accept"\|"reject"`, `note:text(1000)` required for reject, `If-Match` | Assigned V; check status, membership, slot and credential |
+| GET /vets/me/availability | Optional UTC `after` from `nextAfter`, up to 100 slots per page | Verified vet sees their schedule version, open times and bookings |
+| PATCH /vets/me/availability | `action` of `add` or `withdraw`, 1–64 UTC starts in `startsAt`, `If-Match`, `Idempotency-Key` | Verified vet edits selected times only. Stale versions, overlaps and attempts to withdraw booked times fail atomically |
+| PUT /vets/me/availability | `startsAt` with up to 64 UTC instants, `If-Match`, `Idempotency-Key` | Existing full replacement of open times preserves booked slots |
+| GET /animals/:id/urgent-slots | Returns `windowMinutes` and up to 25 matching slot IDs, times, vet names and districts | Current owner of an active animal. Match verified clinic vets by district, species and open start within 15 minutes |
+| POST /appointments | `animalId`, `slotId`, `mode`, `reason`, `consent: true`, `consentVersion: care-v1`, optional `urgent`, `Idempotency-Key` | Owner. Booking requires `features.appointmentBooking`. Urgent requests require an in-person visit and a fresh slot match inside the booking transaction |
+| GET /appointments | Paginated visits including `urgent`, `vetName` and `consentActive` | Current owner or assigned vet with an active grant for that visit |
+| POST /appointments/:id/decision | `decision` of `accept` or `reject`, required `note`, `If-Match` | Assigned vet with current appointment consent. Urgent acceptance must precede the end of the visit window |
 | POST /appointments/:id/cancellation | `reason:text(1000)`, `If-Match` | F/assigned V under agreed cancellation policy; transaction releases slot and emits event |
-| POST /appointments/:id/reschedule | `scheduledAt`, `If-Match` | Eligible F/assigned V; atomically release old/reserve new slot; never reschedule completed consultation |
+| POST /appointments/:id/reschedule | `slotId`, `consent: true`, `If-Match` | Owner with active consent. The new time must belong to the same vet. It requires fresh acceptance and returns to regular priority |
 | POST /appointments/:id/consultations | `If-Match` | Assigned verified V; start only accepted appointment; return consultation ID |
 | POST /consultations/:id/completion | `diagnosis:text(4000)`, `advice:text(4000)`, bounded `medicines[]:{medicineId?,name,dose,frequency,days}`, `If-Match` | V signs; validate prescription items/duration; atomic history+prescription+reminder intent+audit+outbox |
 | POST /records/:id/amendments | `reason:text(1000)`, corrected allowlisted clinical content, reference version | Authorized author/clinical reviewer under policy; preserve original signed version |

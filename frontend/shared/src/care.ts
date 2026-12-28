@@ -1,4 +1,5 @@
 import { WorkspaceSync } from "./workspace-sync.ts";
+import { asciiDigits } from "./farmer-auth.ts";
 export { WorkspaceSync, WORKSPACE_SYNC_MS, SYNC_PAUSED } from "./workspace-sync.ts";
 
 /** Real API projections. This module never imports or serializes DemoState. */
@@ -11,6 +12,7 @@ export interface CareProfile {
     partnerships: boolean;
     voice: boolean;
     financeSandbox?: boolean;
+    appointmentBooking?: boolean;
     extensionsSandbox?: boolean;
     educationalContent?: boolean;
     vetAdvisory?: boolean;
@@ -122,6 +124,9 @@ export interface CareAnimal {
   photoFileId: string | null;
 }
 export interface CareAppointment {
+  urgent?: boolean;
+  consentActive?: boolean;
+  vetName?: string;
   id: string;
   animalId: string;
   animal?: { name: string; tag: string };
@@ -210,6 +215,14 @@ interface CarePrescriptionSummary {
   animalName: string;
   animalTag: string;
 }
+export interface SupportRequest {
+  id: string;
+  createdAt: string;
+  message: string;
+  answeredAt?: string | null;
+  reply?: string | null;
+}
+
 export interface CarePage<T> {
   items: T[];
   nextCursor: string | null;
@@ -257,10 +270,13 @@ export interface CareField {
   maxLength?: number;
 }
 export interface CareAction {
+  urgent?: boolean;
   label: string;
   run: () => void;
 }
 export interface CareCard {
+  urgent?: boolean;
+  privateLines?: boolean;
   id: string;
   title: string;
   lines: string[];
@@ -296,6 +312,15 @@ export interface CareView {
   uploadOwner: boolean;
   videoCall: CareVideoCall | null;
 }
+export function careDisplayGroups({ actions, cards }: CareView) {
+  return {
+    urgentActions: actions.filter(action => action.urgent),
+    otherActions: actions.filter(action => !action.urgent),
+    urgentCards: cards.filter(card => card.urgent),
+    otherCards: cards.filter(card => !card.urgent),
+  };
+}
+
 export interface CareVideoCall {
   appointmentId: string;
   roomId: string;
@@ -310,6 +335,23 @@ export function careTime(value: string) {
 }
 export function careDhakaDate(instant: Date = new Date()): string {
   return new Date(instant.getTime() + 6 * 3600000).toISOString().slice(0, 10);
+}
+
+export function visitStartTimes(dateInput: string, timeInput: string, countInput: string, now = Date.now()) {
+  const date = asciiDigits(dateInput.trim());
+  const time = asciiDigits(timeInput.trim());
+  const count = asciiDigits(countInput.trim());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+    throw new Error("Enter a date as YYYY-MM-DD and Bangladesh time as HH:MM.");
+  if (!/^[1-8]$/.test(count)) throw new Error("Choose between one and eight half-hour visits.");
+  const first = new Date(`${date}T${time}:00+06:00`);
+  if (!Number.isFinite(first.getTime()) || careDhakaDate(first) !== date)
+    throw new Error("Check the calendar date.");
+  const last = first.getTime() + (Number(count) - 1) * 1_800_000;
+  if (first.getTime() <= now || last > now + 90 * 86_400_000)
+    throw new Error("Choose future times within the next 90 days.");
+  return Array.from({ length: Number(count) }, (_, index) =>
+    new Date(first.getTime() + index * 1_800_000).toISOString());
 }
 const f = (
   key: string,
@@ -353,7 +395,7 @@ export class CareWorkspace {
   private generation = 0;
   private formSequence = 0;
   private readonly revisions: WorkspaceSync;
-  private liveList: { title: string; reload: () => Promise<void> } | null = null;
+  private liveList: { title: string; reload: () => Promise<void>; timeSensitive: boolean } | null = null;
   protected get syncWorkspace(): "care" | "operations" { return "care"; }
   private keys = new Map<string, string>();
   private identity: string | null = null;
@@ -544,7 +586,7 @@ export class CareWorkspace {
         if (paused !== !!this.view.paused) this.emit({ paused });
       },
       userId,
-      force,
+      force: force || this.liveList?.timeSensitive === true,
       refresh: async () => {
         if (this.view.form || this.view.image || this.view.privateCode) return false;
         const reload = this.view.section
@@ -614,8 +656,8 @@ export class CareWorkspace {
       clearTimeout(checkTimer);
     };
   }
-  protected watchList(reload: () => Promise<void>) {
-    this.liveList = { title: this.view.title, reload };
+  protected watchList(reload: () => Promise<void>, timeSensitive = false) {
+    this.liveList = { title: this.view.title, reload, timeSensitive };
   }
   async home(section: CareSection = this.section) {
     this.section = section;
@@ -663,6 +705,11 @@ export class CareWorkspace {
       };
     });
     const requests = appointments.filter(visit => visit.status === "REQUESTED").length;
+    const needsUrgentReview = (visit: CareAppointment) =>
+      visit.urgent && visit.status === "REQUESTED" && visit.consentActive !== false &&
+      (!visit.endsAt || Date.parse(visit.endsAt) > Date.now());
+    const urgent = appointments.filter(needsUrgentReview)
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     const activeVisits = appointments.filter(visit => ["ACCEPTED", "IN_PROGRESS"].includes(visit.status)).length;
     const overview: CareMetric[] = isVet
       ? [
@@ -690,6 +737,9 @@ export class CareWorkspace {
       uploadAnimalId: null,
       notice: "",
       actions: [
+        ...(showVisits && !isVet && profile.features?.appointmentBooking && animals.some(a => a.status === "ACTIVE")
+          ? [{ ...this.action("জরুরি ভিজিট · Urgent visit", () => this.urgentPatients(animals)), urgent: true }]
+          : []),
         ...(showAnimals
           ? [
               this.action("খামার যোগ · Add farm", async () => this.farmForm()),
@@ -752,6 +802,7 @@ export class CareWorkspace {
                     ),
                   ]
                 : []),
+              this.action("সহায়তা · Help & support", () => this.supportHistory()),
               this.action("বিজ্ঞপ্তি · Notifications", () =>
                 this.notifications(),
               ),
@@ -784,6 +835,7 @@ export class CareWorkspace {
           : []),
       ],
       cards: [
+        ...urgent.map(row => ({ ...this.appointmentCard(row, profile), urgent: true })),
         ...farms.map((farm) => ({
           id: farm.id,
           title: farm.name,
@@ -822,7 +874,7 @@ export class CareWorkspace {
               : []),
           ],
         })),
-        ...appointments.map((row) => this.appointmentCard(row, profile)),
+        ...appointments.filter(row => !needsUrgentReview(row)).map(row => this.appointmentCard(row, profile)),
         ...prescriptions.map((row) => ({
           id: row.id,
           title: `${row.animalName} · ${row.animalTag}`,
@@ -1455,11 +1507,11 @@ export class CareWorkspace {
               ]
             : ["Practice details not supplied"]),
         ],
-        actions: [
+        actions: this.view.profile?.features?.appointmentBooking ? [
           this.action("Available times", () =>
             this.bookingSlots(v.id, animals, undefined, v.displayName),
           ),
-        ],
+        ] : [],
       })),
       actions: [
         this.action("Back to workspace", () => this.home()),
@@ -1537,6 +1589,60 @@ export class CareWorkspace {
     );
   }
 
+  private async urgentPatients(animals: CareAnimal[]) {
+    const active = animals.filter(animal => animal.status === "ACTIVE");
+    this.emit({
+      section: null, title: "জরুরি ভিজিট · Choose an animal", form: null, image: null, uploadAnimalId: null,
+      notice: active.length ? "If your animal needs immediate help, contact a local veterinarian directly. A request does not guarantee a response." : "No active animals are available.",
+      actions: [this.action("Back to visits", () => this.home("visits"))],
+      cards: active.map(animal => ({
+        id: animal.id, title: `${animal.name} · ${animal.tag}`, lines: [animal.species],
+        actions: [this.action("জরুরি সময় দেখুন · Check urgent times", () => this.urgentTimes(animal))],
+      })),
+    });
+    this.watchList(async () => this.urgentPatients(await this.all<CareAnimal>("/animals")));
+  }
+
+  private async urgentTimes(animal: CareAnimal) {
+    const { items, windowMinutes } = await this.request<{
+      items: (CareSlot & { vetName: string; district: string })[]; windowMinutes: number;
+    }>(`/animals/${animal.id}/urgent-slots`);
+    const patient = `${animal.name} · ${animal.tag}`;
+    this.emit({
+      section: null, title: `জরুরি ভিজিট · ${patient}`, form: null, image: null, uploadAnimalId: null,
+      notice: items.length
+        ? `Open times in your district within ${windowMinutes} minutes. The vet must accept your request. Arrival time is not guaranteed.`
+        : `No matching vet has an open time in the next ${windowMinutes} minutes. No request was sent. Contact a local veterinarian directly.`,
+      actions: [
+        this.action("Back to visits", () => this.home("visits")),
+        this.action("Find a vet", async () => this.directory(await this.all<CareAnimal>("/animals"))),
+      ],
+      cards: items.map(slot => ({
+        id: slot.id, title: slot.vetName, lines: [slot.district, careTime(slot.startsAt), "Farm visit · BDT 0"],
+        actions: [this.action("জরুরি অনুরোধ · Request urgent visit", async () => {
+          this.form(`Urgent visit · ${patient} · ${slot.vetName} · ${careTime(slot.startsAt)} · BDT 0`, [
+            f("reason", "কারণ · Reason", "", "multiline"),
+            f("consent", CONSENT, "false", "check"),
+          ], async values => {
+            try {
+              await this.write("/appointments", {
+                animalId: animal.id, slotId: slot.id, mode: "visit", urgent: true,
+                reason: values.reason, consent: true, consentVersion: "care-v1",
+              });
+            } catch (error) {
+              if (!(error instanceof CareFailure) || error.status !== 409) throw error;
+              await this.urgentTimes(animal);
+              throw new Error("This time is no longer available. No request was sent. Check the updated times or contact a local veterinarian directly.");
+            }
+            await this.home("visits");
+          });
+        })],
+      })),
+    });
+    // Time itself changes which slots qualify, even if nobody edits the schedule.
+    this.watchList(() => this.urgentTimes(animal), true);
+  }
+
   private async bookingSlots(
     vetId: string,
     animals: CareAnimal[],
@@ -1549,13 +1655,14 @@ export class CareWorkspace {
     this.emit({
       section: null,
       title: ["সময় নির্বাচন · Available times", vetName].filter(Boolean).join(" · "),
+      notice: slots.items.length ? "" : "No open times. Choose another veterinarian or check again later.",
       uploadAnimalId: null,
       form: null,
       actions: [this.action("Back to workspace", () => this.home())],
       cards: slots.items.map((slot) => ({
         id: slot.id,
         title: careTime(slot.startsAt),
-        lines: ["30 minutes · No-charge pilot · BDT 0"],
+        lines: ["30 minutes · BDT 0", ...(appointment?.urgent ? ["Rescheduling changes this to a regular visit."] : [])],
         actions: [
           this.action(
             appointment ? "Reschedule here" : "Book this time",
@@ -1564,7 +1671,7 @@ export class CareWorkspace {
                 throw new Error("Register an active animal first.");
               this.form(
                 appointment
-                  ? `Reschedule · ${appointment.animal?.name ?? "Appointment"} · ${careTime(slot.startsAt)} (vet must accept again)`
+                  ? `Reschedule${appointment.urgent ? " as a regular visit" : ""} · ${appointment.animal?.name ?? "Appointment"} · ${careTime(slot.startsAt)} (vet must accept again)`
                   : `বুকিং · Book care · ${vetName ?? "Veterinarian"} · ${careTime(slot.startsAt)}`,
                 appointment
                   ? [f("consent", CONSENT, "false", "check")]
@@ -1627,13 +1734,20 @@ export class CareWorkspace {
       row.vetId === profile.userId &&
       profile.memberships.some((m) => m.role === "VET");
     const active = ["REQUESTED", "ACCEPTED"].includes(row.status);
+    const consent = row.consentActive !== false;
+    const expiredRequest = row.urgent && row.status === "REQUESTED" && Date.parse(row.endsAt) <= Date.now();
     const patient = row.animal ? `${row.animal.name} · ${row.animal.tag}` : "";
-    const visit = [patient, row.farmer?.displayName, careTime(row.startsAt)].filter(Boolean).join(" · ");
+    const visit = [patient, owner ? row.vetName : row.farmer?.displayName, careTime(row.startsAt)].filter(Boolean).join(" · ");
     return {
       id: row.id,
-      title: `ভিজিট · Appointment${patient ? " · " + patient : ""}`,
+      title: `${row.urgent ? "জরুরি ভিজিট · Urgent visit" : "ভিজিট · Appointment"}${patient ? " · " + patient : ""}`,
       lines: [
         row.status,
+        ...(!consent ? ["এই ভিজিটের অনুমতি নেই · Vet access for this appointment has ended."] : []),
+        ...(expiredRequest ? ["This time has passed without acceptance. Contact a local veterinarian directly."] : []),
+        ...(row.urgent && row.status === "REQUESTED" && owner && consent && !expiredRequest
+          ? ["Awaiting the vet’s acceptance. For immediate help contact a local veterinarian directly."] : []),
+        ...(owner && row.vetName ? [`পশু চিকিৎসক · ${row.vetName}`] : []),
         ...(row.farmer ? [row.farmer.displayName] : []),
         careTime(row.startsAt),
         `${row.mode} · ${row.reason}`,
@@ -1641,7 +1755,7 @@ export class CareWorkspace {
       ],
       actions: [
         this.action("Patient passport", () => this.passport(row.animalId)),
-        ...(profile.features?.consultationVideo && row.mode === "video" &&
+        ...(consent && profile.features?.consultationVideo && row.mode === "video" &&
           (owner || vet) && ["ACCEPTED", "IN_PROGRESS"].includes(row.status)
           ? [this.action("ভিডিওতে যোগ দিন · Join video consultation", () => this.joinVideo(row.id))]
           : []),
@@ -1663,7 +1777,7 @@ export class CareWorkspace {
               ),
             ]
           : []),
-        ...(owner
+        ...(owner && consent
           ? [
               this.action("Withdraw vet access", async () =>
                 this.form(
@@ -1694,7 +1808,7 @@ export class CareWorkspace {
             ]
           : []),
         ...(vet && row.status === "REQUESTED"
-          ? (["accept", "reject"] as const).map((decision) =>
+          ? (["accept", "reject"] as const).filter(decision => !expiredRequest || decision === "reject").map((decision) =>
               this.action(
                 decision === "accept"
                   ? "Accept appointment"
@@ -1844,38 +1958,51 @@ export class CareWorkspace {
       true,
     );
   }
-  private async schedule() {
-    const schedule = await this.request<{ version: number; items: CareSlot[] }>(
-      "/vets/me/availability",
+  private async schedule(after?: string) {
+    const endpoint = "/vets/me/availability";
+    const schedule = await this.request<{ version: number; items: CareSlot[]; nextAfter?: string }>(
+      endpoint + (after ? "?after=" + encodeURIComponent(after) : ""),
     );
-    this.form(
-      "সময় প্রকাশ · Publish 30-minute slots (next 90 days)",
-      [
-        f(
-          "startsAt",
-          "One UTC start per line, e.g. 2030-01-01T10:00:00Z. Replace open times; booked times stay reserved.",
-          schedule.items
-            .filter((s) => s.status === "OPEN")
-            .map((s) => s.startsAt)
-            .join("\n"),
-          "multiline",
-          true,
-        ),
+    const change = async (action: "add" | "withdraw", startsAt: string[]) => {
+      try {
+        await this.write(endpoint, { action, startsAt }, schedule.version, "PATCH");
+      } catch (error) {
+        if (!(error instanceof CareFailure) || error.status !== 409) throw error;
+        await this.schedule(after);
+        throw new Error("The schedule changed or these times overlap. Check the latest times before trying again.");
+      }
+      await this.schedule(action === "withdraw" ? after : undefined);
+    };
+    this.emit({
+      title: "আমার সময়সূচি · My availability", section: null, form: null, image: null, uploadAnimalId: null,
+      notice: schedule.items.length ? "" : "No upcoming times on this page.",
+      actions: [
+        this.action("Back to visits", () => this.home("visits")),
+        this.action("সময় যোগ করুন · Add visit times", async () => {
+          this.form("৩০ মিনিটের ভিজিট · Add 30-minute visits within 90 days", [
+            f("date", "তারিখ · Date (YYYY-MM-DD)", careDhakaDate(), "date"),
+            f("time", "শুরুর সময় · Bangladesh time (HH:MM)", "", "time"),
+            select("count", "পরপর ভিজিট · Consecutive visits",
+              Array.from({ length: 8 }, (_, i) => ({ value: String(i + 1), label: `${i + 1} · ${(i + 1) * 30} min` }))),
+            f("confirm", "Publish these times for farmers to book", "false", "check"),
+          ], async values => change("add", visitStartTimes(values.date!, values.time!, values.count!)));
+        }),
+        ...(after ? [this.action("First page", () => this.schedule())] : []),
+        ...(schedule.nextAfter ? [this.action("Next times", () => this.schedule(schedule.nextAfter))] : []),
       ],
-      async (v) => {
-        const startsAt = (v.startsAt ?? "")
-          .split("\n")
-          .map((s) => s.trim())
-          .filter(Boolean);
-        await this.write(
-          "/vets/me/availability",
-          { startsAt },
-          schedule.version,
-          "PUT",
-        );
-        await this.home();
-      },
-    );
+      cards: schedule.items.map(slot => ({
+        id: slot.id, title: careTime(slot.startsAt),
+        lines: [slot.status === "OPEN" ? "খালি · Open" : "সংরক্ষিত · Booked", "30 minutes"],
+        actions: slot.status === "OPEN" ? [
+          this.action("সময় সরান · Withdraw time", async () => {
+            this.form(`Withdraw · ${careTime(slot.startsAt)}`, [
+              f("confirm", "Remove only this open time", "false", "check"),
+            ], async () => change("withdraw", [slot.startsAt]));
+          }),
+        ] : [],
+      })),
+    });
+    this.watchList(() => this.schedule(after));
   }
   async registerPhone(token: string, spoken: boolean, projectId: string, previousHandle?: string) {
     return this.write<{ handle: string }>("/me/push-device", { token, spoken, enabled: true, projectId, previousHandle });
@@ -2378,6 +2505,42 @@ export class CareWorkspace {
     });
     this.watchList(() => this.areaWarnings());
   }
+  private async supportHistory(cursor = "") {
+    const page = await this.request<CarePage<SupportRequest>>(
+      "/me/support-requests?limit=25" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
+    );
+    this.returnTo = () => this.supportHistory(cursor);
+    this.emit({
+      section: null, title: "আমার সহায়তা অনুরোধ · My support requests",
+      uploadAnimalId: null, form: null, image: null,
+      notice: page.items.length ? "" : "এখনও কোনো অনুরোধ নেই · No support requests yet.",
+      actions: [
+        this.action("Back to workspace", () => this.home()),
+        this.action("সহায়তা চান · Request help", async () => this.form(
+          "পালিতো সহায়তা · Contact Palito support",
+          [
+            { ...f("message", "সমস্যা লিখুন · Describe the issue. Leave out passwords, codes and payment details.", "", "multiline"), maxLength: 2000 },
+            f("confirm", "পাঠাতে সম্মত · Share with Palito administrators for help. This is not emergency care.", "false", "check"),
+          ],
+          async values => {
+            await this.write("/me/support-requests", { message: values.message!.trim() });
+            this.emit({ form: null });
+            await this.supportHistory();
+          },
+        )),
+        ...(page.nextCursor ? [this.action("Older requests", () => this.supportHistory(page.nextCursor!))] : []),
+        ...(cursor ? [this.action("Latest requests", () => this.supportHistory())] : []),
+      ],
+      cards: page.items.map(row => ({
+        id: row.id, privateLines: true,
+        title: (row.answeredAt ? "উত্তর এসেছে · Answered" : "অপেক্ষমাণ · Awaiting reply") + " · " + row.id.slice(0, 8),
+        lines: [careTime(row.createdAt), row.message,
+          ...(row.answeredAt && row.reply ? ["Palito support · " + careTime(row.answeredAt), row.reply] : [])],
+        actions: [],
+      })),
+    });
+    this.watchList(() => this.supportHistory(cursor));
+  }
   async notifications(cursor = "", unreadOnly = false) {
     const page = await this.request<{
       items: CareNotification[];
@@ -2433,7 +2596,12 @@ export class CareWorkspace {
           `Category: ${item.category}`,
         ],
         actions:
-          item.linkKind === "outbreak" && this.view.profile?.features?.alerts
+          item.linkKind === "appointment"
+            ? [this.action("ভিজিট দেখুন · View visits", async () => {
+                if (!item.readAt) await this.write("/notifications/read", { ids: [item.id] });
+                await this.home("visits");
+              })]
+            : item.linkKind === "outbreak" && this.view.profile?.features?.alerts
             ? [
                 this.action("বিস্তারিত · View alerts", async () => {
                   if (!item.readAt)

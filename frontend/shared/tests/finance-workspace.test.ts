@@ -12,6 +12,7 @@ import {
 const farmerProfile = {
   userId: "farmer-1",
   displayName: "Rahim Farmer",
+  features: { financeSandbox: true },
   memberships: [] as { role: string }[],
 };
 
@@ -433,16 +434,35 @@ test("insurer reviews only scoped evidence, refers to an eligible vet and cannot
   assert.equal(workspace.view.evidence, null);
 });
 
-test("finance stays unavailable when the signed-in profile disables the sandbox", async () => {
-  const requests: string[] = [];
+for (const features of [undefined, {}, { financeSandbox: false }]) {
+  test(`finance stays unavailable without an explicit grant (${JSON.stringify(features)})`, async () => {
+    const requests: string[] = [];
+    const transport: CareTransport = async <T>(path: string) => {
+      requests.push(path);
+      return { ...farmerProfile, features } as T;
+    };
+    const workspace = new FinanceWorkspace(transport, () => "test-finance-key", () => {});
+    await workspace.act(() => workspace.open());
+    assert.deepEqual(requests, ["/me"]);
+    assert.equal(workspace.view.profile, null);
+    assert.deepEqual(workspace.view.actions, []);
+    assert.equal(workspace.view.disclosure, "");
+    assert.match(workspace.view.notice, /service is unavailable/);
+  });
+}
+
+test("finance clears records when access is removed during a read", async () => {
+  let enabled = true;
   const transport: CareTransport = async <T>(path: string) => {
-    requests.push(path);
-    return { ...farmerProfile, features: { financeSandbox: false } } as T;
+    if (path === "/me") return { ...farmerProfile, features: { financeSandbox: enabled } } as T;
+    enabled = false;
+    return { items: [] } as T;
   };
   const workspace = new FinanceWorkspace(transport, () => "test-finance-key", () => {});
   await workspace.act(() => workspace.open());
-  assert.deepEqual(requests, ["/me"]);
+  assert.equal(enabled, false);
   assert.equal(workspace.view.profile, null);
+  assert.deepEqual(workspace.view.cards, []);
   assert.deepEqual(workspace.view.actions, []);
   assert.equal(workspace.view.disclosure, "");
   assert.match(workspace.view.notice, /service is unavailable/);
