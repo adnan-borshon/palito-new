@@ -70,16 +70,18 @@ const metricIcons: Record<CareMetric["kind"], IconName> = {
   farm: "layout-dashboard", animal: "paw", visit: "calendar", request: "file-check",
 };
 export function WorkspaceOverview({ metrics }: { metrics: readonly CareMetric[] }) {
-  return <section aria-label="Care overview" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+  return <section aria-label="Care overview" className="grid grid-cols-2 gap-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3">
     {metrics.map(metric => <KpiCard key={metric.kind} label={metric.label} value={metric.value} icon={metricIcons[metric.kind]} />)}
   </section>;
 }
 
 export function WorkspaceActions({ actions, busy }: { actions: readonly CareAction[]; busy: boolean }) {
   return actions.length ? (
-    <div className="flex flex-wrap gap-3">
+    <div className={actions.length > 4
+      ? "grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3"
+      : "flex flex-wrap gap-3"}>
       {actions.map(action => (
-        <Button key={action.label} variant="secondary" className="min-h-11 whitespace-normal text-left" disabled={busy} onClick={action.run}>
+        <Button key={action.label} variant="secondary" className="min-h-11 min-w-0 whitespace-normal wrap-anywhere text-center" disabled={busy} onClick={action.run}>
           {action.label}
         </Button>
       ))}

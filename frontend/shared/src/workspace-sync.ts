@@ -1,6 +1,7 @@
 import type { CareTransport } from "./care.ts";
 
 export const WORKSPACE_SYNC_MS = 3_000;
+export const SYNC_PAUSED = "সংযোগ যাচাই হচ্ছে · Sync paused. Editing will resume when Palito reconnects.";
 const FULL_REFRESH_MS = 30_000;
 type Workspace = "care" | "finance" | "operations";
 
@@ -15,6 +16,7 @@ interface PollOptions {
   userId: string;
   refresh: () => Promise<boolean>;
   clear: (reload: boolean) => void;
+  connection?: (paused: boolean) => void;
   force?: boolean;
 }
 
@@ -33,24 +35,29 @@ export class WorkspaceSync {
     this.transport = transport;
   }
 
-  reset() {
+  disconnect() {
     this.pending?.abort();
     this.pending = undefined;
-    this.access = undefined;
     this.revision = undefined;
+  }
+
+  reset() {
+    this.disconnect();
+    this.access = undefined;
     this.lastRefresh = 0;
     this.retryAt = 0;
     this.failures = 0;
   }
 
-  async poll({ workspace, userId, refresh, clear, force }: PollOptions) {
+  async poll({ workspace, userId, refresh, clear, connection, force }: PollOptions) {
     if (this.pending || (!force && Date.now() < this.retryAt)) return;
     const pending = new AbortController();
     this.pending = pending;
     const timeout = setTimeout(() => pending.abort(), 6_000);
     try {
       const result = await this.transport<Revision>("/sync/revisions?workspace=" + workspace, { signal: pending.signal });
-      if (this.pending !== pending || pending.signal.aborted) return;
+      if (this.pending !== pending) return;
+      if (pending.signal.aborted) throw new Error("Connection check timed out");
       if (typeof result.userId !== "string" || typeof result.revision !== "string" || typeof result.access !== "string") {
         throw new Error("Invalid workspace revision");
       }
@@ -59,6 +66,7 @@ export class WorkspaceSync {
         return;
       }
       this.access = result.access;
+      connection?.(false);
       this.failures = 0;
       this.retryAt = 0;
       // Read the revision before reloading. A commit while loading must still
@@ -78,6 +86,8 @@ export class WorkspaceSync {
         clear(false);
         return;
       }
+      this.revision = undefined;
+      connection?.(true);
       this.failures++;
       const delay = status === 429 ? 30_000 : Math.min(15_000, WORKSPACE_SYNC_MS * 2 ** (this.failures - 1));
       this.retryAt = Date.now() + delay;

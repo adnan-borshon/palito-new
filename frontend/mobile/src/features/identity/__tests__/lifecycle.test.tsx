@@ -24,6 +24,19 @@ test('disabled native route does not initialize Firebase or expose cached profil
  process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED='false';await render(<DisabledIdentity/>);expect(screen.getByText('Native sign-in requires a configured development build.')).toBeTruthy();expect(globalThis.fetch).not.toHaveBeenCalled();
 });
 
+test('a failed session check can be retried without a new SMS or exposing a cached account', async () => {
+  jest.mocked(globalThis.fetch).mockRejectedValueOnce(new Error('Offline'));
+  await render(<Identity />);
+  const retry = await screen.findByText(/Retry connection/);
+  expect(screen.queryByLabelText('Phone')).toBeNull();
+  expect(screen.queryByText('Account security')).toBeNull();
+  await fireEvent.press(retry);
+  await screen.findByText('স্বাগতম · Alice');
+  expect(screen.getByText('Account security')).toBeTruthy();
+  expect(screen.queryByText(/Retry connection/)).toBeNull();
+  expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+});
+
 test.each(['login', 'signup', 'activate'] as const)('phone %s uses the correct account flow', async (mode) => {
   mockAuth.currentUser = null;
   const user = { uid: 'alice', getIdToken: async () => 'synthetic-token' };
@@ -37,6 +50,7 @@ test.each(['login', 'signup', 'activate'] as const)('phone %s uses the correct a
   jest.mocked(signInWithPhoneNumber).mockResolvedValueOnce(confirmation);
 
   await render(<Identity />);
+  expect(screen.queryByText('Account security')).toBeNull();
   expect(screen.queryByLabelText('Name')).toBeNull();
   if (mode === 'signup') {
     await fireEvent.press(screen.getByText(/Create account/));
@@ -51,6 +65,7 @@ test.each(['login', 'signup', 'activate'] as const)('phone %s uses the correct a
   await fireEvent.press(screen.getByText(/Send code/));
   await fireEvent.changeText(await screen.findByLabelText('Code'), '৯৮৭৬৫৪');
   expect(screen.queryByLabelText('Phone')).toBeNull();
+  expect(screen.queryByText(/Create account/)).toBeNull();
   expect(screen.getByText('কোড পাঠানো হয়েছে · Code sent to +8801700000001')).toBeTruthy();
   expect(jest.mocked(signInWithPhoneNumber).mock.lastCall?.[1]).toBe('+8801700000001');
   await fireEvent.press(screen.getByText(/Verify$/));

@@ -30,6 +30,7 @@ function createFixture() {
       body: request?.body,
     });
     if (path === "/me") return profile as T;
+    if (path.startsWith("/sync/revisions")) return { userId: profile.userId, access: "owner", revision: "1" } as T;
     if (path === "/me/wallet") {
       return {
         accountCode: `USER_WALLET:${profile.userId}`,
@@ -156,6 +157,14 @@ test("FinanceWorkspace shows non-withdrawable sandbox disclosure, quotes & submi
     confirm: "true",
   };
   const dismissed = fx.view.form.id;
+  fx.workspace.disconnect();
+  const before = fx.calls.length;
+  await fx.workspace.submit(formValues, dismissed);
+  assert.equal(fx.calls.length, before);
+  assert.equal(fx.view.paused, true);
+  await fx.workspace.sync(true);
+  assert.equal(fx.view.paused, false);
+  assert.equal(fx.view.form?.id, dismissed);
   fx.workspace.dismiss();
   animalCard.actions.find((a) => a.label === "Request loan quote")!.run();
   await new Promise((r) => setImmediate(r));

@@ -6,6 +6,7 @@ import {
   type CareField,
   type CarePage,
 } from "./care.ts";
+import { farmerPhone, invalidFarmerPhone } from "./farmer-auth.ts";
 
 type AdminSection = "overview" | "users" | "content" | "audit" | "reports";
 const sections: { id: AdminSection; label: string }[] = [
@@ -20,7 +21,16 @@ type Content = {
   id: string; slug: string; titleBn: string; titleEn: string;
   bodyBn: string; bodyEn: string; category: string; status: string; version: number;
 };
-type Organization = { id: string; name: string; kind: string };
+const staffRoles = { PLATFORM: "ADMIN", BANK: "BANK_STAFF", INSURER: "INSURER_STAFF", CLINIC: "VET" } as const;
+type Organization = { id: string; name: string; kind: keyof typeof staffRoles };
+type PendingFarmer = { id: string; displayName: string; phoneEnding: string };
+type Activation = PendingFarmer & {
+  userId: string; caseReference: string; status: string; requestedByYou: boolean; expiresAt: string;
+};
+const activationPath = "/staff/farmer-activations";
+const unlinkedPath = "/staff/unlinked-farmers";
+const checked = (label: string): CareField => ({ key: "confirm", label, value: "false", type: "check" });
+const subject = (account: PendingFarmer) => `${account.displayName} · Phone ending ${account.phoneEnding}`;
 type StaffMember = { id: string; role: string; status: string; user: UserSummary & { vetCredential: { status: string } | null } };
 type Recovery = { id: string; kind: string; user: { displayName: string } };
 type Audit = { id: string; action: string; actorKind: string; targetKind: string; createdAt: string };
@@ -146,6 +156,7 @@ export class AdminWorkspace extends CareWorkspace {
         ...sections.map((entry) => this.action(entry.label, () => this.openPage(entry.id))),
         ...(section === "users" ? [
           this.action("সংগঠন · Staff organizations", () => this.organizations()),
+          this.action("Farmer account activation", () => this.activations()),
           this.action("অ্যাকাউন্ট পুনরুদ্ধার · Recovery review", () => this.recovery()),
         ] : []),
         ...(section === "content" ? [this.action("নতুন খসড়া · New draft", async () => this.editContent())] : []),
@@ -162,6 +173,81 @@ export class AdminWorkspace extends CareWorkspace {
         await reload();
       });
     });
+  }
+
+  private showCode(label: string, value: string, expiresAt: string, back: () => Promise<void>) {
+    // Keep one-time credentials out of the cards and voice readback.
+    this.emit({
+      section: null, title: "Share privately with the verified recipient", cards: [],
+      privateCode: { label, value, expiresAt: careTime(expiresAt) },
+      actions: [this.action("Back to review", async () => {
+        this.hidePrivateCode();
+        await back();
+      })],
+    });
+  }
+
+  private async activations() {
+    const { farmers, requests } = await this.authenticated(async (read, profile) => {
+      if (!profile.memberships.some(member => member.role === "ADMIN")) throw new CareFailure(403);
+      const farmers = await read<PendingFarmer[]>(unlinkedPath);
+      const requests = await read<Activation[]>(activationPath);
+      return { farmers, requests };
+    });
+    const open = new Set(requests.filter(row => ["PENDING", "APPROVED"].includes(row.status)).map(row => row.userId));
+    this.emit({
+      section: null, title: "Farmer account activation",
+      actions: [
+        this.action("Back to users", () => this.openPage("users")),
+        this.action("Reserve farmer account", async () => {
+          this.form("Reserve a verified farmer account", [
+            { key: "displayName", label: "Farmer name", value: "", maxLength: 120 },
+            { key: "phone", label: "Registered phone (+880)", value: "", maxLength: 24 },
+            checked("I verified ownership and checked the registered phone through support."),
+          ], async values => {
+            const phone = farmerPhone(values.phone);
+            if (!phone) throw new Error(invalidFarmerPhone);
+            await this.write(unlinkedPath, { displayName: values.displayName.trim(), phone, locale: "bn" });
+            await this.activations();
+          });
+        }),
+      ],
+      cards: [
+        ...requests.map(row => ({
+          id: row.id, title: subject(row),
+          lines: [`${row.caseReference} · ${row.status}`, `Expiry · ${careTime(row.expiresAt)}`,
+            ...(row.status === "PENDING" && row.requestedByYou ? ["A second administrator must review your request."] : [])],
+          actions: [
+            ...(row.status === "PENDING" && !row.requestedByYou ? [this.action("Approve farmer activation", async () => {
+              this.form(`Approve · ${subject(row)} · ${row.caseReference}`, [
+                checked("I checked the support case and verified this farmer's identity and phone."),
+              ], async () => {
+                const result = await this.write<{ activationCode: string; expiresAt: string }>(`${activationPath}/${row.id}/approve`);
+                this.showCode(`Farmer activation · ${subject(row)} · ${row.caseReference}`, result.activationCode,
+                  result.expiresAt, () => this.activations());
+              });
+            })] : []),
+            ...(["PENDING", "APPROVED"].includes(row.status) ? [this.confirmAction("Cancel farmer activation",
+              `${activationPath}/${row.id}/cancel`, {}, () => this.activations(), `${subject(row)} · ${row.caseReference}`)] : []),
+          ],
+        })),
+        ...farmers.filter(farmer => !open.has(farmer.id)).map(farmer => ({
+          id: farmer.id, title: subject(farmer), lines: [`Pending account · #${farmer.id.slice(-8)}`],
+          actions: [this.action("Request farmer activation", async () => {
+            this.form(`Request activation · ${subject(farmer)} · #${farmer.id.slice(-8)}`, [
+              { key: "reference", label: "Support case reference", value: "", maxLength: 64 },
+              checked("I checked the account and registered phone. Another administrator must approve."),
+            ], async values => {
+              const caseReference = values.reference.trim();
+              if (!/^[A-Za-z0-9._-]{3,64}$/.test(caseReference)) throw new Error("Use 3–64 letters, digits, dots, underscores or hyphens.");
+              await this.write(activationPath, { userId: farmer.id, caseReference });
+              await this.activations();
+            });
+          })],
+        })),
+      ],
+    });
+    this.watchList(() => this.activations());
   }
 
   private async organizations() {
@@ -197,7 +283,25 @@ export class AdminWorkspace extends CareWorkspace {
     this.emit({
       section: null,
       title: organization.name,
-      actions: [this.action("Back to organizations", () => this.organizations())],
+      actions: [
+        this.action("Back to organizations", () => this.organizations()),
+        this.action("Invite staff", async () => {
+          const role = staffRoles[organization.kind];
+          if (!role) throw new CareFailure(400);
+          this.form(`Invite · ${organization.name} · ${role}`, [
+            { key: "email", label: "Invitee email", value: "", maxLength: 254 },
+            checked("I checked the organization, role and recipient email."),
+          ], async values => {
+            const email = values.email.trim().toLowerCase();
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address.");
+            const result = await this.write<{ invitationToken: string; expiresAt: string }>("/staff/invitations", {
+              email, role, organizationId: organization.id,
+            });
+            this.showCode(`Invitation · ${email} · ${organization.name} · ${role}`, result.invitationToken,
+              result.expiresAt, () => this.members(organization));
+          });
+        }),
+      ],
       cards: members.map((member) => ({
         id: member.id,
         title: member.user.displayName,

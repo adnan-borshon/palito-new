@@ -9,7 +9,8 @@ export class IdentityRequestError extends Error {
 export async function api(path: string, init: RequestInit = {}) {
   const response = await fetch(`/api/v1${path}`, {
     ...init,
-    credentials: 'same-origin',
+    // The account guard rejects a bearer credential mixed with a session cookie.
+    credentials: init.credentials === 'omit' ? 'omit' : 'same-origin',
     cache: 'no-store',
   });
   if (!response.ok) {

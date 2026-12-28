@@ -223,6 +223,29 @@ test("native administration hides operational actions without an administrator s
   );
 });
 
+test("a failed sync locks native edits until the same account reconnects", async () => {
+  jest.useFakeTimers();
+  try {
+    const view = await render(<CareScreen />);
+    await screen.findByText("Farmer");
+    await fireEvent.press(screen.getByText("খামার যোগ · Add farm"));
+    const label = "খামারের নাম · Farm name";
+    await fireEvent.changeText(screen.getByLabelText(label), "Unsubmitted name");
+    jest.mocked(globalThis.fetch).mockRejectedValueOnce(new Error("Network unavailable"));
+    await act(() => jest.advanceTimersByTimeAsync(3_000));
+    expect(screen.getByText(/Sync paused/)).toBeTruthy();
+    expect(screen.getByLabelText(label).props.editable).toBe(false);
+    await act(() => jest.advanceTimersByTimeAsync(3_000));
+    expect(screen.queryByText(/Sync paused/)).toBeNull();
+    expect(screen.getByLabelText(label).props.editable).toBe(true);
+    expect(screen.getByLabelText(label).props.value).toBe("Unsubmitted name");
+    expect(writes).toHaveLength(0);
+    await view.unmount();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test("native foreground polling refreshes a remotely created farm", async () => {
   jest.useFakeTimers();
   try {

@@ -16,6 +16,9 @@ class AcceptDto {
 class MembershipDto { @IsIn(['SUSPENDED','REVOKED']) status!: 'SUSPENDED'|'REVOKED'; }
 class StatusDto { @IsIn(['ACTIVE','SUSPENDED']) status!: 'ACTIVE'|'SUSPENDED'; }
 class ContactDto { @IsString() @Length(1,12000) idToken!: string; }
+class CheckContactDto extends ContactDto {
+  @IsOptional() @Matches(/^\+8801[3-9]\d{8}$/) newPhone?: string;
+}
 class PublicRecoveryDto { @IsEmail() @MaxLength(254) email!: string; }
 class CredentialDto { @IsIn(['VERIFIED','REJECTED','REVOKED']) status!: 'VERIFIED'|'REJECTED'|'REVOKED'; }
 class RecoveryDto { @IsIn(['PHONE_CHANGE','LOST_FACTOR']) kind!: 'PHONE_CHANGE'|'LOST_FACTOR'; }
@@ -90,6 +93,23 @@ export class StaffController {
       return {status:body.decision};
     });
   }
+  @Post('me/contact-check')
+  async checkContact(@Req() req: AuthRequest, @Body() body: CheckContactDto) {
+    const identity = await this.firebase.verify(body.idToken);
+    if (identity.uid !== req.principal.firebaseUid || identity.firebase.sign_in_provider !== 'phone' ||
+        !identity.phone_number) throw new ForbiddenException();
+    await this.accounts.stepUp(identity);
+    const current = await this.db.prisma.user.findFirst({
+      where: { id: req.principal.userId, firebaseUid: identity.uid, status: 'ACTIVE', phoneE164: identity.phone_number },
+      select: { id: true },
+    });
+    if (!current) throw new ForbiddenException();
+    if (body.newPhone && await this.db.prisma.user.findFirst({
+      where: { phoneE164: body.newPhone }, select: { id: true },
+    })) throw new ConflictException();
+    return { verified: true };
+  }
+
   @Post('me/verified-contact') async contact(@Req() req:AuthRequest,@Body() body:ContactDto) {
     const identity=await this.firebase.verify(body.idToken);recent(identity);
     if(identity.uid!==req.principal.firebaseUid || !identity.phone_number || !/^\+8801[3-9]\d{8}$/.test(identity.phone_number)) throw new ForbiddenException();
@@ -97,6 +117,7 @@ export class StaffController {
     await this.db.prisma.$transaction(async tx=>{
       await tx.user.update({where:{id:req.principal.userId},data:{phoneE164:identity.phone_number!,tokensRevokedAfter:new Date()}});
       await tx.webSession.updateMany({where:{firebaseUid:identity.uid,revokedAt:null},data:{revokedAt:new Date()}});
+      await tx.pushDevice.deleteMany({where:{userId:req.principal.userId}});
       await tx.identityAudit.create({data:{actorId:req.principal.userId,subjectId:req.principal.userId,action:'VERIFIED_CONTACT_CHANGED'}});
     });
     await this.firebase.revoke(identity.uid);

@@ -1,16 +1,84 @@
-import {useState,useRef} from 'react';
-import {Button,Text,TextInput,ScrollView} from 'react-native';
-import {getAuth,verifyPhoneNumber,PhoneAuthProvider,updatePhoneNumber,signOut} from '@react-native-firebase/auth';
-export default function AccountSecurity(){
- const [phone,setPhone]=useState('');const [code,setCode]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);const verification=useRef('');
- async function post(path:string,body:unknown){const origin=process.env.EXPO_PUBLIC_PALITO_API_ORIGIN;const user=getAuth().currentUser;if(!origin||!origin.startsWith('https://')||new URL(origin).origin!==origin||!user)throw new Error('Sign in');const response=await fetch(`${origin}/api/v1${path}`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${await user.getIdToken(true)}`},body:JSON.stringify(body)});if(!response.ok)throw new Error('Request failed');return response.json();}
- async function act(work:()=>Promise<void>){setBusy(true);setMessage('');try{await work();}catch{setMessage('Action failed. Sign in again recently. Staff must use password and MFA.');}finally{setBusy(false);}}
- if(process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED!=='true')return <Text>Native Firebase is not configured.</Text>;
- return <ScrollView contentContainerStyle={{padding:24,gap:16}}><Text accessibilityRole="header">Account security</Text><Text>Sign in recently before changing your verified phone. A different Firebase UID cannot take over this account.</Text>
- <TextInput accessibilityLabel="New phone" placeholder="+880" value={phone} onChangeText={setPhone} keyboardType="phone-pad"/>
- <Button title="Verify new phone (consent to SMS)" disabled={busy} onPress={()=>void act(async()=>{if(!/^\+8801[3-9]\d{8}$/.test(phone))throw new Error('Invalid phone');const snapshot=await verifyPhoneNumber(getAuth(),phone);verification.current=snapshot.verificationId;setMessage('Enter the SMS code.');})}/>
- <TextInput accessibilityLabel="SMS code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6}/>
- <Button title="Confirm phone change" disabled={busy} onPress={()=>void act(async()=>{const auth=getAuth();try{if(!auth.currentUser)throw new Error('Sign in');await updatePhoneNumber(auth.currentUser,PhoneAuthProvider.credential(verification.current,code));await post('/me/verified-contact',{idToken:await auth.currentUser.getIdToken(true)});setCode('');setPhone('');setMessage('Contact updated. Sign in again.');}finally{await signOut(auth);}})}/>
- <Button title="Sign out all devices" disabled={busy} onPress={()=>void act(async()=>{const auth=getAuth();try{if(!auth.currentUser)throw new Error('Sign in');await post('/sessions/revoke-all',{idToken:await auth.currentUser.getIdToken(true)});setMessage('All sessions revoked.');}finally{await signOut(auth);}})}/>
- <Button title="Request assisted recovery" disabled={busy} onPress={()=>void act(async()=>{await post('/me/recovery-requests',{kind:'PHONE_CHANGE'});setMessage('Request queued for administrator identity verification.');})}/><Text accessibilityRole="alert">{busy?'Please wait…':message}</Text></ScrollView>;
+import { useState } from "react";
+import { Link } from "expo-router";
+import { ScrollView, StyleSheet, Text, TextInput } from "react-native";
+import { IdentityAction } from "./identity-action";
+import { getAuth, verifyPhoneNumber, PhoneAuthProvider, updatePhoneNumber, signOut } from "@react-native-firebase/auth";
+import { AccountJourney, accountControls, accountLabels, accountView, type AccountProvider } from "@palito/shared/account-security";
+import { colors } from "@/theme";
+
+function accountProvider(): AccountProvider {
+  const uid = getAuth().currentUser?.uid;
+  function current() {
+    const user = getAuth().currentUser;
+    if (!user || user.uid !== uid) throw new Error("Sign in");
+    return user;
+  }
+  async function post(path: string, body: object = {}, proof = true) {
+    const origin = process.env.EXPO_PUBLIC_PALITO_API_ORIGIN;
+    if (!origin || !origin.startsWith("https://") || new URL(origin).origin !== origin) throw new Error("Configure HTTPS API");
+    const idToken = await current().getIdToken(true);
+    const response = await fetch(`${origin}/api/v1${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+      body: JSON.stringify(proof ? { ...body, idToken } : body),
+    });
+    if (!response.ok) throw Object.assign(new Error("Request failed"), { status: response.status });
+    current();
+  }
+  return {
+    check: newPhone => post("/me/contact-check", { newPhone }),
+    async begin(phone) {
+      current();
+      const snapshot = await verifyPhoneNumber(getAuth(), phone);
+      current();
+      return async code => {
+        await updatePhoneNumber(current(), PhoneAuthProvider.credential(snapshot.verificationId, code));
+      };
+    },
+    sync: () => post("/me/verified-contact"),
+    revoke: () => post("/sessions/revoke-all"),
+    recover: () => post("/me/recovery-requests", { kind: "PHONE_CHANGE" }, false),
+    async clear() {
+      if (getAuth().currentUser?.uid === uid) await signOut(getAuth());
+    },
+  };
 }
+
+export default function AccountSecurity() {
+  const [view, setView] = useState(accountView);
+  const [journey] = useState(() => new AccountJourney(accountProvider(), setView));
+  const { step, busy } = view;
+  const { field, otp, prompt, submit } = accountControls(view);
+  return (
+    <ScrollView key={step} contentContainerStyle={styles.page} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
+      {step === "home" && !busy && <Link href="/identity" replace style={styles.link}>পালিতো · Back to account</Link>}
+      <Text accessibilityRole="header" style={styles.title}>{accountLabels[step]}</Text>
+      {step === "home" && <>
+        <Text style={styles.copy}>Sign in recently to change your phone. Staff must use password and MFA for sensitive actions.</Text>
+        <IdentityAction title="Change phone number" disabled={busy} onPress={() => journey.choose("phone")} />
+        <IdentityAction title="Sign out all devices" disabled={busy} onPress={() => journey.choose("revoke")} />
+        <IdentityAction title="Request assisted recovery" disabled={busy} onPress={() => journey.choose("recover")} />
+      </>}
+      {prompt ? <Text style={styles.copy}>{prompt}</Text> : null}
+      <Text accessibilityRole="alert" style={styles.copy}>{busy ? "অপেক্ষা করুন · Please wait…" : view.message}</Text>
+      {field && <>
+        <Text style={styles.copy}>{field}</Text>
+        <TextInput key={step} style={styles.input} editable={!busy} accessibilityLabel={field}
+          value={view.input} onChangeText={value => journey.input(value)}
+          keyboardType={otp ? "number-pad" : "phone-pad"} maxLength={otp ? 6 : 24} />
+      </>}
+      {submit && <IdentityAction primary title={submit} disabled={busy} onPress={() => void journey.submit()} />}
+      {!["home", "done", "sync"].includes(step) &&
+        <IdentityAction title="Cancel" disabled={busy} onPress={() => void journey.cancel()} />}
+      {step === "done" && <Link replace href="/identity" style={styles.link}>Back to sign-in</Link>}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flexGrow: 1, padding: 24, gap: 16, backgroundColor: colors.background },
+  title: { fontSize: 24, fontWeight: "700", color: colors.brandDark },
+  copy: { fontSize: 16, color: "#182e21" },
+  input: { minHeight: 48, padding: 12, fontSize: 16, color: "#182e21", backgroundColor: "white", borderColor: "#557567", borderWidth: 1, borderRadius: 10 },
+  link: { minHeight: 48, padding: 12, fontSize: 16, color: colors.brandDark },
+});

@@ -46,7 +46,7 @@ try {
       "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--allow-loopback-in-peer-connection",
     ] : [],
   });
-  for (const width of [375, 1366]) {
+  for (const width of [320, 375, 1366]) {
     const page = await browser.newPage({ viewport: { width, height: 820 } });
     page.setDefaultTimeout(30000);
     const errors = [];
@@ -57,6 +57,7 @@ try {
     const mediaRoom = randomUUID();
     let advisoryStatus;
     let advisorySubmissions = 0;
+    let disconnected = false;
     const farmUpdates = [];
     const advisory = () => ({
       id: "advisory", status: advisoryStatus, createdAt: "2026-12-15T03:00:00Z",
@@ -69,6 +70,7 @@ try {
       if (url.origin === mediaOrigin) return route.continue();
       if (url.origin !== origin) return route.abort();
       if (!url.pathname.startsWith("/api/v1/")) return route.continue();
+      if (disconnected) return route.abort("internetdisconnected");
       if (url.pathname === "/api/v1/farms/second-farm" && route.request().method() === "PATCH") {
         farmUpdates.push(route.request().postDataJSON());
         return route.fulfill({ json: { id: "second-farm", version: 3 } });
@@ -183,16 +185,72 @@ try {
       };
     });
     const click = (name) => page.getByRole("button", { name }).first().click();
-    const fits = async () =>
-      assert.ok(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-        "Overflow at " + width + " " + page.url(),
-      );
+    const fits = async () => {
+      const problems = await page.evaluate(async () => {
+        await document.fonts.ready;
+        const issues = [];
+        if (document.documentElement.scrollWidth > innerWidth) issues.push("Document overflow");
+        for (const el of document.querySelectorAll("button, a[href], input, select, textarea, [role=tab]")) {
+          const rect = el.getBoundingClientRect();
+          if (!rect.width || !rect.height || getComputedStyle(el).visibility === "hidden") continue;
+          const description = el.getAttribute("aria-label") || el.innerText || el.name || el.id || el.tagName;
+          if (rect.left < -1 || rect.right > innerWidth + 1)
+            issues.push("Clipped control " + description);
+          if (!el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby") &&
+              !el.innerText?.trim() && !el.labels?.length && !el.querySelector("img[alt]"))
+            issues.push("Unlabelled " + description);
+          if (el.closest(".identity-controls") && el.type !== "checkbox" && rect.height < 43.9)
+            issues.push("Small target " + description);
+        }
+        return issues;
+      });
+      assert.deepEqual(problems, [], "Control checks at " + width + " " + page.url() + " " + problems.join(", "));
+    };
     for (const path of ["/demo", "/pilot-demo", "/farmer/home"]) {
       assert.equal((await page.request.get(origin + path)).status(), 404);
     }
+    const signedOut = route => route.fulfill({ status: 401, json: {} });
+    await page.route("**/api/v1/me", signedOut);
+    await page.goto(origin + "/identity");
+    await page.getByLabel(/ফোন · Phone/).waitFor();
+    assert.equal(await page.getByRole("link", { name: "Account security" }).count(), 0);
+    await fits();
+    await click(/Create account/);
+    await page.getByLabel(/নাম · Name/).fill("Identity check");
+    await fits();
+    await click(/Activate existing account/);
+    await page.getByLabel(/Activation code/).waitFor();
+    assert.equal(await page.getByLabel(/নাম · Name/).count(), 0);
+    await page.getByLabel(/ফোন · Phone/).fill("123");
+    await page.getByRole("checkbox").check();
+    assert.ok(await page.getByRole("button", { name: /Send code/ }).isDisabled());
+    await fits();
+    await click(/সাইন ইন · Sign in/);
+    await page.getByLabel(/ফোন · Phone/).press("Enter");
+    await page.getByRole("status").filter({ hasText: /Bangladesh/ }).waitFor();
+    await page.getByRole("link", { name: /Staff invitation/ }).click();
+    await page.getByLabel("Password", { exact: true }).waitFor();
+    await fits();
+    await click(/Get help signing in/);
+    await page.getByRole("heading", { name: /Recover staff/ }).waitFor();
+    assert.equal(await page.getByLabel("Password", { exact: true }).count(), 0);
+    await fits();
+    await click(/Back to sign-in/);
+    await click(/I have a new invitation/);
+    await page.getByRole("heading", { name: /Create an invited/ }).waitFor();
+    await fits();
+    await page.unroute("**/api/v1/me", signedOut);
+    await page.goto(origin + "/identity");
+    await page.getByRole("link", { name: "Account security" }).click();
+    await click(/Verify existing phone/);
+    await page.getByLabel("Existing phone").waitFor();
+    await fits();
+    await click(/Cancel/);
+    await click(/Request assisted phone recovery/);
+    await page.getByRole("button", { name: "Send recovery request" }).waitFor();
+    await fits();
+    await click(/Cancel/);
+    await page.getByRole("button", { name: /Verify existing phone/ }).waitFor();
     const care = async () => {
       const res = await page.goto(origin + "/care");
       assert.match(res.headers()["permissions-policy"], /microphone=\(self\)/);
@@ -214,6 +272,17 @@ try {
     const farmName = page.getByRole("textbox", { name: /Farm name/ });
     await editFarm.nth(0).click();
     await farmName.fill("First farm draft");
+    disconnected = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await page.getByRole("alert").filter({ hasText: "Sync paused" }).waitFor();
+    assert.equal(await farmName.isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: /সংরক্ষণ · Save/ }).isDisabled(), true);
+    disconnected = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.getByRole("alert").filter({ hasText: "Sync paused" }).waitFor({ state: "hidden" });
+    assert.equal(await farmName.inputValue(), "First farm draft");
+    assert.equal(await farmName.isEditable(), true);
+    assert.deepEqual(farmUpdates, []);
     assert.equal(await editFarm.nth(1).isDisabled(), true);
     await click(/Close form/);
     await editFarm.nth(1).click();
@@ -343,7 +412,7 @@ try {
 
     assert.deepEqual(errors, []);
     await page.close();
-    console.log("Passed route isolation, safe farm edits, advisory sync, vet controls and organization switching at width", width);
+    console.log("Passed identity flows, control layout and labels, route isolation, farm edits, advisory sync, vet controls and organization switching at width", width);
   }
 } finally {
   await browser?.close();

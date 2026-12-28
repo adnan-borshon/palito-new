@@ -64,7 +64,26 @@ export async function browserJourney(vet?:import('./care-browser.scenario.js').B
   page.off('request', trackOnboarding);
   assert.deepEqual(repeatedPaths, []);
   assert.ok(activation, 'The emulator suite must supply an approved activation');
-  await page.getByRole('button',{name:/Sign out/}).click();
+  await page.getByRole('link',{name:'Account security',exact:true}).click();
+  await page.getByRole('button',{name:'Verify existing phone'}).click();
+  const enterChallenge = async (label: string, phone: string) => {
+    await page.getByLabel(label, { exact: true }).fill(phone);
+    const sent = page.waitForResponse(r => r.url().includes('accounts:sendVerificationCode') && r.ok());
+    await page.getByRole('button',{name:'Send verification code'}).click();
+    const { sessionInfo } = await (await sent).json();
+    const sms = await (await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/emulator/v1/projects/demo-palito/verificationCodes`)).json();
+    const code = sms.verificationCodes.find((entry: { sessionInfo: string }) => entry.sessionInfo === sessionInfo).code;
+    await page.getByLabel('SMS code',{exact:true}).fill(code);
+    assert.equal(await page.getByLabel(label, { exact: true }).count(), 0);
+  };
+  await enterChallenge('Existing phone', '০১৭০০০০০০২১');
+  await page.getByRole('button',{name:'Confirm existing identity'}).click();
+  await page.getByRole('button',{name:'Change phone number'}).click();
+  await enterChallenge('New phone', '০১৭০০০০০০৮৯');
+  await page.getByRole('button',{name:'Confirm phone change and revoke sessions'}).click();
+  await page.getByText('Contact updated. All devices must sign in again.',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(async()=> (await fetch('/api/v1/me')).status),401);
+  await page.goto('http://localhost:3000/identity');
   await page.getByRole('button',{name:/Activate existing account/}).click();
   await page.getByLabel(/Activation code/).fill(activation.activationCode);
   await page.getByLabel('ফোন · Phone (+880)',{exact:true}).fill(activation.phone);

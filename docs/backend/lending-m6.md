@@ -5,7 +5,7 @@ M6 delivers the explicitly opt-in livestock lending, collateral reservation, sim
 ## Explicit sandbox gate and policy boundary
 
 - All M6 routes fail closed with `503 Service Unavailable` unless `FINANCE_SANDBOX_ENABLED=true`.
-- Production configuration (`NODE_ENV=production`) strictly forbids `FINANCE_SANDBOX_ENABLED=true`, `PAYMENT_PROVIDER=sandbox`, and `SANDBOX_WEBHOOK_SECRET` (enforced by `loadConfig` in `backend/src/platform/config.ts`).
+- The production tier (`DEPLOYMENT_TIER=production`) forbids `FINANCE_SANDBOX_ENABLED=true`, `PAYMENT_PROVIDER=sandbox` and `SANDBOX_WEBHOOK_SECRET`.
 - `GET /me/wallet` explicitly returns `sandboxMode: true`, `withdrawable: false`, and a disclosure banner stating that balances are sandbox ledger projections only and no real-money disbursement, withdrawal, or live payment settlement is active.
 - Financial amounts use PostgreSQL `BIGINT` minor units (`poisha`, 100 poisha = BDT 1) serialized as canonical positive integer strings, using exact BigInt arithmetic (`maxLoanCap70`, `buildInstallmentSchedule`, `allocateRepayment`) in `backend/src/finance/lending-math.ts`.
 - Draft sandbox lending policy (`termVersion: "sandbox-v1"`): `annualRateBps = 0`, `feeMinor = 0`, 1–24 calendar-month UTC installments (`addCalendarMonthsUtc` with month-end clamping), exact integer remainder assigned to the final installment, FIFO allocation across open installments, and manual `BANK_STAFF` grace extensions (`1..90` days). Production interest rates, fees, rounding, and partner credit rules remain gated by B08–B10 in [decisions](decisions.md).
@@ -22,7 +22,12 @@ M6 delivers the explicitly opt-in livestock lending, collateral reservation, sim
 
 | Method / path | Scope / headers | Purpose |
 |---|---|---|
-| `POST /valuations` | `BANK_STAFF` + `Idempotency-Key` | Draft valuation (`DRAFT`) |
+| `GET /banks` | Authenticated account | Choose an active bank by name |
+| `POST /valuation-requests` | Current owner + `Idempotency-Key` | Authorize one assessment with `animalId`, `bankId` and explicit `consent`. Migration 22 permits one open request per animal and bank. |
+| `GET /valuation-requests` | Owner or eligible bank staff | Review scoped requests |
+| `POST /valuation-requests/:id/withdraw` | Requesting owner + `Idempotency-Key` | Withdraw an open request. Archiving or transferring the animal also cancels open requests. |
+| `GET /bank/valuations` | Current bank staff | Review the bank's assessments |
+| `POST /valuations` | `BANK_STAFF` + `Idempotency-Key` | Consume the matching open `requestId` and create a draft valuation in one transaction |
 | `POST /valuations/:id/approve` | Different same-bank `BANK_STAFF` + `If-Match` + `Idempotency-Key` | Maker/checker approval -> `APPROVED`; enqueues `VALUATION_APPROVED` |
 | `GET /animals/:id/valuations` | Owner or same-bank `BANK_STAFF` | Lists versioned valuations |
 | `GET /animals/:id/collateral-eligibility` | Owner or `BANK_STAFF` | Shows current eligibility, live collateral flag, and 70% cap |

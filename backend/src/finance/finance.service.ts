@@ -1215,13 +1215,7 @@ export class FinanceService {
   }
 
   private async getScopedLoan(tx: Tx, p: AccountPrincipal, id: string) {
-    const loan = await tx.loan.findUnique({
-      where: { id },
-      include: {
-        collateralReservation: true,
-        installments: { orderBy: { installmentNumber: "asc" } },
-      },
-    });
+    const loan = await tx.loan.findUnique({ where: { id } });
     if (!loan) throw new NotFoundException();
     const isFarmer = loan.farmerId === p.userId;
     const isBankStaff = p.memberships.some(
@@ -1234,7 +1228,11 @@ export class FinanceService {
     if (isBankStaff && !isFarmer) {
       await this.requireBankStaff(tx, p, loan.bankOrganizationId);
     }
-    return loan;
+    const collateralReservation = await tx.collateralReservation.findUnique({ where: { loanId: id } });
+    const installments = await tx.loanInstallment.findMany({
+      where: { loanId: id }, orderBy: { installmentNumber: "asc" },
+    });
+    return { ...loan, collateralReservation, installments };
   }
 
   async loanDetail(p: AccountPrincipal, id: string) {
@@ -2939,10 +2937,7 @@ export class FinanceService {
           },
         },
       });
-      return tx.insuranceClaim.findUniqueOrThrow({
-        where: { id: claim.id },
-        include: { evidenceLinks: true, reviews: true, referralGrants: true },
-      });
+      return { ...claim, ...await this.claimHistory(tx, claim.id) };
     });
   }
 
@@ -3036,19 +3031,20 @@ export class FinanceService {
     });
   }
 
+  // A transaction has one PostgreSQL connection. Read sibling relations
+  // sequentially so the driver never receives overlapping statements.
+  private async claimHistory(tx: Tx, claimId: string) {
+    const where = { claimId };
+    const evidenceLinks = await tx.claimEvidenceLink.findMany({ where, orderBy: { createdAt: "asc" } });
+    const reviews = await tx.claimReview.findMany({ where, orderBy: { createdAt: "asc" } });
+    const referralGrants = await tx.claimReferralGrant.findMany({ where, orderBy: { createdAt: "desc" } });
+    return { evidenceLinks, reviews, referralGrants };
+  }
+
   async claimDetail(p: AccountPrincipal, id: string) {
     this.requireSandboxEnabled();
     return this.db.prisma.$transaction(async (tx) => {
-      const claim = await tx.insuranceClaim.findUnique({
-        where: { id },
-        include: {
-          policy: true,
-          evidenceLinks: true,
-          reviews: { orderBy: { createdAt: "asc" } },
-          referralGrants: { orderBy: { createdAt: "desc" } },
-          settlementAllocation: true,
-        },
-      });
+      const claim = await tx.insuranceClaim.findUnique({ where: { id } });
       if (!claim) throw new NotFoundException();
       const isFarmer = claim.farmerId === p.userId;
       const isInsurer = p.memberships.some(
@@ -3056,18 +3052,19 @@ export class FinanceService {
           m.role === "INSURER_STAFF" &&
           m.organizationId === claim.insurerOrganizationId,
       );
-      const isReferredVet =
-        p.memberships.some((m) => m.role === "VET") &&
-        claim.referralGrants.some(
-          (g) =>
-            g.vetId === p.userId &&
-            (g.status === "COMPLETED" ||
-              (g.status === "ACTIVE" && g.expiresAt.getTime() > Date.now())),
-        );
-      if (!isFarmer && !isInsurer && !isReferredVet) {
-        throw new NotFoundException();
+      if (!isFarmer && !isInsurer) {
+        if (!p.memberships.some(m => m.role === "VET") ||
+          !await tx.claimReferralGrant.findFirst({
+            where: { claimId: id, vetId: p.userId, OR: [
+              { status: "COMPLETED" }, { status: "ACTIVE", expiresAt: { gt: new Date() } },
+            ] },
+            select: { id: true },
+          })) throw new NotFoundException();
       }
-      return json(claim);
+      const history = await this.claimHistory(tx, id);
+      const policy = await tx.insurancePolicy.findUniqueOrThrow({ where: { id: claim.policyId } });
+      const settlementAllocation = await tx.claimSettlementAllocation.findUnique({ where: { claimId: id } });
+      return json({ ...claim, ...history, policy, settlementAllocation });
     });
   }
 
@@ -3085,7 +3082,7 @@ export class FinanceService {
       async (tx) => {
         const claim = await tx.insuranceClaim.findUnique({
           where: { id },
-          include: { policy: true, evidenceLinks: true },
+          include: { evidenceLinks: true },
         });
         if (!claim) throw new NotFoundException();
         await this.requireInsurerStaff(tx, p, claim.insurerOrganizationId);
@@ -3114,7 +3111,7 @@ export class FinanceService {
             recommendation:
               vetRecordsCount > 0 ? "PROCEED_TO_REVIEW" : "REFER_TO_VET",
             notes:
-              "Advisory coverage & evidence check only; IoT/weather providers pending M8a/b and no autonomous payout is permitted.",
+              "Coverage and evidence checked. An authorized reviewer must decide the claim.",
             metadata: {
               incidentWithinCoverageWindow: true,
               evidenceFileCount: claim.evidenceLinks.length,
@@ -3355,12 +3352,7 @@ export class FinanceService {
       async (tx) => {
         const claim = await tx.insuranceClaim.findUnique({
           where: { id },
-          include: {
-            policy: true,
-            reviews: true,
-            referralGrants: true,
-            evidenceLinks: true,
-          },
+          include: { policy: true },
         });
         if (!claim) throw new NotFoundException();
         await this.lockAnimal(tx, claim.animalId);
@@ -3378,16 +3370,17 @@ export class FinanceService {
           );
         }
         if (d.decision === "approve") {
-          if (claim.evidenceLinks.length === 0 || claim.reviews.length === 0) {
+          const history = await this.claimHistory(tx, id);
+          if (history.evidenceLinks.length === 0 || history.reviews.length === 0) {
             throw new ConflictException(
               "Claim approval requires linked private evidence and at least one recorded review or vet opinion",
             );
           }
           const priorInsurerActorIds = new Set<string>([
-            ...claim.reviews
+            ...history.reviews
               .filter((r) => r.authorRole === "INSURER_STAFF")
               .map((r) => r.authorId),
-            ...claim.referralGrants.map((g) => g.referredById),
+            ...history.referralGrants.map((g) => g.referredById),
           ]);
           if (priorInsurerActorIds.has(p.userId)) {
             throw new ForbiddenException(
@@ -3448,10 +3441,10 @@ export class FinanceService {
             data: { status: "DECEASED", version: { increment: 1 } },
           });
         }
-        const row = await tx.insuranceClaim.findUniqueOrThrow({
-          where: { id },
-          include: { evidenceLinks: true, reviews: true, referralGrants: true },
-        });
+        const row = {
+          ...await tx.insuranceClaim.findUniqueOrThrow({ where: { id } }),
+          ...await this.claimHistory(tx, id),
+        };
         await OutboxWorkerService.enqueue(tx, {
           topic: "CLAIM_DECIDED",
           dedupeKey: `claim-decided:${id}:${row.version}`,

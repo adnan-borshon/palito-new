@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useRouter } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { IdentityAction } from "./identity-action";
 import { colors } from "@/theme";
 
 import {
@@ -102,7 +103,9 @@ export default function StaffScreen() {
   const { fields, primary, choices, help } = staffLayout[step];
   if (process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED !== "true") return <Text>Native Firebase is not configured.</Text>;
   return (
-    <ScrollView key={step} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+    <ScrollView key={step} contentContainerStyle={styles.page} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
+      {step === "login" && <IdentityAction title="পালিতো · Back to account" disabled={busy}
+        onPress={() => router.replace("/identity")} />}
       <Text accessibilityRole="header" style={styles.heading}>{staffSteps[step]}</Text>
       {step !== "login" && step !== "create" && step !== "recover" && <Text style={styles.copy}>{form.email}</Text>}
       <Text style={styles.copy}>{help}</Text>
@@ -124,16 +127,10 @@ export default function StaffScreen() {
           />
         </View>
       ))}
-      <Pressable accessibilityRole="button" disabled={busy} style={[styles.button, styles.primary, busy && styles.disabled]}
-        onPress={() => void journey.run(primary.action)}>
-        <Text style={styles.primaryText}>{primary.label}</Text>
-      </Pressable>
+      <IdentityAction primary title={primary.label} disabled={busy} onPress={() => void journey.run(primary.action)} />
       {choices.map(choice => (
-        <Pressable accessibilityRole="button" key={choice.label} disabled={busy}
-          style={[styles.button, busy && styles.disabled]}
-          onPress={() => "next" in choice ? journey.navigate(choice.next) : void journey.run(choice.action)}>
-          <Text style={styles.secondaryText}>{choice.label}</Text>
-        </Pressable>
+        <IdentityAction key={choice.label} title={choice.label} disabled={busy}
+          onPress={() => "next" in choice ? journey.navigate(choice.next) : void journey.run(choice.action)} />
       ))}
     </ScrollView>
   );
@@ -145,9 +142,4 @@ const styles = StyleSheet.create({
   copy: { fontSize: 16, color: "#182e21" },
   input: { backgroundColor: "#fff", minHeight: 48, borderColor: "#557567", borderWidth: 1, borderRadius: 10, padding: 12, color: "#182e21", fontSize: 16 },
   group: { gap: 6 },
-  button: { minHeight: 48, justifyContent: "center", padding: 12, borderRadius: 10, borderColor: colors.brandDark, borderWidth: 1 },
-  primary: { backgroundColor: colors.brandDark },
-  primaryText: { color: "#fff", textAlign: "center", fontWeight: "600", fontSize: 16 },
-  secondaryText: { color: colors.brandDark, textAlign: "center", fontWeight: "600", fontSize: 16 },
-  disabled: { opacity: 0.55 },
 });

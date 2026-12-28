@@ -136,7 +136,7 @@ const styles = StyleSheet.create({
   content: { padding: 20, gap: 20 }, row: { flexDirection: 'row', alignItems: 'center', gap: 12 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   iconButton: { minHeight: 48, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   button: { minHeight: 50, borderRadius: radii.md, paddingVertical: 12, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  buttonText: { textAlign: 'center' }, disabled: { opacity: 0.5 }, pressed: { opacity: 0.75 },
+  buttonText: { textAlign: 'center', flexShrink: 1 }, disabled: { opacity: 0.5 }, pressed: { opacity: 0.75 },
   card: { borderRadius: radii.lg, padding: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, gap: 12 },
   field: { gap: 6 }, input: { borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, backgroundColor: colors.surface, paddingHorizontal: 14, paddingVertical: 12, minHeight: 52, color: colors.text, fontFamily: fonts.regular, fontSize: 17 },
   multiline: { minHeight: 108, textAlignVertical: 'top' }, inputError: { borderColor: colors.danger },

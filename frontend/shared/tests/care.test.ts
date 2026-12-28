@@ -19,6 +19,10 @@ function fixture() {
     request?: CareRequest,
   ) => {
     calls.push({ path, key: request?.key, body: request?.body });
+    if (path.startsWith("/sync/revisions")) {
+      if (failure) throw new Error("Disconnected");
+      return { userId: identity.userId, access: "farmer", revision: "1" } as T;
+    }
     if (path === "/me") return identity as T;
     if (request?.method) {
       if (failure) throw new Error("Lost response");
@@ -69,6 +73,26 @@ test("care workspace keeps real transport separate, validates forms, and retains
   assert.equal(fx.view.form, null);
   assert.ok(!fx.calls.some((c) => c.path.includes("demo")));
 });
+test("a lost connection freezes an open form without replaying a write on reconnect", async () => {
+  const fx = fixture();
+  await fx.workspace.home();
+  fx.view.actions.find(action => action.label.includes("Add farm"))!.run();
+  await new Promise(resolve => setImmediate(resolve));
+  const id = fx.view.form!.id;
+  const values = { name: "Farm", district: "Dhaka", address: "Private", areaAcres: "1" };
+  fx.fail(true);
+  await fx.workspace.sync();
+  assert.equal(fx.view.paused, true);
+  await fx.workspace.submit(values, id);
+  fx.fail(false);
+  await fx.workspace.sync(true);
+  assert.equal(fx.view.paused, false);
+  assert.equal(fx.view.form?.id, id);
+  assert.ok(!fx.calls.some(call => call.key));
+  await fx.workspace.submit(values, id);
+  assert.equal(fx.calls.filter(call => call.key).length, 1);
+});
+
 test("care does not offer disabled extension workflows", async () => {
   const fx = fixture();
   await fx.workspace.act(() => fx.workspace.home());

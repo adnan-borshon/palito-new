@@ -52,8 +52,10 @@ export function WorkspaceOverview({ metrics }: { metrics: readonly CareMetric[] 
 }
 
 export function WorkspaceActions({ actions, busy }: { actions: readonly CareAction[]; busy: boolean }) {
-  return actions.length ? <View style={styles.actions}>
-    {actions.map(action => <Button key={action.label} title={action.label} variant="secondary" disabled={busy} onPress={action.run} />)}
+  const grouped = actions.length > 4;
+  return actions.length ? <View style={grouped ? styles.row : styles.actions}>
+    {actions.map(action => <Button key={action.label} title={action.label} variant="secondary"
+      style={grouped ? styles.quickAction : undefined} disabled={busy} onPress={action.run} />)}
   </View> : null;
 }
 
@@ -79,5 +81,6 @@ const styles = StyleSheet.create({
   hero: { backgroundColor: colors.brandPale, borderColor: "#D8E9DE", gap: spacing.md },
   metric: { flexGrow: 1, flexBasis: 110, gap: spacing.xs },
   actions: { gap: spacing.sm },
+  quickAction: { flexBasis: 136, flexGrow: 1, minHeight: 52, paddingHorizontal: spacing.sm },
   record: { gap: spacing.sm },
 });

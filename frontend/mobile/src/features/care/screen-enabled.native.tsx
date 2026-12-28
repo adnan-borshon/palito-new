@@ -19,6 +19,7 @@ import { File } from "expo-file-system";
 import { randomUUID } from "expo-crypto";
 import {
   WORKSPACE_SYNC_MS,
+  SYNC_PAUSED,
   CareFailure,
   careSections,
   CareWorkspace,
@@ -117,7 +118,7 @@ function EntryForm({
       {fields.map((field) => (
         <View key={field.key} style={{ gap: 8 }}>
           <Text style={styles.text}>{field.label}</Text>
-          {workspace.view.profile?.features?.voice &&
+          {!busy && workspace.view.profile?.features?.voice &&
             ["text", "multiline", "number"].includes(field.type ?? "text") && (
               <Suspense fallback={null}>
                 <DictationButton
@@ -134,6 +135,7 @@ function EntryForm({
             )}
           {field.type === "check" ? (
             <Switch
+              disabled={busy}
               accessibilityLabel={field.label}
               value={values[field.key] === "true"}
               onValueChange={(v) =>
@@ -202,7 +204,7 @@ function EntryForm({
       />
       <Button
         title="Close form"
-        disabled={busy}
+        disabled={workspace.view.busy}
         onPress={() => workspace.dismiss()}
       />
     </View>
@@ -322,9 +324,10 @@ export default function CareScreen({
     <ScrollView
       ref={scroll}
       contentContainerStyle={styles.page}
+      automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
     >
-      <WorkspaceHeader area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={view.busy || !!view.form}
+      <WorkspaceHeader area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={view.busy || !!view.paused || !!view.form}
         refresh={{
           label: operations ? "তথ্য আনুন · Refresh administration" : "তথ্য আনুন · Load / refresh care",
           run: () => void workspace.refresh(),
@@ -338,8 +341,8 @@ export default function CareScreen({
               <Pressable
                 key={section.id}
                 accessibilityRole="tab"
-                accessibilityState={{ selected, disabled: view.busy || !!view.form }}
-                disabled={view.busy || !!view.form}
+                accessibilityState={{ selected, disabled: view.busy || !!view.paused || !!view.form }}
+                disabled={view.busy || !!view.paused || !!view.form}
                 style={[styles.section, selected && styles.selected]}
                 onPress={() =>
                   void workspace.act(() => workspace.home(section.id))
@@ -360,7 +363,8 @@ export default function CareScreen({
       {view.section === "home" && !operations && !view.form && view.overview && (
         <WorkspaceOverview metrics={view.overview} />
       )}
-      {view.profile?.features?.voice && (
+      {view.paused && <Text accessibilityRole="alert" style={styles.text}>{SYNC_PAUSED}</Text>}
+      {!view.paused && view.profile?.features?.voice && (
         <Suspense fallback={null}>
           <VoicePanel
             view={view}
@@ -377,11 +381,11 @@ export default function CareScreen({
       {view.section && !view.busy && !view.notice && !view.cards.length && (
         <Text style={styles.text}>এই তালিকা খালি · No records to show.</Text>
       )}
-      <WorkspaceActions actions={view.actions} busy={view.busy || !!view.form} />
+      <WorkspaceActions actions={view.actions} busy={view.busy || !!view.paused || !!view.form} />
       {!operations && view.profile?.features?.push && (
         <Suspense fallback={null}><PushRefresh workspace={workspace} userId={view.profile.userId} /></Suspense>
       )}
-      {view.profile?.features?.push &&
+      {!view.paused && view.profile?.features?.push &&
         view.form?.fields.some((f) => f.key === "pushEnabled") && (
           <Suspense fallback={null}>
             <PushDevice workspace={workspace} />
@@ -389,15 +393,15 @@ export default function CareScreen({
         )}
       {view.form && (
         <View key={view.form.id} onLayout={e => scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false })}>
-          <EntryForm form={view.form} workspace={workspace} busy={view.busy} />
+          <EntryForm form={view.form} workspace={workspace} busy={view.busy || !!view.paused} />
         </View>
       )}
       {view.uploadAnimalId && !view.form && (
         <>
           {view.uploadOwner && (
-            <Button title="পশুর ছবি · Upload animal photo" disabled={view.busy} onPress={() => selectUpload(false)} />
+            <Button title="পশুর ছবি · Upload animal photo" disabled={view.busy || !!view.paused} onPress={() => selectUpload(false)} />
           )}
-          <Button title="Upload clinical evidence" disabled={view.busy} onPress={() => selectUpload(true)} />
+          <Button title="Upload clinical evidence" disabled={view.busy || !!view.paused} onPress={() => selectUpload(true)} />
         </>
       )}
       {view.image && (
@@ -411,7 +415,7 @@ export default function CareScreen({
           <Button title="Close image" onPress={() => workspace.dismiss()} />
         </View>
       )}
-      <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.form} />
+      <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.paused || !!view.form} />
     </ScrollView>
   );
 }

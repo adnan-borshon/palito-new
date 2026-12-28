@@ -63,6 +63,25 @@ test("account change, permission change and expired credentials drop the old wor
   assert.deepEqual(events, ["refresh", "reopen", "close", "close"]);
 });
 
+test("offline aborts the old probe, preserves the scope check and refreshes unchanged data on reconnect", async () => {
+  let access = "farmer";
+  const events: string[] = [];
+  const sync = new WorkspaceSync(async <T>() => ({ userId: "owner", revision: "same", access }) as T);
+  const options = {
+    workspace: "operations" as const, userId: "owner",
+    refresh: async () => { events.push("refresh"); return true; },
+    clear: () => { events.push("clear"); },
+  };
+  await sync.poll(options);
+  await sync.poll(options);
+  sync.disconnect();
+  await sync.poll(options);
+  sync.disconnect();
+  access = "reduced";
+  await sync.poll(options);
+  assert.deepEqual(events, ["refresh", "refresh", "clear"]);
+});
+
 test("an abandoned request cannot refresh a new session or overlap the next probe", async () => {
   let release: ((value: unknown) => void) | undefined;
   let signal: AbortSignal | undefined;

@@ -1,5 +1,5 @@
 import { WorkspaceSync } from "./workspace-sync.ts";
-export { WORKSPACE_SYNC_MS } from "./workspace-sync.ts";
+export { WORKSPACE_SYNC_MS, SYNC_PAUSED } from "./workspace-sync.ts";
 
 /** Real API projections. This module never imports or serializes DemoState. */
 export interface CareProfile {
@@ -280,6 +280,8 @@ export interface CareMetric {
 }
 
 export interface CareView {
+  paused?: boolean;
+  privateCode?: { label: string; value: string; expiresAt: string } | null;
   overview?: CareMetric[];
   section: CareSection | null;
   profile: CareProfile | null;
@@ -329,6 +331,7 @@ const required = (v: Record<string, string>, key: string) => {
 };
 export function careInitialView(): CareView {
   return {
+    paused: false,
     section: null,
     profile: null,
     title: "খামার ও চিকিৎসা · Farm & care",
@@ -371,7 +374,7 @@ export class CareWorkspace {
   }
   protected emit(patch: Partial<CareView>) {
     if (patch.cards) this.liveList = null;
-    this.view = { ...this.view, ...patch };
+    this.view = { ...this.view, ...(patch.cards ? { privateCode: null } : {}), ...patch };
     this.changed(this.view);
   }
   clear() {
@@ -393,6 +396,7 @@ export class CareWorkspace {
       request?: CareRequest,
     ) => {
       if (epoch !== this.generation) throw new CareFailure(401);
+      if (this.view.paused && request?.method) throw new CareFailure(503);
       const result = await this.transport<R>(path, request);
       if (epoch !== this.generation) throw new CareFailure(401);
       return result;
@@ -482,7 +486,7 @@ export class CareWorkspace {
     return {
       label,
       run: () => {
-        if (this.generation !== generation || this.view.form) return;
+        if (this.generation !== generation || this.view.form || this.view.paused) return;
         void this.act(work);
       },
     };
@@ -501,9 +505,12 @@ export class CareWorkspace {
   dismiss() {
     if (!this.view.busy) this.emit({ form: null, image: null });
   }
+  hidePrivateCode() {
+    if (this.view.privateCode) this.emit({ privateCode: null, notice: "Code hidden. It cannot be displayed again." });
+  }
   async submit(values: Record<string, string>, formId = this.view.form?.id) {
     const form = this.view.form;
-    if (!form || form.id !== formId) return;
+    if (!form || form.id !== formId || this.view.paused) return;
     await this.act(async () => {
       for (const field of form.fields) {
         if (!field.optional && field.type !== "check")
@@ -523,15 +530,23 @@ export class CareWorkspace {
     if (this.view.form || this.view.videoCall) return;
     return this.act(this.liveList?.reload ?? (() => this.home()));
   }
+  disconnect() {
+    if (!this.view.profile || this.view.videoCall) return;
+    this.revisions.disconnect();
+    this.emit({ paused: true });
+  }
   sync(force = false) {
     const userId = this.view.profile?.userId;
     if (!userId || this.view.videoCall) return;
     return this.revisions.poll({
       workspace: this.syncWorkspace,
+      connection: paused => {
+        if (paused !== !!this.view.paused) this.emit({ paused });
+      },
       userId,
       force,
       refresh: async () => {
-        if (this.view.form || this.view.image) return false;
+        if (this.view.form || this.view.image || this.view.privateCode) return false;
         const reload = this.view.section
           ? () => this.home()
           : this.liveList?.title === this.view.title ? this.liveList.reload : undefined;
@@ -828,48 +843,48 @@ export class CareWorkspace {
     const date = careDhakaDate();
     const recorded = row.adherenceEvents?.find(event => event.localDate.slice(0, 10) === date);
     return {
-          id: row.id,
-          title: `পরবর্তী চিকিৎসা · Follow-up · ${patient}`,
-          lines: [
-            careTime(row.dueAt),
-            row.enabled ? "Reminder enabled" : "Reminder disabled",
-            ...(row.escalatedAt
-              ? [`Escalated at ${careTime(row.escalatedAt)}`]
-              : row.dispatchedAt
-                ? [`Dispatched at ${careTime(row.dispatchedAt)}`]
-                : []),
-            ...(row.adherenceEvents?.length
-              ? [
-                  `Latest adherence: ${row.adherenceEvents[0]!.status} (${row.adherenceEvents[0]!.localDate.slice(0, 10)})`,
-                ]
-              : []),
-          ],
-          actions: [
-            this.action(
-              row.enabled ? "Disable reminder" : "Enable reminder",
-              async () => {
-                await this.write(
-                  `/reminders/${row.id}`,
-                  { enabled: !row.enabled },
-                  row.version,
-                  "PATCH",
-                );
-                await this.home();
-              },
-            ),
-            ...(!recorded && animal ? (["taken", "skipped"] as const).map(status => {
-              const label = status === "taken" ? "Taken today" : "Skipped today";
-              return this.action(label, async () => this.form(
-                `${label} · ${patient} · ${date} (Dhaka)`,
-                [f("confirm", `Record as ${status}. Only one entry is allowed per day for this follow-up.`, "false", "check")],
-                async () => {
-                  if (date !== careDhakaDate()) throw new Error("The date has changed. Close this form and refresh.");
-                  await this.write(`/reminders/${row.id}/adherence-events`, { status, localDate: date });
-                  await this.home();
-                },
-              ));
-            }) : []),
-          ],
+      id: row.id,
+      title: `পরবর্তী চিকিৎসা · Follow-up · ${patient}`,
+      lines: [
+        careTime(row.dueAt),
+        row.enabled ? "Reminder enabled" : "Reminder disabled",
+        ...(row.escalatedAt
+          ? [`Escalated at ${careTime(row.escalatedAt)}`]
+          : row.dispatchedAt
+            ? [`Dispatched at ${careTime(row.dispatchedAt)}`]
+            : []),
+        ...(row.adherenceEvents?.length
+          ? [
+              `Latest adherence: ${row.adherenceEvents[0]!.status} (${row.adherenceEvents[0]!.localDate.slice(0, 10)})`,
+            ]
+          : []),
+      ],
+      actions: [
+        this.action(
+          row.enabled ? "Disable reminder" : "Enable reminder",
+          async () => {
+            await this.write(
+              `/reminders/${row.id}`,
+              { enabled: !row.enabled },
+              row.version,
+              "PATCH",
+            );
+            await this.home();
+          },
+        ),
+        ...(!recorded && animal ? (["taken", "skipped"] as const).map(status => {
+          const label = status === "taken" ? "Taken today" : "Skipped today";
+          return this.action(label, async () => this.form(
+            `${label} · ${patient} · ${date} (Dhaka)`,
+            [f("confirm", `Record as ${status}. Only one entry is allowed per day for this follow-up.`, "false", "check")],
+            async () => {
+              if (date !== careDhakaDate()) throw new Error("The date has changed. Close this form and refresh.");
+              await this.write(`/reminders/${row.id}/adherence-events`, { status, localDate: date });
+              await this.home();
+            },
+          ));
+        }) : []),
+      ],
     };
   }
   private farmForm(farm?: CareFarm) {

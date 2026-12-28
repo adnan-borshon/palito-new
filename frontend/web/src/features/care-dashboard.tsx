@@ -5,6 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import {
   CareWorkspace,
   WORKSPACE_SYNC_MS,
+  SYNC_PAUSED,
   careSections,
   careInitialView,
   CareFailure,
@@ -74,7 +75,7 @@ function EntryForm({
       {fields.map((field) => (
         <div className="block space-y-1" key={field.key}>
           <label htmlFor={`field-${field.key}`}>{field.label}</label>
-          {workspace.view.profile?.features?.voice &&
+          {!busy && workspace.view.profile?.features?.voice &&
             ["text", "multiline", "number"].includes(field.type ?? "text") && (
               <Dictate
                 label={field.label}
@@ -86,8 +87,9 @@ function EntryForm({
             )}
           {field.type === "check" ? (
             <input
+              disabled={busy}
               id={`field-${field.key}`}
-              className="ml-2"
+              className="ml-2 size-6 accent-emerald-800"
               type="checkbox"
               required={!field.optional}
               checked={values[field.key] === "true"}
@@ -97,6 +99,7 @@ function EntryForm({
             />
           ) : field.type === "select" ? (
             <select
+              disabled={busy}
               id={`field-${field.key}`}
               className="block rounded border p-3 w-full"
               value={values[field.key] ?? field.value}
@@ -112,6 +115,7 @@ function EntryForm({
             </select>
           ) : field.type === "multiline" ? (
             <textarea
+              disabled={busy}
               id={`field-${field.key}`}
               className="block rounded border p-3 w-full"
               required={!field.optional}
@@ -124,6 +128,7 @@ function EntryForm({
             />
           ) : (
             <input
+              disabled={busy}
               id={`field-${field.key}`}
               className="block rounded border p-3 w-full"
               required={!field.optional}
@@ -140,7 +145,7 @@ function EntryForm({
         </div>
       ))}
       {form.medicines && (
-        <div className="flex gap-4">
+        <div className="flex flex-wrap gap-4">
           <button
             type="button"
             disabled={busy || count >= 20}
@@ -168,7 +173,7 @@ function EntryForm({
           )}
         </div>
       )}
-      <div className="flex gap-4">
+      <div className="flex flex-wrap gap-4">
         <button
           className="rounded bg-emerald-800 text-white px-5 py-3"
           disabled={busy}
@@ -177,7 +182,7 @@ function EntryForm({
           সংরক্ষণ · Save
         </button>
         <button
-          disabled={busy}
+          disabled={workspace.view.busy}
           type="button"
           onClick={() => workspace.dismiss()}
         >
@@ -209,6 +214,7 @@ export function CareDashboard({
     const refresh = () => {
       if (document.visibilityState === "visible") void workspace.sync();
     };
+    const offline = () => workspace.disconnect();
     const reconnect = () => {
       if (document.visibilityState !== "visible") return;
       if (workspace.view.profile) void workspace.sync(true);
@@ -223,6 +229,7 @@ export function CareDashboard({
     window.addEventListener("pagehide", clear);
     window.addEventListener("pageshow", load);
     window.addEventListener("focus", refresh);
+    window.addEventListener("offline", offline);
     window.addEventListener("online", reconnect);
     const interval = window.setInterval(refresh, WORKSPACE_SYNC_MS);
     load();
@@ -231,6 +238,7 @@ export function CareDashboard({
       window.removeEventListener("pagehide", clear);
       window.removeEventListener("pageshow", load);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("offline", offline);
       window.removeEventListener("online", reconnect);
       window.clearInterval(interval);
       clear();
@@ -245,7 +253,7 @@ export function CareDashboard({
   );
   return (
     <WorkspaceLayout
-      area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={view.busy || !!view.form}
+      area={operations ? "operations" : "care"} profile={view.profile} title={view.title} busy={view.busy || !!view.paused || !!view.form}
       refresh={{
         label: operations ? "তথ্য আনুন · Refresh administration" : "তথ্য আনুন · Load / refresh care",
         run: () => void workspace.refresh(),
@@ -261,7 +269,7 @@ export function CareDashboard({
                 key={section.id}
                 type="button"
                 aria-pressed={view.section === section.id}
-                disabled={view.busy || !!view.form}
+                disabled={view.busy || !!view.paused || !!view.form}
                 className="rounded-lg border border-emerald-700 bg-white px-4 py-2 aria-pressed:bg-emerald-800 aria-pressed:text-white"
                 onClick={() =>
                   void workspace.act(() => workspace.home(section.id))
@@ -275,7 +283,8 @@ export function CareDashboard({
         {view.section === "home" && !operations && !view.form && view.overview && (
           <WorkspaceOverview metrics={view.overview} />
         )}
-        {view.profile?.features?.voice && (
+        {view.paused && <p role="alert" className="rounded-xl bg-amber-100 p-4 text-amber-950">{SYNC_PAUSED}</p>}
+        {!view.paused && view.profile?.features?.voice && (
           <BanglaVoice
             workspace={workspace}
             view={view}
@@ -292,13 +301,13 @@ export function CareDashboard({
             এই তালিকা খালি · No records to show.
           </p>
         )}
-        <WorkspaceActions actions={view.actions} busy={view.busy || !!view.form} />
+        <WorkspaceActions actions={view.actions} busy={view.busy || !!view.paused || !!view.form} />
         {view.form && (
           <EntryForm
             key={view.form.id}
             form={view.form}
             workspace={workspace}
-            busy={view.busy}
+            busy={view.busy || !!view.paused}
           />
         )}
         {view.uploadAnimalId && !view.form && (view.uploadOwner ? [false, true] : [true]).map(evidence => (
@@ -308,10 +317,10 @@ export function CareDashboard({
               : "Upload clinical evidence"}{" "}
             (PNG / JPEG, up to 1 MiB)
             <input
-              className="block mt-2"
+              className="block mt-2 max-w-full"
               type="file"
               accept="image/png,image/jpeg"
-              disabled={view.busy}
+              disabled={view.busy || !!view.paused}
               onChange={(e) => {
                 const file = e.target.files?.[0],
                   animalId = view.uploadAnimalId;
@@ -339,10 +348,10 @@ export function CareDashboard({
               height={600}
               className="max-h-96 w-auto object-contain"
             />
-            <button onClick={() => workspace.dismiss()}>Close image</button>
+            <button type="button" className="rounded border px-4 py-3" onClick={() => workspace.dismiss()}>Close image</button>
           </div>
         )}
-        <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.form} />
+        <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.paused || !!view.form} />
     </WorkspaceLayout>
   );
 }

@@ -229,6 +229,7 @@ export interface FinanceWallet {
 }
 
 export interface FinanceView {
+  paused?: boolean;
   profile: CareProfile | null;
   title: string;
   notice: string;
@@ -292,6 +293,7 @@ export function formatMinorBdt(minor: string): string {
 
 export function financeInitialView(): FinanceView {
   return {
+    paused: false,
     profile: null,
     title: "আর্থিক সেবা · Financial services",
     notice: "Sign in to check availability.",
@@ -363,6 +365,7 @@ export class FinanceWorkspace {
     this.identity = before.userId;
     if (path === "/me" && !request) return before as T;
 
+    if (this.view.paused && request?.method) throw new Error("Wait for Palito to reconnect.");
     const result = await this.transport<T>(path, request);
     if (epoch !== this.generation) throw new CareFailure(401);
     const after = await this.transport<CareProfile>("/me");
@@ -386,11 +389,20 @@ export class FinanceWorkspace {
     return this.act(this.reload ?? (() => this.open()));
   }
 
+  disconnect() {
+    if (!this.view.profile) return;
+    this.revisions.disconnect();
+    this.emit({ paused: true });
+  }
+
   sync(force = false) {
     const userId = this.view.profile?.userId;
     if (!userId) return;
     return this.revisions.poll({
       workspace: "finance",
+      connection: paused => {
+        if (paused !== !!this.view.paused) this.emit({ paused });
+      },
       userId,
       force,
       refresh: async () => {
@@ -463,7 +475,7 @@ export class FinanceWorkspace {
     return {
       label,
       run: () => {
-        if (generation !== this.generation || this.view.form || this.view.evidence) return;
+        if (generation !== this.generation || this.view.form || this.view.evidence || this.view.paused) return;
         void this.act(work);
       },
     };
@@ -511,7 +523,7 @@ export class FinanceWorkspace {
 
   async submit(values: Record<string, string>, formId = this.view.form?.id) {
     const form = this.view.form;
-    if (!form || form.id !== formId) return;
+    if (!form || form.id !== formId || this.view.paused) return;
     await this.act(async () => {
       for (const field of form.fields) {
         if (field.optional && !values[field.key]) continue;
@@ -1465,7 +1477,7 @@ export class FinanceWorkspace {
         if (!Number.isFinite(incident.getTime()) ||
           new Date(incident.getTime() + 6 * 3600000).toISOString().slice(0, 16) !== local ||
           incident.getTime() > Date.now() ||
-          (policy.startsAt && incident.getTime() + 59999 < Date.parse(policy.startsAt)) ||
+            (policy.startsAt && incident.getTime() < Date.parse(policy.startsAt)) ||
           (policy.endsAt && incident.getTime() >= Date.parse(policy.endsAt))) {
           throw new Error("Enter the incident date and time within active coverage, no later than now.");
         }

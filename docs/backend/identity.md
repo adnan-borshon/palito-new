@@ -1,8 +1,16 @@
 # M3 identity implementation
 
-The M3 software now includes Firebase verification, farmer onboarding, web/native staff sign-in and MFA enrollment, organization approval, expiring invitations, vet credential review, membership/account suspension, assisted recovery, verified contact changes, logout/revocation, an audited offline first-admin bootstrap and native build configuration. M4 healthcare/financial domain integration is not enabled.
+The API checks Firebase identity, account status and current database memberships. Both clients separate farmer signup, sign-in and activation. Staff verify an invited email, enroll or complete phone MFA and accept an invitation before entering the approved workspace. Administrative approval and vet credentials remain separate from sign-in.
 
 Use the [operator runbook](m3-operator-runbook.md) for exact setup, roles, recovery support procedure and live-device acceptance. Actual test evidence is in [progress](progress.md). The initial incomplete M3 checkpoint is preserved separately and is historical.
+
+## Change a farmer phone number
+
+From a signed-in account, open **Account security**. The website asks for a fresh challenge to the current phone. The native app uses the existing Firebase user and requires a recent sign-in. Both clients check the new number before sending the second SMS and again before applying it. A rejected check leaves the old number in place.
+
+The API checks the current Firebase UID, recent phone authentication and the registered phone in `POST /me/contact-check`. A number reserved by another account or already in use cannot be selected. After Firebase verifies the replacement, `POST /me/verified-contact` takes the new verified phone from Firebase. The website sends the fresh bearer token without a cookie for this step. The database transaction updates the contact, invalidates existing sessions, removes push registrations and records the audit event. The API also requests Firebase token revocation.
+
+If Firebase accepted a change and the confirmation failed, retry synchronization from the same screen. If reauthentication is required, sign in with the new number and contact support to check the linked account. An assisted recovery request opens a review and leaves the contact unchanged.
 
 ## Activate an existing farmer account
 

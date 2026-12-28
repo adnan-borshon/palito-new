@@ -4,15 +4,15 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '@/theme';
 import { useAppFonts } from '@/theme/use-app-fonts';
 
 void SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
-  return <SafeAreaProvider><View style={styles.frame}><View style={styles.canvas}>
+  return <SafeAreaProvider><SafeAreaView style={styles.frame}><View style={styles.canvas}>
     <AppNavigator />
-  </View></View></SafeAreaProvider>;
+  </View></SafeAreaView></SafeAreaProvider>;
 }
 
 function AppNavigator() {

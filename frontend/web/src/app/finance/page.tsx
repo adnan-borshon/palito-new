@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
   WORKSPACE_SYNC_MS,
+  SYNC_PAUSED,
   CareFailure,
   type CareForm,
   type CareTransport,
@@ -65,7 +66,7 @@ function EntryForm({
       {form.fields.map((field) => (
         <div className="block space-y-1" key={field.key}>
           <label htmlFor={`field-${field.key}`}>{field.label}</label>
-          {workspace.view.profile?.features?.voice &&
+          {!busy && workspace.view.profile?.features?.voice &&
             ["text", "multiline", "number"].includes(field.type ?? "text") && (
               <Dictate
                 label={field.label}
@@ -132,7 +133,7 @@ function EntryForm({
           )}
         </div>
       ))}
-      <div className="flex gap-4">
+      <div className="flex flex-wrap gap-4">
         <button
           className="rounded bg-emerald-800 text-white px-5 py-3"
           disabled={busy}
@@ -141,7 +142,7 @@ function EntryForm({
           সংরক্ষণ · Submit
         </button>
         <button
-          disabled={busy}
+          disabled={workspace.view.busy}
           type="button"
           onClick={() => workspace.dismiss()}
         >
@@ -174,6 +175,7 @@ export default function FinancePage() {
     const refresh = () => {
       if (document.visibilityState === "visible") void workspace.sync();
     };
+    const offline = () => workspace.disconnect();
     const reconnect = () => {
       if (document.visibilityState !== "visible") return;
       if (workspace.view.profile) void workspace.sync(true);
@@ -186,6 +188,7 @@ export default function FinancePage() {
     window.addEventListener("pagehide", clear);
     window.addEventListener("pageshow", load);
     window.addEventListener("focus", refresh);
+    window.addEventListener("offline", offline);
     window.addEventListener("online", reconnect);
     const interval = window.setInterval(refresh, WORKSPACE_SYNC_MS);
     load();
@@ -194,6 +197,7 @@ export default function FinancePage() {
       window.removeEventListener("pagehide", clear);
       window.removeEventListener("pageshow", load);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("offline", offline);
       window.removeEventListener("online", reconnect);
       window.clearInterval(interval);
       clear();
@@ -201,7 +205,7 @@ export default function FinancePage() {
   }, [workspace]);
 
   return (
-    <WorkspaceLayout area="finance" profile={view.profile} title={view.title} busy={view.busy || !!view.form || !!view.evidence}
+    <WorkspaceLayout area="finance" profile={view.profile} title={view.title} busy={view.busy || !!view.paused || !!view.form || !!view.evidence}
       refresh={{
         label: "তথ্য আনুন · Refresh financial services",
         run: () => void workspace.refresh(),
@@ -213,7 +217,8 @@ export default function FinancePage() {
         >
           {view.disclosure}
         </div>}
-        {view.profile?.features?.voice && (
+        {view.paused && <p role="alert" className="rounded-xl bg-amber-100 p-4 text-amber-950">{SYNC_PAUSED}</p>}
+        {!view.paused && view.profile?.features?.voice && (
           <BanglaVoice view={view} operations />
         )}
         <p role="status" className="rounded-xl bg-white p-4">
@@ -227,19 +232,19 @@ export default function FinancePage() {
             <button className="rounded border px-4 py-3" type="button" onClick={() => workspace.dismiss()}>Close evidence</button>
           </section>
         )}
-        <WorkspaceActions actions={view.actions} busy={view.busy || !!view.form || !!view.evidence} />
+        <WorkspaceActions actions={view.actions} busy={view.busy || !!view.paused || !!view.form || !!view.evidence} />
         {view.form && (
           <EntryForm
             key={view.form.id}
             form={view.form}
             workspace={workspace}
-            busy={view.busy}
+            busy={view.busy || !!view.paused}
           />
         )}
         {view.profile && !view.busy && !view.cards.length && !view.form && (
           <p>কোনো রেকর্ড নেই · No records to show.</p>
         )}
-        <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.form || !!view.evidence} />
+        <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.paused || !!view.form || !!view.evidence} />
     </WorkspaceLayout>
   );
 }

@@ -48,6 +48,9 @@ jobs:
       - run: google-chrome --version
       - run: npm exec --yes --ignore-scripts --package firebase-tools@15.36.0 -- firebase emulators:exec --config backend/firebase.json --project demo-palito --only auth "npm run test:backend:integration"
       - run: npm run build:web
+      - run: node backend/scripts/verify-pilot-browser.mjs
+        env:
+          PALITO_BROWSER: chrome
       - run: npm run export:web
       - run: node backend/scripts/verify-client-builds.mjs
       - run: npm audit --omit=dev --audit-level=high

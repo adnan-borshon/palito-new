@@ -16,6 +16,7 @@ import { getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
 import { randomUUID } from "expo-crypto";
 import {
   WORKSPACE_SYNC_MS,
+  SYNC_PAUSED,
   CareFailure,
   type CareForm,
   type CareRequest,
@@ -106,7 +107,7 @@ function EntryForm({
       {form.fields.map((field) => (
         <View key={field.key} style={{ gap: 8 }}>
           {field.type !== "check" && <Text style={styles.text}>{field.label}</Text>}
-          {workspace.view.profile?.features?.voice &&
+          {!busy && workspace.view.profile?.features?.voice &&
             ["text", "multiline", "number"].includes(field.type ?? "text") && (
               <Suspense fallback={null}>
                 <DictationButton
@@ -172,7 +173,7 @@ function EntryForm({
       />
       <Button
         title="Close form"
-        disabled={busy}
+        disabled={workspace.view.busy}
         onPress={() => workspace.dismiss()}
       />
     </View>
@@ -218,9 +219,10 @@ export default function FinanceScreen() {
     <ScrollView
       ref={scroll}
       contentContainerStyle={styles.page}
+      automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
     >
-      <WorkspaceHeader area="finance" profile={view.profile} title={view.title} busy={view.busy || !!view.form || !!view.evidence}
+      <WorkspaceHeader area="finance" profile={view.profile} title={view.title} busy={view.busy || !!view.paused || !!view.form || !!view.evidence}
         refresh={{ label: "তথ্য আনুন · Refresh financial services", run: () => void workspace.refresh() }}
       />
       {view.disclosure ? (
@@ -228,7 +230,8 @@ export default function FinanceScreen() {
           <Text style={styles.text}>{view.disclosure}</Text>
         </View>
       ) : null}
-      {view.profile?.features?.voice && (
+      {view.paused && <Text accessibilityRole="alert" style={styles.text}>{SYNC_PAUSED}</Text>}
+      {!view.paused && view.profile?.features?.voice && (
         <Suspense fallback={null}>
           <VoicePanel view={view} operations />
         </Suspense>
@@ -244,16 +247,16 @@ export default function FinanceScreen() {
           <Button title="Close evidence" onPress={() => workspace.dismiss()} />
         </View>
       )}
-      <WorkspaceActions actions={view.actions} busy={view.busy || !!view.form || !!view.evidence} />
+      <WorkspaceActions actions={view.actions} busy={view.busy || !!view.paused || !!view.form || !!view.evidence} />
       {view.form && (
         <View key={view.form.id} onLayout={e => scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false })}>
-          <EntryForm form={view.form} workspace={workspace} busy={view.busy} />
+          <EntryForm form={view.form} workspace={workspace} busy={view.busy || !!view.paused} />
         </View>
       )}
       {view.profile && !view.busy && !view.cards.length && !view.form && (
         <Text style={styles.text}>কোনো রেকর্ড নেই · No records to show.</Text>
       )}
-      <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.form || !!view.evidence} />
+      <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.paused || !!view.form || !!view.evidence} />
     </ScrollView>
   );
 }

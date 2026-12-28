@@ -2,9 +2,12 @@ import { pushHandle, pushRegistrationStorage } from '../care/push-registration.n
 import { randomUUID } from 'expo-crypto';
 import { Link } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Button, ScrollView, Text, TextInput, Switch } from 'react-native';
+import { AppState, ScrollView, StyleSheet, Text, TextInput, Switch, View } from 'react-native';
 import { getAuth, onAuthStateChanged, signInWithPhoneNumber, signOut } from '@react-native-firebase/auth';
 import { asciiDigits, CODE_RESEND_WAIT_MS, farmerPhone, invalidFarmerCode, invalidFarmerPhone, phoneVerificationMessage } from '@palito/shared/farmer-auth';
+
+import { colors } from '@/theme';
+import { IdentityAction } from './identity-action';
 
 class IdentityRequestError extends Error {
   constructor(readonly status: number) {
@@ -29,6 +32,9 @@ export default function IdentityScreen() {
     return () => clearTimeout(timer);
   }, [resendAt]);
   const [profile, setProfile] = useState<{ features?:{alerts?:boolean;partnerships?:boolean;financeSandbox?:boolean}; displayName: string; memberships: { role: string }[] } | null>(null); const [message, setMessage] = useState('');
+  const [checking, setChecking] = useState(true);
+  const [connectionError, setConnectionError] = useState(false);
+  const [restore, setRestore] = useState(0);
   const enabled = process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED === 'true';
   const api = useCallback(async (path: string, init: RequestInit = {}) => {
     const origin = process.env.EXPO_PUBLIC_PALITO_API_ORIGIN;
@@ -48,11 +54,30 @@ export default function IdentityScreen() {
     async function refresh() {
       if (verifying.current) return;
       const request = ++generation;
+      const isCurrent = () => live && request === generation && !verifying.current;
+      const uid = getAuth().currentUser?.uid;
+      if (!uid) {
+        setProfile(null);
+        setConnectionError(false);
+        setChecking(false);
+        return;
+      }
+      setChecking(true);
       try {
         const value = await api('/me');
-        if (live && request === generation && !verifying.current) setProfile(value);
-      } catch {
-        if (live && request === generation && !verifying.current) setProfile(null);
+        if (isCurrent()) {
+          setProfile(value);
+          setConnectionError(false);
+        }
+      } catch (error) {
+        if (isCurrent()) {
+          setProfile(null);
+          const denied = error instanceof IdentityRequestError && [401, 403].includes(error.status);
+          setConnectionError(!denied);
+          if (denied) setMessage('Access unavailable. Please sign in again or contact support.');
+        }
+      } finally {
+        if (isCurrent()) setChecking(false);
       }
     }
     const unsubscribe = onAuthStateChanged(getAuth(), () => { void refresh(); });
@@ -61,7 +86,7 @@ export default function IdentityScreen() {
       else { generation++; setProfile(null); }
     });
     return () => { live = false; unsubscribe(); listener.remove(); };
-  }, [enabled, api]);
+  }, [enabled, api, restore]);
   async function disconnectPush() {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2500);
@@ -135,6 +160,8 @@ export default function IdentityScreen() {
       }
       const current = await api('/me');
       if (AppState.currentState !== 'background') setProfile(current);
+      setConnectionError(false);
+      setChecking(false);
       setActivationCode('');
       setCode('');
       setConfirmation(null);
@@ -163,39 +190,82 @@ export default function IdentityScreen() {
     }
     await signOut(getAuth());
     setProfile(null);
+    setConnectionError(false);
     setPhone('');
     setName('');
     setConsent(false);
     selectMode('login');
   }
-  if (!enabled) return <ScrollView contentContainerStyle={{ padding: 24 }}><Text>Sign-in is not configured for this build.</Text></ScrollView>;
+  if (!enabled) return <Text style={styles.copy}>Sign-in is unavailable in this build.</Text>;
   const roles = profile?.memberships.map((membership) => membership.role) ?? [];
   const financeStaff = roles.includes('BANK_STAFF') || roles.includes('INSURER_STAFF');
-  return <ScrollView contentContainerStyle={{ padding: 24, gap: 16 }} keyboardShouldPersistTaps="handled">
-    <Link href="/account-security">Account security</Link><Link href="/staff-identity">Staff invitation / MFA</Link><Text accessibilityRole="header">পালিতো · Palito sign-in</Text>
-    {profile ? <><Text>স্বাগতম · {profile.displayName}</Text>{roles.includes('ADMIN') && <Link href="/operations">প্রশাসন · Administration dashboard</Link>}{(!roles.length || roles.includes('VET') || profile.features?.alerts || profile.features?.partnerships) && <Link href="/care">খামার ও চিকিৎসা · Farm & care</Link>}{profile.features?.financeSandbox && <Link href="/finance">{financeStaff ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace' : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}</Link>}<Button title="সাইন আউট · Sign out" disabled={busy} onPress={() => void act(logout)} /></> : <>
-      <Button title="সাইন ইন · Sign in" disabled={busy || mode === 'login'} onPress={() => selectMode('login')} />
-      <Button title="অ্যাকাউন্ট সক্রিয় করুন · Activate existing account" disabled={busy || mode === 'activate'} onPress={() => selectMode('activate')} />
-      <Button title="অ্যাকাউন্ট তৈরি করুন · Create account" disabled={busy || mode === 'signup'} onPress={() => selectMode('signup')} />
-      {mode === 'signup' && <TextInput accessibilityLabel="Name" placeholder="নাম · Name" editable={!busy && !sentPhone} maxLength={120} value={name} onChangeText={setName} />}
-      {mode === 'activate' && <TextInput accessibilityLabel="Activation code" placeholder="অ্যাক্টিভেশন কোড · Activation code"
-        autoCapitalize="none" autoCorrect={false} secureTextEntry editable={!busy && !sentPhone} maxLength={64}
-        value={activationCode} onChangeText={setActivationCode} />}
-      {sentPhone ? <>
-        <Text>কোড পাঠানো হয়েছে · Code sent to {sentPhone}</Text>
-        <TextInput accessibilityLabel="Code" placeholder="কোড · Code" keyboardType="number-pad" textContentType="oneTimeCode"
+  const waitForCode = !!resendAt;
+  return (
+    <ScrollView contentContainerStyle={styles.page} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
+      <Text accessibilityRole="header" style={styles.title}>পালিতো · {profile ? "My account" : "Palito sign-in"}</Text>
+      {checking ? <Text accessibilityRole="alert" style={styles.copy}>অপেক্ষা করুন · Checking sign-in…</Text> : profile ? <>
+        <Text style={styles.copy}>স্বাগতম · {profile.displayName}</Text>
+        {roles.includes('ADMIN') && <Link style={styles.link} href="/operations">প্রশাসন · Administration dashboard</Link>}
+        {(!roles.length || roles.includes('VET') || profile.features?.alerts || profile.features?.partnerships) &&
+          <Link style={styles.link} href="/care">খামার ও চিকিৎসা · Farm &amp; care</Link>}
+        {profile.features?.financeSandbox &&
+          <Link style={styles.link} href="/finance">{financeStaff ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace' : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}</Link>}
+        {!roles.length && <Link style={styles.link} href="/account-security">Account security</Link>}
+        <IdentityAction title="সাইন আউট · Sign out" disabled={busy} onPress={() => void act(logout)} />
+      </> : connectionError ? <>
+        <Text accessibilityRole="alert" style={styles.copy}>সংযোগ হচ্ছে না · Unable to check your current session. Check your connection.</Text>
+        <IdentityAction primary title="আবার চেষ্টা করুন · Retry connection" disabled={busy} onPress={() => setRestore(value => value + 1)} />
+        <IdentityAction title="সাইন আউট · Sign out" disabled={busy} onPress={() => void act(logout)} />
+      </> : sentPhone ? <>
+        <Text style={styles.copy}>কোড পাঠানো হয়েছে · Code sent to {sentPhone}</Text>
+        <Text style={styles.copy}>কোড · Verification code</Text>
+        <TextInput style={styles.input} accessibilityLabel="Code" keyboardType="number-pad" textContentType="oneTimeCode"
           editable={!busy} maxLength={6} value={code} onChangeText={value => setCode(asciiDigits(value))} />
-        <Button title="যাচাই করুন · Verify" disabled={busy || !confirmation} onPress={() => void act(verify)} />
-        <Button title="আবার কোড পাঠান · Resend code" disabled={busy || !!resendAt} onPress={() => void act(send)} />
-        {!!resendAt && <Text>এক মিনিট পর আবার কোড পাঠাতে পারবেন · You can resend one minute after the last code.</Text>}
-        <Button title="নম্বর বদলান · Change phone number" disabled={busy} onPress={() => selectMode(mode)} />
+        <IdentityAction primary title="যাচাই করুন · Verify" disabled={busy || !confirmation} onPress={() => void act(verify)} />
+        <IdentityAction title="আবার কোড পাঠান · Resend code" disabled={busy || waitForCode} onPress={() => void act(send)} />
+        <IdentityAction title="নম্বর বদলান · Change phone number" disabled={busy} onPress={() => selectMode(mode)} />
       </> : <>
-        <TextInput accessibilityLabel="Phone" placeholder="+880" keyboardType="phone-pad" editable={!busy} value={phone} onChangeText={setPhone} />
-        <Text>যাচাইয়ের এসএমএস পেতে সম্মত · I agree to receive a verification SMS.</Text>
-        <Switch accessibilityLabel="SMS consent" disabled={busy} value={consent} onValueChange={setConsent} />
-        <Button title="কোড পাঠান · Send code" disabled={busy || !consent || !!resendAt || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)} onPress={() => void act(send)} />
+        <View style={styles.choices}>
+          <IdentityAction title="সাইন ইন · Sign in" disabled={busy} selected={mode === 'login'} onPress={() => selectMode('login')} />
+          <IdentityAction title="অ্যাকাউন্ট তৈরি করুন · Create account" disabled={busy} selected={mode === 'signup'} onPress={() => selectMode('signup')} />
+          <IdentityAction title="অ্যাকাউন্ট সক্রিয় করুন · Activate existing account" disabled={busy} selected={mode === 'activate'} onPress={() => selectMode('activate')} />
+        </View>
+        {mode === 'signup' && <View style={styles.group}>
+          <Text style={styles.copy}>নাম · Name</Text>
+          <TextInput style={styles.input} accessibilityLabel="Name" editable={!busy} maxLength={120} value={name} onChangeText={setName} />
+        </View>}
+        {mode === 'activate' && <View style={styles.group}>
+          <Text style={styles.copy}>অ্যাক্টিভেশন কোড · Activation code</Text>
+          <TextInput style={styles.input} accessibilityLabel="Activation code" autoCapitalize="none" autoCorrect={false}
+            secureTextEntry editable={!busy} maxLength={64} value={activationCode} onChangeText={setActivationCode} />
+        </View>}
+        <View style={styles.group}>
+          <Text style={styles.copy}>ফোন · Phone (+880)</Text>
+          <TextInput style={styles.input} accessibilityLabel="Phone" keyboardType="phone-pad" maxLength={24}
+            editable={!busy} value={phone} onChangeText={setPhone} />
+        </View>
+        <View style={styles.consent}>
+          <Text style={[styles.copy, styles.flex]}>যাচাইয়ের এসএমএস পেতে সম্মত · I agree to receive a verification SMS.</Text>
+          <Switch accessibilityLabel="SMS consent" disabled={busy} value={consent} onValueChange={setConsent} />
+        </View>
+        <IdentityAction primary title="কোড পাঠান · Send code" disabled={busy || !consent || waitForCode ||
+          (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)} onPress={() => void act(send)} />
       </>}
-    </>}
-    <Text accessibilityRole="alert">{busy ? 'অপেক্ষা করুন · Please wait…' : message}</Text>
-  </ScrollView>;
+      {!checking && !profile && waitForCode && <Text style={styles.copy}>এক মিনিট পর আবার কোড পাঠাতে পারবেন · You can resend one minute after the last code.</Text>}
+      {(busy || !!message) && <Text accessibilityRole="alert" style={styles.copy}>{busy ? 'অপেক্ষা করুন · Please wait…' : message}</Text>}
+      {!checking && !busy && !sentPhone && !connectionError && <Link style={styles.link} href="/staff-identity">Staff invitation / MFA</Link>}
+    </ScrollView>
+  );
 }
+
+const styles = StyleSheet.create({
+  page: { padding: 24, gap: 16, flexGrow: 1, backgroundColor: colors.background },
+  title: { fontSize: 25, color: colors.brandDark, fontWeight: '700' },
+  group: { gap: 6 },
+  choices: { gap: 8 },
+  copy: { fontSize: 16, color: colors.text },
+  input: { minHeight: 48, borderWidth: 1, borderColor: '#557567', borderRadius: 10, padding: 12, color: colors.text, fontSize: 16, backgroundColor: colors.surface },
+  consent: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
+  flex: { flex: 1 },
+  link: { minHeight: 48, padding: 12, borderRadius: 10, backgroundColor: colors.brandPale, fontSize: 16, color: colors.brandDark, fontWeight: '600' },
+});

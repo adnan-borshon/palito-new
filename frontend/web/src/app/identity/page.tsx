@@ -24,8 +24,8 @@ export default function IdentityPage() {
   const [resendAt, setResendAt] = useState(0);
   const verificationInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (sentPhone) verificationInput.current?.focus();
-  }, [sentPhone]);
+    if (sentPhone && !busy) verificationInput.current?.focus();
+  }, [sentPhone, busy]);
   useEffect(() => {
     if (!resendAt) return;
     const timer = setTimeout(() => setResendAt(0), Math.max(0, resendAt - Date.now()));
@@ -119,10 +119,10 @@ export default function IdentityPage() {
   return <main className="identity-controls mx-auto max-w-lg space-y-5 p-4 sm:p-8">
     <nav className="flex flex-wrap gap-x-4" aria-label="Account">
       {administrator && <Link href="/identity/admin">Identity administration</Link>}
-      <Link href="/identity/account">Account security</Link>
+      {profile && !roles.length && <Link href="/identity/account">Account security</Link>}
       <Link href="/identity/staff">Staff invitation / MFA sign-in</Link>
     </nav>
-    <h1 className="text-2xl font-bold">পালিতো · Palito sign-in</h1>
+    <h1 className="text-2xl font-bold">পালিতো · {profile ? 'My account' : 'Palito sign-in'}</h1>
     {checking ? <p role="status">অপেক্ষা করুন · Checking sign-in…</p> : profile ? <><p>স্বাগতম · Welcome, {profile.displayName}</p>
       <nav className="flex flex-wrap gap-4" aria-label="Verified dashboards">
         {administrator && <Link href="/operations">প্রশাসন · Administration dashboard</Link>}
@@ -133,31 +133,33 @@ export default function IdentityPage() {
       {connectionError && !sentPhone && <button disabled={busy} onClick={() => {
         setConnectionError(false); setMessage(''); setChecking(true); setRestore(restore + 1);
       }}>সংযোগ আবার পরীক্ষা · Retry connection</button>}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Choose how to continue">
+      {!sentPhone && <div className="flex flex-wrap gap-2" role="group" aria-label="Choose how to continue">
         <button type="button" disabled={busy} aria-pressed={mode === 'login'} onClick={() => selectMode('login')}>সাইন ইন · Sign in</button>
         <button type="button" disabled={busy} aria-pressed={mode === 'activate'} onClick={() => selectMode('activate')}>অ্যাকাউন্ট সক্রিয় করুন · Activate existing account</button>
         <button type="button" disabled={busy} aria-pressed={mode === 'signup'} onClick={() => selectMode('signup')}>অ্যাকাউন্ট তৈরি করুন · Create account</button>
-      </div>
-      {mode === 'signup' && <label className="block">নাম · Name<input name="displayName" disabled={busy || !!sentPhone} maxLength={120} value={name} onChange={e => setName(e.target.value)} autoComplete="name" /></label>}
-      {mode === 'activate' && <label className="block">
+      </div>}
+      <form className="space-y-4" onSubmit={event => { event.preventDefault(); void act(sentPhone ? verify : send); }}>
+      {!sentPhone && mode === 'signup' && <label className="block">নাম · Name<input name="displayName" disabled={busy} required maxLength={120} value={name} onChange={e => setName(e.target.value)} autoComplete="name" /></label>}
+      {!sentPhone && mode === 'activate' && <label className="block">
         অ্যাক্টিভেশন কোড · Activation code
-        <input name="activationCode" type="password" disabled={busy || !!sentPhone} autoComplete="off" maxLength={64}
+        <input name="activationCode" type="password" disabled={busy} required autoComplete="off" maxLength={64}
           value={activationCode} onChange={e => setActivationCode(e.target.value)} />
       </label>}
       {sentPhone ? <p>কোড পাঠানো হয়েছে · Code sent to {sentPhone}</p> : <>
-        <label className="block">ফোন · Phone (+880)<input name="phone" disabled={busy} type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" /></label>
+        <label className="block">ফোন · Phone (+880)<input name="phone" disabled={busy} required maxLength={24} type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" /></label>
         <label className="flex min-h-11 items-center gap-2"><input type="checkbox" disabled={busy} checked={consent} onChange={e => setConsent(e.target.checked)} /> যাচাইয়ের এসএমএস পেতে সম্মত · I agree to receive a verification SMS.</label>
       </>}
-      <div id="recaptcha" />
-      {sentPhone ? <form className="space-y-3" onSubmit={event => { event.preventDefault(); void act(verify); }}>
+      <div id="recaptcha" className="max-w-full overflow-auto" />
+      {sentPhone ? <>
         <label>কোড · Code<input ref={verificationInput} name="verificationCode" disabled={busy} inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(asciiDigits(e.target.value))} autoComplete="one-time-code" /></label>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={busy || !confirmation}>যাচাই করুন · Verify</button>
+          <button type="submit" className="identity-primary" disabled={busy || !confirmation}>যাচাই করুন · Verify</button>
           <button type="button" disabled={busy || !!resendAt} onClick={() => void act(send)}>আবার কোড পাঠান · Resend code</button>
           <button type="button" disabled={busy} onClick={() => selectMode(mode)}>নম্বর বদলান · Change phone number</button>
         </div>
-        {!!resendAt && <p className="text-sm">এক মিনিট পর আবার কোড পাঠাতে পারবেন · You can resend one minute after the last code.</p>}
-      </form> : <button disabled={busy || !consent || !!resendAt || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)} onClick={() => void act(send)}>কোড পাঠান · Send code</button>}
+      </> : <button type="submit" className="identity-primary" disabled={busy || !consent || !!resendAt || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)}>কোড পাঠান · Send code</button>}
+      {!!resendAt && <p className="text-sm">এক মিনিট পর আবার কোড পাঠাতে পারবেন · You can resend one minute after the last code.</p>}
+      </form>
     </>}
     <p role="status">{busy ? 'অপেক্ষা করুন · Please wait…' : message}</p>
   </main>;

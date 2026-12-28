@@ -4,8 +4,16 @@ M7 delivers the explicitly opt-in livestock insurance policy enrollment, confirm
 
 ## Explicit sandbox gate and policy boundary
 
-- Like M6, all M7 routes fail closed with `503 Service Unavailable` unless `FINANCE_SANDBOX_ENABLED=true` (which is strictly forbidden in `NODE_ENV=production`).
-- Draft sandbox insurance terms (`termVersion: "ins-sandbox-v1"`, `consentVersion: "ins-sandbox-v1"`):
+- Like M6, M7 routes require `FINANCE_SANDBOX_ENABLED=true`. The production tier forbids this setting. The approved collection and payout providers and insurer operating rules still require live acceptance.
+
+## Web and mobile claim review
+
+Choose an active institution from `GET /insurers` and a current animal by name and tag. Review the policy, covered dates and amount before confirming. For a mortality claim, record the incident in Bangladesh time and select an eligible private file from `GET /animals/:id/files`. The owner can upload clinical evidence separately from the animal's profile photo. Sharing requires explicit consent.
+
+Authorized staff can open evidence, select a verified veterinarian by name and review the opinion. Claim decisions and settlements require confirmation identifying the case. The API rechecks current organization membership, referral scope and separation of duties for each protected action.
+
+### Draft insurance terms in `ins-sandbox-v1`
+
   - **Approval does not bypass confirmed premium (`PAL-INS-02`)**: `POST /policies/:id/decision` with `decision: "approve"` moves a `SUBMITTED` policy to `APPROVED_AWAITING_PREMIUM` (`premiumConfirmedAt = null`, `startsAt = null`, `endsAt = null`). Coverage only transitions to `ACTIVE` with `[startsAt, endsAt]` once the `POLICY_PREMIUM` payment intent is confirmed (via sandbox `WALLET` or HMAC-verified `POST /webhooks/payments/sandbox`), posting a balanced `POLICY_PREMIUM` ledger entry (`USER_WALLET` or `PROVIDER_CLEARING` → `INSURER_POOL`).
   - **Single live policy per animal**: Enforced by animal advisory lock and PostgreSQL partial unique index `one_live_policy_per_animal` (`WHERE status IN ('SUBMITTED', 'APPROVED_AWAITING_PREMIUM', 'ACTIVE')`).
   - **Renewals (`PAL-INS-01`)**: `POST /policies/:id/renewals` creates a new versioned `SUBMITTED` policy (`policyVersion = prev + 1`, `renewedFromPolicyId = prev.id`) only after the prior policy is `EXPIRED` (or past `endsAt`), preventing overlapping unapproved coverage.

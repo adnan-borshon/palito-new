@@ -15,6 +15,7 @@
     "./bangla-voice": "./src/bangla-voice.ts",
     "./farmer-auth": "./src/farmer-auth.ts",
     "./staff-access": "./src/staff-access.ts",
+    "./account-security": "./src/account-security.ts",
     "./care": {
       "types": "./src/care.ts",
       "default": "./src/care.ts"

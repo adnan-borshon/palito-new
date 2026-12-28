@@ -549,6 +549,12 @@ if (process.env.FIREBASE_AUTH_EMULATOR_HOST) test('Firebase emulator and Postgre
     await request(server).get('/api/v1/me').set('Authorization', `Bearer ${bob.idToken}`).expect(401);
     const fresh = await phoneIdentity('+8801700000003');
     await request(server).post('/api/v1/onboarding').send({ idToken: fresh.idToken, displayName: 'Revocation fixture', locale: 'bn' }).expect(201);
+    const checkContact = (idToken: string, newPhone?: string) =>
+      request(server).post('/api/v1/me/contact-check').set('Authorization', `Bearer ${fresh.idToken}`).send({ idToken, newPhone });
+    await checkContact(alice.idToken).expect(403);
+    await checkContact(fresh.idToken, 'invalid').expect(400);
+    await checkContact(fresh.idToken, '+8801700000001').expect(409);
+    await checkContact(fresh.idToken, '+8801700000099').expect(201, { verified: true });
     await request(server).post('/api/v1/sessions/revoke-all').set('Authorization', `Bearer ${fresh.idToken}`).send({idToken:alice.idToken}).expect(403);
     await request(server).post('/api/v1/sessions/revoke-all').set('Authorization', `Bearer ${fresh.idToken}`).send({idToken:fresh.idToken}).expect(201);
     await request(server).get('/api/v1/me').set('Authorization', `Bearer ${fresh.idToken}`).expect(401);
