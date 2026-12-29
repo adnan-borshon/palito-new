@@ -175,6 +175,7 @@ export interface CardPresentation {
   icon: PresentationIcon;
   tone: PresentationTone;
   statusBadge: { label: string; tone: PresentationTone } | null;
+  thumbnail: string | null;
 }
 
 export function classifyCardPresentation(
@@ -250,7 +251,18 @@ export function classifyCardPresentation(
     icon = "paw";
   }
 
-  return { icon, tone, statusBadge };
+  let thumbnail: string | null = null;
+  if (icon === "paw") thumbnail = "/images/cow.jpg";
+  else if (icon === "layout-dashboard") thumbnail = "/images/article-farm.jpg";
+  else if (icon === "calendar")
+    thumbnail = "/images/vet-consultation.png";
+  else if (icon === "file-check" && /prescription|প্রেসক্রিপশন|medicine/.test(lower))
+    thumbnail = "/images/medication.png";
+  else if (icon === "shield-alert") thumbnail = "/images/disease-awareness.png";
+  else if (icon === "help-circle") thumbnail = "/images/support.png";
+  else if (icon === "book-open") thumbnail = "/images/article-cattle.jpg";
+
+  return { icon, tone, statusBadge, thumbnail };
 }
 
 export interface ActionPresentation {

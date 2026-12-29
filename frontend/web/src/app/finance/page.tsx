@@ -96,6 +96,8 @@ export default function FinancePage() {
 
   const controlsDisabled =
     view.busy || !!view.paused || !!view.form || !!view.evidence;
+  const hasVoice = !view.paused && !!view.profile?.features?.voice;
+  const hasRail = view.actions.length > 0 || hasVoice;
 
   return (
     <WorkspaceLayout
@@ -129,76 +131,92 @@ export default function FinancePage() {
         </div>
       )}
 
-      {!view.paused && view.profile?.features?.voice && (
-        <BanglaVoice view={view} operations />
-      )}
-
       <div
-        role="status"
-        className="flex items-center gap-2.5 rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-medium text-[#1F2937] shadow-2xs"
+        className={
+          hasRail
+            ? "grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start"
+            : "space-y-5"
+        }
       >
-        <WebIcon
-          name={view.busy ? "clock" : "landmark"}
-          className="h-4 w-4 shrink-0 text-[#15803D]"
-        />
-        <span className="min-w-0 break-words">
-          {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
-        </span>
+        <div className={hasRail ? "lg:col-span-8 min-w-0 space-y-5" : "min-w-0 space-y-5"}>
+          <div
+            role="status"
+            className="flex items-center gap-2.5 rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-medium text-[#1F2937] shadow-2xs"
+          >
+            <WebIcon
+              name={view.busy ? "clock" : "landmark"}
+              className="h-4 w-4 shrink-0 text-[#15803D]"
+            />
+            <span className="min-w-0 break-words">
+              {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
+            </span>
+          </div>
+
+          {view.evidence && (
+            <section className="space-y-3 rounded-[16px] border border-[#E2E8F0] bg-white p-5 shadow-2xs">
+              <h2
+                ref={preview}
+                tabIndex={-1}
+                className="text-lg font-bold text-[#1F2937]"
+              >
+                {view.evidence.title}
+              </h2>
+              <Image
+                unoptimized
+                alt="Private claim evidence"
+                src={view.evidence.image}
+                width={768}
+                height={768}
+                className="h-auto max-h-[65vh] w-full rounded-[12px] border border-[#E2E8F0] object-contain"
+              />
+              <Button
+                variant="outline"
+                icon="close"
+                className="min-h-11"
+                type="button"
+                onClick={() => workspace.dismiss()}
+              >
+                Close evidence
+              </Button>
+            </section>
+          )}
+
+          {view.form && (
+            <WorkbenchForm
+              key={view.form.id}
+              form={view.form}
+              profile={view.profile}
+              busy={view.busy || !!view.paused}
+              submitting={view.busy}
+              submitLabel="সংরক্ষণ · Submit"
+              accent="amber"
+              onSubmit={(values, formId) => void workspace.submit(values, formId)}
+              onDismiss={() => workspace.dismiss()}
+            />
+          )}
+
+          {view.profile && !view.busy && !view.cards.length && !view.form && (
+            <EmptyWorkspaceState
+              title="কোনো রেকর্ড নেই · No records to show."
+              description="পাশের প্যানেল থেকে নতুন আবেদন, কোট, পলিসি বা দাবি দেখুন।"
+            />
+          )}
+
+          <WorkspaceRecords cards={view.cards} busy={controlsDisabled} />
+        </div>
+
+        {hasRail && (
+          <div className="lg:col-span-4 min-w-0 space-y-4 lg:sticky lg:top-20">
+            <WorkspaceActions
+              actions={view.actions}
+              busy={controlsDisabled}
+              layout="rail"
+              heading="আর্থিক কার্যক্রম · Financial Actions"
+            />
+            {hasVoice && <BanglaVoice view={view} operations />}
+          </div>
+        )}
       </div>
-
-      {view.evidence && (
-        <section className="space-y-3 rounded-[16px] border border-[#E2E8F0] bg-white p-5 shadow-2xs">
-          <h2
-            ref={preview}
-            tabIndex={-1}
-            className="text-lg font-bold text-[#1F2937]"
-          >
-            {view.evidence.title}
-          </h2>
-          <Image
-            unoptimized
-            alt="Private claim evidence"
-            src={view.evidence.image}
-            width={768}
-            height={768}
-            className="h-auto max-h-[65vh] w-full rounded-[12px] border border-[#E2E8F0] object-contain"
-          />
-          <Button
-            variant="outline"
-            icon="close"
-            className="min-h-11"
-            type="button"
-            onClick={() => workspace.dismiss()}
-          >
-            Close evidence
-          </Button>
-        </section>
-      )}
-
-      <WorkspaceActions actions={view.actions} busy={controlsDisabled} framed />
-
-      {view.form && (
-        <WorkbenchForm
-          key={view.form.id}
-          form={view.form}
-          profile={view.profile}
-          busy={view.busy || !!view.paused}
-          submitting={view.busy}
-          submitLabel="সংরক্ষণ · Submit"
-          accent="amber"
-          onSubmit={(values, formId) => void workspace.submit(values, formId)}
-          onDismiss={() => workspace.dismiss()}
-        />
-      )}
-
-      {view.profile && !view.busy && !view.cards.length && !view.form && (
-        <EmptyWorkspaceState
-          title="কোনো রেকর্ড নেই · No records to show."
-          description="উপরের বাটন থেকে নতুন আবেদন, কোট, পলিসি বা দাবি দেখুন।"
-        />
-      )}
-
-      <WorkspaceRecords cards={view.cards} busy={controlsDisabled} />
     </WorkspaceLayout>
   );
 }

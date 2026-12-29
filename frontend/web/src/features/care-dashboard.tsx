@@ -137,6 +137,9 @@ export function CareDashboard({
   const { urgentActions, otherActions, urgentCards, otherCards } =
     careDisplayGroups(view);
   const controlsDisabled = view.busy || !!view.paused || !!view.form;
+  const hasVoice =
+    !view.paused && !view.privateCode && !!view.profile?.features?.voice;
+  const hasRail = otherActions.length > 0 || hasVoice;
 
   if (view.videoCall) {
     return (
@@ -181,10 +184,16 @@ export function CareDashboard({
         </div>
       )}
 
+      {/* Top KPI Row (Matching Pre-Nov 29 Dashboard Header Strip) */}
+      {view.section === "home" && !operations && !view.form && view.overview && (
+        <WorkspaceOverview metrics={view.overview} />
+      )}
+
+      {/* Section Navigation Bar */}
       {view.profile && !operations && !inboxOnly && (
         <nav
           aria-label="Care dashboard sections"
-          className="grid grid-cols-2 gap-2 rounded-[16px] border border-[#E2E8F0] bg-white p-2 shadow-2xs sm:flex sm:flex-wrap"
+          className="grid grid-cols-2 gap-2 rounded-[14px] border border-[#E2E8F0] bg-white p-1.5 shadow-2xs sm:flex sm:flex-wrap"
         >
           {careSections.map((section) => {
             const active = view.section === section.id;
@@ -211,164 +220,190 @@ export function CareDashboard({
         </nav>
       )}
 
-      {urgentCards.length > 0 && (
-        <WorkspaceRecords cards={urgentCards} busy={controlsDisabled} />
-      )}
+      {/* 12-Column Asymmetric Hallmark Workbench (8-Col Records/Forms + 4-Col Quick Actions & Voice Rail) */}
+      <div
+        className={
+          hasRail
+            ? "grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start"
+            : "space-y-5"
+        }
+      >
+        <div className={hasRail ? "lg:col-span-8 min-w-0 space-y-5" : "min-w-0 space-y-5"}>
+          {urgentCards.length > 0 && (
+            <WorkspaceRecords cards={urgentCards} busy={controlsDisabled} />
+          )}
 
-      {view.section === "home" && !operations && !view.form && view.overview && (
-        <WorkspaceOverview metrics={view.overview} />
-      )}
-
-      {operations && view.privateCode && (
-        <section className="space-y-3 rounded-[16px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-5 shadow-2xs">
-          <div className="flex items-center gap-2.5">
-            <WebIcon name="shield-check" className="h-5 w-5 text-[#15803D]" />
-            <h2
-              className="text-lg font-bold text-[#0A401E]"
-              ref={secretHeading}
-              tabIndex={-1}
-            >
-              {view.privateCode.label}
-            </h2>
-          </div>
-          <p className="text-sm text-[#475569]">
-            This code is shown once and will be hidden in two minutes. Expires{" "}
-            {view.privateCode.expiresAt}.
-          </p>
-          <label
-            className="block text-sm font-semibold text-[#1F2937]"
-            htmlFor="operations-one-time-code"
-          >
-            One-time code
-          </label>
-          <textarea
-            id="operations-one-time-code"
-            className="block w-full rounded-[10px] border border-[#CBD5E1] bg-white p-3 font-mono text-sm text-[#0A401E]"
-            autoComplete="off"
-            spellCheck={false}
-            readOnly
-            value={view.privateCode.value}
-            rows={3}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            icon="close"
-            className="min-h-11"
-            onClick={() => workspace.hidePrivateCode()}
-          >
-            Hide code
-          </Button>
-        </section>
-      )}
-
-      {!view.paused && !view.privateCode && view.profile?.features?.voice && (
-        <BanglaVoice
-          workspace={workspace}
-          view={view}
-          operations={operations || inboxOnly}
-        />
-      )}
-
-      {(view.busy || view.notice) && (
-        <div
-          role="status"
-          className="flex items-center gap-2.5 rounded-[14px] border border-[#D8E9DE] bg-white px-4 py-3 text-sm font-medium text-[#1F2937] shadow-2xs"
-        >
-          <WebIcon
-            name={view.busy ? "clock" : "check"}
-            className="h-4 w-4 shrink-0 text-[#15803D]"
-          />
-          <span className="min-w-0 break-words">
-            {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
-          </span>
-        </div>
-      )}
-
-      <WorkspaceActions actions={otherActions} busy={controlsDisabled} framed />
-
-      {view.form && (
-        <WorkbenchForm
-          key={view.form.id}
-          form={view.form}
-          profile={view.profile}
-          busy={view.busy || !!view.paused}
-          submitting={view.busy}
-          submitLabel="সংরক্ষণ · Save"
-          onSubmit={(values, formId) => void workspace.submit(values, formId)}
-          onDismiss={() => workspace.dismiss()}
-        />
-      )}
-
-      {view.uploadAnimalId && !view.form && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(view.uploadOwner ? [false, true] : [true]).map((evidence) => (
-            <label
-              key={String(evidence)}
-              className="flex min-h-11 flex-col gap-2 rounded-[16px] border border-dashed border-[#15803D]/40 bg-white p-4 text-sm font-semibold text-[#1F2937] shadow-2xs cursor-pointer hover:bg-[#EBF4EE]/40"
-            >
-              <span className="flex items-center gap-2 text-[#0F602D]">
-                <WebIcon name="plus" className="h-4 w-4 shrink-0" />
-                {!evidence
-                  ? "পশুর ছবি · Upload animal photo"
-                  : "Upload clinical evidence"}{" "}
-                (PNG / JPEG, up to 1 MiB)
-              </span>
-              <input
-                className="block max-w-full text-xs text-[#475569] file:mr-3 file:rounded-lg file:border-0 file:bg-[#EBF4EE] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#0F602D]"
-                type="file"
-                accept="image/png,image/jpeg"
-                disabled={view.busy || !!view.paused}
-                onChange={(e) => {
-                  const file = e.target.files?.[0],
-                    animalId = view.uploadAnimalId;
-                  e.target.value = "";
-                  if (file && animalId)
-                    void workspace.act(async () =>
-                      workspace.upload(
-                        animalId,
-                        await file.arrayBuffer(),
-                        file.type,
-                        evidence,
-                      ),
-                    );
-                }}
+          {operations && view.privateCode && (
+            <section className="space-y-3 rounded-[16px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-5 shadow-2xs">
+              <div className="flex items-center gap-2.5">
+                <WebIcon name="shield-check" className="h-5 w-5 text-[#15803D]" />
+                <h2
+                  className="text-lg font-bold text-[#0A401E]"
+                  ref={secretHeading}
+                  tabIndex={-1}
+                >
+                  {view.privateCode.label}
+                </h2>
+              </div>
+              <p className="text-sm text-[#475569]">
+                This code is shown once and will be hidden in two minutes. Expires{" "}
+                {view.privateCode.expiresAt}.
+              </p>
+              <label
+                className="block text-sm font-semibold text-[#1F2937]"
+                htmlFor="operations-one-time-code"
+              >
+                One-time code
+              </label>
+              <textarea
+                id="operations-one-time-code"
+                className="block w-full rounded-[10px] border border-[#CBD5E1] bg-white p-3 font-mono text-sm text-[#0A401E]"
+                autoComplete="off"
+                spellCheck={false}
+                readOnly
+                value={view.privateCode.value}
+                rows={3}
               />
-            </label>
-          ))}
+              <Button
+                type="button"
+                variant="outline"
+                icon="close"
+                className="min-h-11"
+                onClick={() => workspace.hidePrivateCode()}
+              >
+                Hide code
+              </Button>
+            </section>
+          )}
+
+          {(view.busy || view.notice) && (
+            <div
+              role="status"
+              className="flex items-center gap-2.5 rounded-[14px] border border-[#D8E9DE] bg-white px-4 py-3 text-sm font-medium text-[#1F2937] shadow-2xs"
+            >
+              <WebIcon
+                name={view.busy ? "clock" : "check"}
+                className="h-4 w-4 shrink-0 text-[#15803D]"
+              />
+              <span className="min-w-0 break-words">
+                {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
+              </span>
+            </div>
+          )}
+
+          {view.form && (
+            <WorkbenchForm
+              key={view.form.id}
+              form={view.form}
+              profile={view.profile}
+              busy={view.busy || !!view.paused}
+              submitting={view.busy}
+              submitLabel="সংরক্ষণ · Save"
+              onSubmit={(values, formId) => void workspace.submit(values, formId)}
+              onDismiss={() => workspace.dismiss()}
+            />
+          )}
+
+          {view.uploadAnimalId && !view.form && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(view.uploadOwner ? [false, true] : [true]).map((evidence) => (
+                <label
+                  key={String(evidence)}
+                  className="flex min-h-11 flex-col gap-2 rounded-[16px] border border-dashed border-[#15803D]/40 bg-white p-4 text-sm font-semibold text-[#1F2937] shadow-2xs cursor-pointer hover:bg-[#EBF4EE]/40"
+                >
+                  <span className="flex items-center gap-2 text-[#0F602D]">
+                    <WebIcon name="plus" className="h-4 w-4 shrink-0" />
+                    {!evidence
+                      ? "পশুর ছবি · Upload animal photo"
+                      : "Upload clinical evidence"}{" "}
+                    (PNG / JPEG, up to 1 MiB)
+                  </span>
+                  <input
+                    className="block max-w-full text-xs text-[#475569] file:mr-3 file:rounded-lg file:border-0 file:bg-[#EBF4EE] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#0F602D]"
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    disabled={view.busy || !!view.paused}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0],
+                        animalId = view.uploadAnimalId;
+                      e.target.value = "";
+                      if (file && animalId)
+                        void workspace.act(async () =>
+                          workspace.upload(
+                            animalId,
+                            await file.arrayBuffer(),
+                            file.type,
+                            evidence,
+                          ),
+                        );
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+
+          {view.image && (
+            <section className="space-y-3 rounded-[16px] border border-[#E2E8F0] bg-white p-5 shadow-2xs">
+              <Image
+                unoptimized
+                src={view.image}
+                alt="Authorized private animal image"
+                width={600}
+                height={600}
+                className="max-h-96 w-auto rounded-[12px] border border-[#E2E8F0] object-contain"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                icon="close"
+                className="min-h-11"
+                onClick={() => workspace.dismiss()}
+              >
+                Close image
+              </Button>
+            </section>
+          )}
+
+          {view.section &&
+            !view.busy &&
+            !view.notice &&
+            !view.cards.length &&
+            !view.form && (
+              <EmptyWorkspaceState
+                title="এই তালিকা খালি · No records to show."
+                description="নতুন তথ্য যোগ করতে পাশের প্যানেল থেকে অ্যাকশন বেছে নিন বা অন্য বিভাগ দেখুন।"
+              />
+            )}
+
+          <WorkspaceRecords cards={otherCards} busy={controlsDisabled} />
         </div>
-      )}
 
-      {view.image && (
-        <section className="space-y-3 rounded-[16px] border border-[#E2E8F0] bg-white p-5 shadow-2xs">
-          <Image
-            unoptimized
-            src={view.image}
-            alt="Authorized private animal image"
-            width={600}
-            height={600}
-            className="max-h-96 w-auto rounded-[12px] border border-[#E2E8F0] object-contain"
-          />
-          <Button
-            type="button"
-            variant="outline"
-            icon="close"
-            className="min-h-11"
-            onClick={() => workspace.dismiss()}
-          >
-            Close image
-          </Button>
-        </section>
-      )}
-
-      {view.section && !view.busy && !view.notice && !view.cards.length && !view.form && (
-        <EmptyWorkspaceState
-          title="এই তালিকা খালি · No records to show."
-          description="নতুন তথ্য যোগ করতে উপরের বাটন ব্যবহার করুন বা অন্য বিভাগ দেখুন।"
-        />
-      )}
-
-      <WorkspaceRecords cards={otherCards} busy={controlsDisabled} />
+        {/* Right 4-Column Sticky Quick Actions & Voice Rail */}
+        {hasRail && (
+          <div className="lg:col-span-4 min-w-0 space-y-4 lg:sticky lg:top-20">
+            <WorkspaceActions
+              actions={otherActions}
+              busy={controlsDisabled}
+              layout="rail"
+              heading={
+                operations
+                  ? "প্রশাসন টুলস · Admin Actions"
+                  : inboxOnly
+                    ? "ইনবক্স ও সহায়তা · Inbox Controls"
+                    : "দ্রুত সেবা ও কাজ · Quick Actions"
+              }
+            />
+            {hasVoice && (
+              <BanglaVoice
+                workspace={workspace}
+                view={view}
+                operations={operations || inboxOnly}
+              />
+            )}
+          </div>
+        )}
+      </div>
     </WorkspaceLayout>
   );
 }

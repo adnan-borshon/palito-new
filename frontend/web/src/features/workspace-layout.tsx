@@ -72,6 +72,12 @@ export function WorkspaceLayout({
   const roleLabel = formatLiveRoleLabel(roleMeta, profile?.locale);
   const roleSubtitle = formatLiveRoleSubtitle(roleMeta, profile?.locale);
   const initial = (profile?.displayName?.trim() || 'P').slice(0, 1).toUpperCase();
+  const avatarSrc =
+    roleMeta.key === 'vet'
+      ? '/images/vet-avatar-1.png'
+      : roleMeta.key === 'farmer'
+        ? '/images/farmer-avatar.png'
+        : null;
 
   return (
     <div className="palito-workspace min-h-dvh flex flex-col lg:flex-row bg-[#F8FAFC] text-[#1F2937]">
@@ -125,7 +131,7 @@ export function WorkspaceLayout({
                   href={link.href}
                   prefetch={false}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-11 min-w-0 items-center gap-2 rounded-[10px] border px-2.5 py-2 text-xs sm:text-sm font-semibold leading-snug transition-colors ${
+                  className={`flex min-h-11 min-w-0 items-center gap-2.5 rounded-[10px] border px-3 py-2 text-xs sm:text-sm font-semibold leading-snug transition-colors ${
                     active
                       ? 'border-[#D8E9DE] bg-[#EBF4EE] text-[#0F602D]'
                       : 'border-transparent text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]'
@@ -143,7 +149,7 @@ export function WorkspaceLayout({
               href="/identity"
               prefetch={false}
               aria-current={area === 'account' ? 'page' : undefined}
-              className={`flex min-h-11 min-w-0 items-center gap-2 rounded-[10px] border px-2.5 py-2 text-xs sm:text-sm font-semibold leading-snug transition-colors ${
+              className={`flex min-h-11 min-w-0 items-center gap-2.5 rounded-[10px] border px-3 py-2 text-xs sm:text-sm font-semibold leading-snug transition-colors ${
                 area === 'account'
                   ? 'border-[#D8E9DE] bg-[#EBF4EE] text-[#0F602D]'
                   : 'border-transparent text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]'
@@ -159,7 +165,7 @@ export function WorkspaceLayout({
               <Link
                 href="/identity/staff"
                 prefetch={false}
-                className="flex min-h-11 min-w-0 items-center gap-2 rounded-[10px] border border-transparent px-2.5 py-2 text-xs sm:text-sm font-semibold leading-snug text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]"
+                className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-[10px] border border-transparent px-3 py-2 text-xs sm:text-sm font-semibold leading-snug text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]"
               >
                 <WebIcon name="shield-check" className="h-4 w-4 shrink-0 text-[#64748B]" />
                 <span className="min-w-0 wrap-anywhere">Staff MFA sign-in</span>
@@ -169,7 +175,7 @@ export function WorkspaceLayout({
               <Link
                 href="/identity/admin"
                 prefetch={false}
-                className="flex min-h-11 min-w-0 items-center gap-2 rounded-[10px] border border-transparent px-2.5 py-2 text-xs sm:text-sm font-semibold leading-snug text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]"
+                className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-[10px] border border-transparent px-3 py-2 text-xs sm:text-sm font-semibold leading-snug text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]"
               >
                 <WebIcon name="users" className="h-4 w-4 shrink-0 text-[#64748B]" />
                 <span className="min-w-0 wrap-anywhere">Identity administration</span>
@@ -178,16 +184,27 @@ export function WorkspaceLayout({
           </nav>
         </div>
 
-        {/* Bottom Desktop Account Card */}
+        {/* Bottom Desktop Account Card (Matching Pre-Nov 29 AppShell) */}
         {profile && (
           <div className="hidden lg:flex flex-col gap-3 border-t border-[#E2E8F0] p-4 bg-[#F8FAFC]/80">
             <div className="flex items-center gap-3">
-              <div
-                aria-hidden="true"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-sm font-bold text-white"
-              >
-                {initial}
-              </div>
+              {avatarSrc ? (
+                <Image
+                  unoptimized
+                  src={avatarSrc}
+                  alt=""
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 shrink-0 rounded-full object-cover border border-[#D8E9DE]"
+                />
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-sm font-bold text-white"
+                >
+                  {initial}
+                </div>
+              )}
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-bold text-[#1F2937] truncate">
                   {profile.displayName}
@@ -213,14 +230,13 @@ export function WorkspaceLayout({
 
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Desktop Sticky Top Context Bar */}
-        <header className="hidden lg:flex sticky top-0 z-20 h-14 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-xs px-8 items-center justify-between gap-4">
-          <div className="min-w-0 flex items-center gap-2.5">
-            <span className="text-sm font-bold text-[#0F602D] truncate">
+        {/* Desktop Sticky Top Context Bar (Matching Pre-Nov 29 AppShell) */}
+        <header className="hidden lg:flex sticky top-0 z-20 h-16 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-xs px-8 items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-[#0F602D] truncate">
               {profile ? roleLabel : 'পালিতো · Palito'}
-            </span>
-            <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
-            <span className="text-xs text-[#64748B] truncate">{roleSubtitle}</span>
+            </div>
+            <div className="text-xs text-[#64748B] truncate">{roleSubtitle}</div>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
             <Badge tone={paused ? 'warning' : 'success'}>
@@ -240,21 +256,35 @@ export function WorkspaceLayout({
           </div>
         </header>
 
-        {/* Main Content Container */}
+        {/* Main Content Container (Hallmark Floor max 1440px) */}
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-3 sm:px-6 sm:py-5 lg:px-8 lg:py-6 space-y-4 sm:space-y-5">
-          {/* Compact Workspace Hero Header */}
-          <div className="rounded-[18px] border border-[#D8E9DE] bg-gradient-to-br from-[#EBF4EE] via-[#F4FAF6] to-white p-3.5 sm:p-5 lg:p-6 shadow-2xs space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                <h1 className="min-w-0 max-w-full break-words text-xl sm:text-2xl lg:text-3xl font-bold text-[#0A401E]">
-                  {title}
-                </h1>
-                {profile && (
-                  <p className="hidden sm:block text-xs sm:text-sm text-[#475569]">
-                    {roleSubtitle}
-                  </p>
-                )}
-              </div>
+          {/* Tinted Emerald Hero Header Card (Matching Pre-Nov 29 Card tinted Callout) */}
+          <div className="rounded-[18px] border border-[#D8E9DE] bg-[#EBF4EE]/75 p-4 sm:p-5 lg:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0 space-y-1">
+              <h1 className="min-w-0 max-w-full break-words text-xl sm:text-2xl font-bold text-[#0A401E]">
+                {title}
+              </h1>
+              {profile && (
+                <p className="hidden sm:block text-xs sm:text-sm text-[#0F602D]">
+                  {roleSubtitle}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {priorityActions &&
+                priorityActions.map((action) => (
+                  <Button
+                    key={action.label}
+                    variant="danger"
+                    icon="phone"
+                    className="min-h-11 min-w-0 whitespace-normal wrap-anywhere"
+                    disabled={busy}
+                    onClick={action.run}
+                  >
+                    {action.label}
+                  </Button>
+                ))}
               {refresh && (
                 <Button
                   variant="outline"
@@ -267,23 +297,6 @@ export function WorkspaceLayout({
                 </Button>
               )}
             </div>
-
-            {priorityActions && priorityActions.length > 0 && (
-              <div className="flex flex-wrap gap-2.5 pt-0.5">
-                {priorityActions.map((action) => (
-                  <Button
-                    key={action.label}
-                    variant="primary"
-                    icon="alert"
-                    className="min-h-11 min-w-0 whitespace-normal wrap-anywhere"
-                    disabled={busy}
-                    onClick={action.run}
-                  >
-                    {action.label}
-                  </Button>
-                ))}
-              </div>
-            )}
           </div>
 
           {children}
@@ -295,12 +308,28 @@ export function WorkspaceLayout({
 
 const metricMeta: Record<
   CareMetric['kind'],
-  { icon: IconName; tone: PresentationTone }
+  { icon: IconName; tone: PresentationTone; hint: string }
 > = {
-  farm: { icon: 'layout-dashboard', tone: 'brand' },
-  animal: { icon: 'paw', tone: 'success' },
-  visit: { icon: 'calendar', tone: 'info' },
-  request: { icon: 'file-check', tone: 'warning' },
+  farm: {
+    icon: 'layout-dashboard',
+    tone: 'brand',
+    hint: 'নিবন্ধিত খামার · Registered farms',
+  },
+  animal: {
+    icon: 'paw',
+    tone: 'success',
+    hint: 'ডিজিটাল স্বাস্থ্য পাসপোর্টসহ · Health passports',
+  },
+  visit: {
+    icon: 'calendar',
+    tone: 'info',
+    hint: 'সক্রিয় ও আসন্ন ভিজিট · Active & upcoming',
+  },
+  request: {
+    icon: 'file-check',
+    tone: 'warning',
+    hint: 'পর্যালোচনার অপেক্ষায় · Awaiting review',
+  },
 };
 
 export function WorkspaceOverview({
@@ -320,6 +349,7 @@ export function WorkspaceOverview({
             key={metric.kind}
             label={metric.label}
             value={metric.value}
+            hint={meta.hint}
             icon={meta.icon}
             tone={meta.tone}
           />
@@ -332,19 +362,83 @@ export function WorkspaceOverview({
 export function WorkspaceActions({
   actions,
   busy,
-  framed = false,
+  layout = 'inline',
+  heading,
 }: {
   actions: readonly CareAction[];
   busy: boolean;
-  framed?: boolean;
+  layout?: 'inline' | 'rail';
+  heading?: string;
 }) {
   if (!actions.length) return null;
-  const content = (
+
+  if (layout === 'rail') {
+    return (
+      <section className="rounded-[16px] border border-[#E2E8F0] bg-white p-4 shadow-2xs space-y-3">
+        {heading && (
+          <div className="flex items-center justify-between gap-2 border-b border-[#F1F5F9] pb-2.5">
+            <h2 className="text-sm font-bold text-[#1F2937]">{heading}</h2>
+            <Badge tone="brand" className="tabular-nums">
+              {actions.length}
+            </Badge>
+          </div>
+        )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+          {actions.map((action) => {
+            const { icon, variant } = classifyActionPresentation(action);
+            const isPrimary = variant === 'primary';
+            const isDanger = variant === 'danger';
+            return (
+              <button
+                key={action.label}
+                type="button"
+                disabled={busy}
+                onClick={action.run}
+                className={`flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-[12px] border px-3 py-2.5 text-left text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                  isPrimary
+                    ? 'border-[#15803D] bg-[#15803D] text-white hover:bg-[#0F602D]'
+                    : isDanger
+                      ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C] hover:bg-[#FFE4E6]'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC]/70 text-[#1F2937] hover:border-[#D8E9DE] hover:bg-[#EBF4EE]/60'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] ${
+                      isPrimary
+                        ? 'bg-white/15 text-white'
+                        : isDanger
+                          ? 'bg-white text-[#BE123C]'
+                          : 'bg-[#EBF4EE] text-[#15803D]'
+                    }`}
+                  >
+                    <WebIcon name={icon} className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0 wrap-anywhere leading-snug">
+                    {action.label}
+                  </span>
+                </span>
+                <WebIcon
+                  name="chevron-right"
+                  className={`h-4 w-4 shrink-0 ${
+                    isPrimary ? 'text-white/80' : 'text-[#94A3B8]'
+                  }`}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
+
+  return (
     <div
       className={
         actions.length > 4
-          ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 sm:gap-2.5'
-          : 'flex flex-wrap gap-2.5'
+          ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5'
+          : 'flex flex-wrap gap-2'
       }
     >
       {actions.map((action) => {
@@ -353,6 +447,7 @@ export function WorkspaceActions({
           <Button
             key={action.label}
             variant={variant}
+            size="sm"
             icon={icon}
             className="min-h-11 min-w-0 whitespace-normal wrap-anywhere text-center"
             disabled={busy}
@@ -363,14 +458,6 @@ export function WorkspaceActions({
         );
       })}
     </div>
-  );
-
-  if (!framed) return content;
-
-  return (
-    <section className="rounded-[16px] border border-[#E2E8F0] bg-white p-3.5 sm:p-4 shadow-2xs">
-      {content}
-    </section>
   );
 }
 
@@ -383,28 +470,41 @@ export function WorkspaceRecords({
 }) {
   if (!cards.length) return null;
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {cards.map((card) => {
-        const { icon, tone, statusBadge } = classifyCardPresentation(card);
+        const { icon, tone, statusBadge, thumbnail } =
+          classifyCardPresentation(card);
         return (
           <article
             key={card.id}
-            className={`min-w-0 flex flex-col justify-between gap-4 rounded-[16px] border p-4 sm:p-5 shadow-2xs transition-colors ${
+            className={`min-w-0 flex flex-col justify-between gap-3.5 rounded-[16px] border p-4 sm:p-5 shadow-2xs transition-colors ${
               card.urgent
-                ? 'border-[#FECDD3] bg-[#FFF1F2]/40'
-                : 'border-[#E2E8F0] bg-white hover:border-[#CBD5E1]'
+                ? 'border-[#FECDD3] bg-[#FFF1F2]/50'
+                : 'border-[#E2E8F0] bg-white hover:border-[#15803D]/40'
             }`}
           >
             <div className="min-w-0 space-y-3">
+              {/* Visual Card Header with Real Photo Thumbnail or Icon Chip */}
               <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-start gap-3">
-                  <span
-                    aria-hidden="true"
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border ${iconBadgeTones[tone]}`}
-                  >
-                    <WebIcon name={icon} className="h-4 w-4" />
-                  </span>
-                  <h2 className="min-w-0 break-words pt-1 text-base sm:text-lg font-bold text-[#1F2937] leading-snug">
+                <div className="flex min-w-0 items-center gap-3">
+                  {thumbnail ? (
+                    <Image
+                      unoptimized
+                      src={thumbnail}
+                      alt=""
+                      width={48}
+                      height={48}
+                      className="h-12 w-12 shrink-0 rounded-[12px] border border-[#D8E9DE] object-cover"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border ${iconBadgeTones[tone]}`}
+                    >
+                      <WebIcon name={icon} className="h-5 w-5" />
+                    </span>
+                  )}
+                  <h2 className="min-w-0 flex-1 break-words text-base font-bold text-[#1F2937] leading-snug">
                     {card.title}
                   </h2>
                 </div>
@@ -415,13 +515,14 @@ export function WorkspaceRecords({
                 )}
               </div>
 
+              {/* Structured Metadata Details */}
               {card.lines.length > 0 && (
-                <div className="space-y-1.5 rounded-[12px] border border-[#F1F5F9] bg-[#F8FAFC]/80 p-3">
+                <div className="space-y-1.5 rounded-[12px] border border-[#F1F5F9] bg-[#F8FAFC] p-3">
                   {card.lines.map((line, i) => (
                     <p
                       key={i}
                       className={`whitespace-pre-wrap break-words text-sm leading-relaxed tabular-nums ${
-                        i === 0 ? 'font-medium text-[#1F2937]' : 'text-[#475569]'
+                        i === 0 ? 'font-semibold text-[#1F2937]' : 'text-[#475569]'
                       }`}
                     >
                       {line}
