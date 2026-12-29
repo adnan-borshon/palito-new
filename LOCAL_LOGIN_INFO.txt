@@ -1,0 +1,103 @@
+======================================================================
+  PALITO — LOCAL LIVE TESTING LOGIN INFO & OTP GUIDE (NO DEMO MODE)
+  (Local Firebase Auth Emulator + Local PostgreSQL 18.7 ONLY)
+======================================================================
+
+1. HOW TO START & STOP EVERYTHING
+----------------------------------------------------------------------
+- Start all services : Double-click  start-palito.bat
+- Stop all services  : Double-click  stop-palito.bat
+- Start with Mobile  : Run  start-palito.bat --mobile
+
+
+2. IMPORTANT URLS
+----------------------------------------------------------------------
+- Main Web App (Farmer Sign-In) : http://localhost:3000
+- Staff Sign-In (Email + MFA)   : http://localhost:3000/identity/staff
+- Backend Health Ready          : http://127.0.0.1:4000/api/v1/health/ready
+- OpenAPI Docs JSON             : http://127.0.0.1:4000/api/openapi.json
+
+WHERE TO WATCH FOR OTP / SMS VERIFICATION CODES:
+  Option A (Easiest — Open in a browser tab and refresh after clicking "Send code"):
+    http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes
+
+  Option B (Console window):
+    Look at the "Palito - Firebase Auth Emulator" terminal window —
+    every 6-digit SMS code is printed directly in the logs there.
+
+
+3. FARMER ACCOUNTS (Phone + SMS OTP)
+----------------------------------------------------------------------
+Sign in at: http://localhost:3000/identity
+
+- Farmer 1 (Shapla Farm & animal "Shapla")
+    Phone : +8801700000101
+
+- Farmer 2 (Doyel Farm & animal "Doyel")
+    Phone : +8801700000102
+
+- Create a brand-new Farmer account:
+    Click "Create account" on http://localhost:3000/identity and use
+    any synthetic Bangladesh phone number (e.g. +8801700000199).
+
+Farmer Sign-In Steps:
+  1. Open http://localhost:3000/identity
+  2. Enter phone number (e.g. +8801700000101)
+  3. Check the SMS consent box and click "Send code"
+  4. Open http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes
+     and copy the 6-digit "code" for that phone number
+  5. Enter the 6-digit code and click "Verify"
+
+
+4. STAFF ACCOUNTS (Email + Password + SMS MFA)
+----------------------------------------------------------------------
+Sign in at: http://localhost:3000/identity/staff
+
+Shared Local Staff Password (Emulator Only):
+    PalitoLocalStaff#2026
+
+- Veterinarian (Sample clinic)
+    Email     : vet@palito.example
+    Password  : PalitoLocalStaff#2026
+    MFA Phone : +8801700000111
+
+- Bank Staff (Sample bank)
+    Email     : bank@palito.example
+    Password  : PalitoLocalStaff#2026
+    MFA Phone : +8801700000112
+
+- Insurer Staff (Sample insurer)
+    Email     : insurer@palito.example
+    Password  : PalitoLocalStaff#2026
+    MFA Phone : +8801700000113
+
+- Platform Administrator (Sample platform)
+    Email     : admin@palito.example
+    Password  : PalitoLocalStaff#2026
+    MFA Phone : +8801700000114
+
+Staff Sign-In Steps:
+  1. Open http://localhost:3000/identity/staff
+  2. Enter the staff Email and Password (PalitoLocalStaff#2026) and click "Sign in"
+  3. FIRST TIME ONLY (MFA Enrollment):
+     - Enter the matching MFA Phone from the list above
+     - Click "Enroll SMS MFA"
+     - Read the 6-digit OTP from:
+       http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes
+     - Enter the code to finish MFA enrollment, then sign in again
+  4. NORMAL SIGN-IN (after MFA is enrolled):
+     - Enter Email + Password -> click "Sign in"
+     - Read the 6-digit MFA SMS code from the OTP URL above
+     - Enter the code -> click "Verify MFA code"
+     - Click "Open staff session"
+
+
+5. QUICK WORKSPACE LINKS (AFTER SIGNING IN)
+----------------------------------------------------------------------
+- My Account Hub      : http://localhost:3000/identity
+- Farm & Care         : http://localhost:3000/care
+- Financial Services  : http://localhost:3000/finance
+- Inbox & Support     : http://localhost:3000/inbox
+- Admin Operations    : http://localhost:3000/operations
+- Identity Admin      : http://localhost:3000/identity/admin
+======================================================================
