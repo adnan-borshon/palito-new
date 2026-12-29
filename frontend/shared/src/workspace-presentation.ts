@@ -1,4 +1,5 @@
 import type { CareAction, CareCard, CareProfile } from "./care.ts";
+import { localizeStatusLabel, normalizeLocale, type UiLocale } from "./i18n.ts";
 
 export type LiveRoleKey = "farmer" | "vet" | "bank" | "insurer" | "admin";
 
@@ -112,14 +113,14 @@ export function formatLiveRoleLabel(
   meta: LiveRoleMeta,
   locale?: "bn" | "en",
 ): string {
-  return locale === "en" ? meta.labelEn : `${meta.labelBn} · ${meta.labelEn}`;
+  return normalizeLocale(locale) === "en" ? meta.labelEn : meta.labelBn;
 }
 
 export function formatLiveRoleSubtitle(
   meta: LiveRoleMeta,
   locale?: "bn" | "en",
 ): string {
-  return locale === "en" ? meta.subtitleEn : meta.subtitleBn;
+  return normalizeLocale(locale) === "en" ? meta.subtitleEn : meta.subtitleBn;
 }
 
 const STATUS_TONES: Record<string, { label: string; tone: PresentationTone }> = {
@@ -180,6 +181,7 @@ export interface CardPresentation {
 
 export function classifyCardPresentation(
   card: Pick<CareCard, "id" | "title" | "lines" | "urgent" | "privateLines">,
+  locale?: UiLocale,
 ): CardPresentation {
   const safeText = card.privateLines
     ? `${card.id} ${card.title}`
@@ -202,6 +204,12 @@ export function classifyCardPresentation(
     } else if (/\bunread\b/i.test(safeText)) {
       statusBadge = { label: "Unread", tone: "info" };
     }
+  }
+  if (statusBadge && locale) {
+    statusBadge = {
+      ...statusBadge,
+      label: localizeStatusLabel(statusBadge.label, locale),
+    };
   }
 
   let icon: PresentationIcon = "file-check";
@@ -379,7 +387,7 @@ export function classifyActionPresentation(
   } else if (/back to|close|hide|all messages|unread only|refresh|load /.test(lower)) {
     variant = "outline";
   } else if (
-    /join video|approve|accept|publish|disburse|settle|submit|request help|request urgent|new draft|new proposal|reserve|create|book/.test(
+    /join video|approve|accept|\bpublish\b|disburse|settle|submit|request help|request urgent|new draft|new proposal|reserve|create|book/.test(
       lower,
     )
   ) {

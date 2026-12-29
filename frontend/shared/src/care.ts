@@ -683,7 +683,7 @@ export class CareWorkspace {
         (membership) => membership.role === "VET",
       );
       const showAnimals =
-        section === "animals" || (section === "home" && !isVet);
+        !isVet && (section === "animals" || section === "home");
       const showVisits = section === "home" || section === "visits";
       const [farms, animals, appointments, reminders, prescriptions] =
         await Promise.all([
@@ -2020,6 +2020,22 @@ export class CareWorkspace {
       },
       true,
     );
+  }
+  async openSchedule() {
+    return this.schedule();
+  }
+  async openDiseaseAlerts() {
+    return this.areaWarnings();
+  }
+  async openProfessionalProfile() {
+    return this.professionalForm();
+  }
+  async openVetDirectory() {
+    const animals = await this.all<CareAnimal>("/animals");
+    return this.directory(animals);
+  }
+  async openVetAdvisories() {
+    return this.vetAdvisories();
   }
   private async schedule(after?: string) {
     const endpoint = "/vets/me/availability";

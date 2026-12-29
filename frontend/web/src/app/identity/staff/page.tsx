@@ -24,8 +24,11 @@ import {
   staffSteps,
   type StaffProvider,
 } from "@palito/shared/staff-access";
+import { resolveDefaultWorkspaceHref } from "@palito/shared/workspace-navigation";
+import type { Profile } from "@palito/shared/profile";
 import { WebIcon } from "@/components/ui";
 import { IdentityShell } from "@/components/identity-shell";
+import { useWorkspaceSession } from "@/features/workspace-session";
 
 function createCaptcha() {
   let active: RecaptchaVerifier | undefined;
@@ -46,7 +49,7 @@ function createCaptcha() {
 }
 
 function staffProvider(
-  opened: () => void,
+  opened: (profile: Profile) => void,
   verifier: () => RecaptchaVerifier,
 ): StaffProvider {
   const auth = firebaseAuth;
@@ -138,14 +141,15 @@ function staffProvider(
       });
     },
     async open() {
-      const profile = await post(
+      const profile = (await post(
         "/sessions",
         { idToken: await current().getIdToken(true) },
         true,
-      );
+      )) as Profile;
       if (!profile.memberships?.length) return false;
+      const fullProfile = (await api("/me").catch(() => profile)) as Profile;
       await signOut(auth());
-      opened();
+      opened(fullProfile);
       return true;
     },
     async revoke() {
@@ -161,13 +165,17 @@ function staffProvider(
 
 export default function StaffIdentity() {
   const router = useRouter();
+  const session = useWorkspaceSession();
   const [captcha] = useState(createCaptcha);
   const heading = useRef<HTMLHeadingElement>(null);
   const [view, setView] = useState(initialStaffView);
   const [journey] = useState(
     () =>
       new StaffJourney(
-        staffProvider(() => router.replace("/identity"), captcha.start),
+        staffProvider((me) => {
+          session.setProfile(me);
+          router.replace(resolveDefaultWorkspaceHref(me));
+        }, captcha.start),
         setView,
       ),
   );

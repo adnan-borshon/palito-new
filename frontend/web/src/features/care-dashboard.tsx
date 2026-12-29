@@ -1,77 +1,83 @@
-"use client";
-import { BanglaVoice } from "./bangla-voice";
-import Image from "next/image";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+'use client';
+
+import Image from 'next/image';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   CareWorkspace,
   WORKSPACE_SYNC_MS,
   SYNC_PAUSED,
   careDisplayGroups,
-  careSections,
   careInitialView,
   CareFailure,
+  type CareAction,
+  type CareCard,
   type CareSection,
   type CareTransport,
   type CareView,
-} from "@palito/shared/care";
-import { AdminWorkspace } from "@palito/shared/admin-workspace";
+} from '@palito/shared/care';
+import { AdminWorkspace } from '@palito/shared/admin-workspace';
 import {
   classifyActionPresentation,
   isWorkspaceTabActive,
   partitionWorkspaceActions,
-} from "@palito/shared/workspace-presentation";
-import { csrf } from "@/lib/csrf";
+} from '@palito/shared/workspace-presentation';
+import {
+  formatLocaleNumber,
+  localizeText,
+  normalizeLocale,
+  t,
+} from '@palito/shared/i18n';
+import { csrf } from '@/lib/csrf';
 import {
   Button,
   EmptyWorkspaceState,
   KpiCard,
+  ModalDialog,
   WebIcon,
-  type IconName,
-} from "@/components/ui";
-import { WorkbenchForm } from "@/components/workbench-form";
+} from '@/components/ui';
+import { WorkbenchForm } from '@/components/workbench-form';
+import { BanglaVoice } from './bangla-voice';
+import { UrgentVisitModal } from './urgent-visit-modal';
 import {
   WorkspaceActions,
   WorkspaceLayout,
   WorkspaceOverview,
   WorkspaceRecords,
   WorkspaceTabs,
-} from "./workspace-layout";
+} from './workspace-layout';
+import { useWorkspaceSession } from './workspace-session';
 
-const ConsultationVideo = lazy(() => import("./consultation-video"));
-
-const sectionIcons: Record<CareSection, IconName> = {
-  home: "layout-dashboard",
-  animals: "paw",
-  visits: "calendar",
-  prescriptions: "file-check",
-};
+const ConsultationVideo = lazy(() => import('./consultation-video'));
 
 const secondaryCareToolPattern =
   /(Notification prefs|Notifications|Set area|Sensor alerts)/i;
+const farmerModalActionPattern =
+  /(Add farm|Register animal|Add calf|Professional profile)/i;
+const backActionPattern = /^(Back|ফিরে যান|ফিরুন|সব খামার)/i;
 
 function humanizeHealthKey(raw: string): string {
   return raw
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/[_-]+/g, " ")
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
     .replace(/^\w/, (ch) => ch.toUpperCase());
 }
 
 const transport: CareTransport = async <T,>(path: string, request = {}) => {
   const r = request as Parameters<CareTransport>[1];
   const headers: Record<string, string> = {};
-  if (r?.method && r.method !== "GET") {
-    headers["X-CSRF-Token"] = await csrf();
-    if (r.key) headers["Idempotency-Key"] = r.key;
-    if (r.version !== undefined) headers["If-Match"] = String(r.version);
+  if (r?.method && r.method !== 'GET') {
+    headers['X-CSRF-Token'] = await csrf();
+    if (r.key) headers['Idempotency-Key'] = r.key;
+    if (r.version !== undefined) headers['If-Match'] = String(r.version);
   }
-  if (r?.body !== undefined) headers["Content-Type"] = "application/json";
-  if (r?.contentType) headers["Content-Type"] = r.contentType;
+  if (r?.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (r?.contentType) headers['Content-Type'] = r.contentType;
   const response = await fetch(`/api/v1${path}`, {
-    method: r?.method ?? "GET",
+    method: r?.method ?? 'GET',
     signal: r?.signal,
     headers,
-    credentials: "same-origin",
-    cache: "no-store",
+    credentials: 'same-origin',
+    cache: 'no-store',
     body:
       r?.raw ?? (r?.body === undefined ? undefined : JSON.stringify(r.body)),
   });
@@ -81,6 +87,8 @@ const transport: CareTransport = async <T,>(path: string, request = {}) => {
   ) as T;
 };
 
+type VetActiveTab = 'home' | 'visits' | 'schedule' | 'alerts' | 'prescriptions';
+
 export function CareDashboard({
   operations = false,
   inboxOnly = false,
@@ -88,6 +96,7 @@ export function CareDashboard({
   operations?: boolean;
   inboxOnly?: boolean;
 }) {
+  const session = useWorkspaceSession();
   const [view, setView] = useState<CareView>(() => careInitialView(inboxOnly));
   const [workspace] = useState(
     () =>
@@ -98,44 +107,74 @@ export function CareDashboard({
         inboxOnly,
       ),
   );
+
+  // Local UI state for search, filters, voice panel drawer, and guided Urgent Visit modal
+  const [searchQuery, setSearchQuery] = useState('');
+  const [speciesFilter, setSpeciesFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [visitFilter, setVisitFilter] = useState<string>('all');
+  const [showVoiceDrawer, setShowVoiceDrawer] = useState(false);
+  const [urgentModalOpen, setUrgentModalOpen] = useState(false);
+  const [vetTab, setVetTab] = useState<VetActiveTab>('home');
+
   useEffect(() => {
     const load = () => {
-      if (document.visibilityState === "visible" && !workspace.view.videoCall)
+      if (document.visibilityState === 'visible' && !workspace.view.videoCall)
         void workspace.act(() => workspace.home());
     };
     const refresh = () => {
-      if (document.visibilityState === "visible") void workspace.sync();
+      if (document.visibilityState === 'visible') void workspace.sync();
     };
     const offline = () => workspace.disconnect();
     const reconnect = () => {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== 'visible') return;
       if (workspace.view.profile) void workspace.sync(true);
       else load();
     };
     const clear = () => workspace.clear();
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") clear();
+      if (document.visibilityState === 'hidden') clear();
       else load();
     };
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pagehide", clear);
-    window.addEventListener("pageshow", load);
-    window.addEventListener("focus", refresh);
-    window.addEventListener("offline", offline);
-    window.addEventListener("online", reconnect);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', clear);
+    window.addEventListener('pageshow', load);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', reconnect);
     const interval = window.setInterval(refresh, WORKSPACE_SYNC_MS);
     load();
     return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("pagehide", clear);
-      window.removeEventListener("pageshow", load);
-      window.removeEventListener("focus", refresh);
-      window.removeEventListener("offline", offline);
-      window.removeEventListener("online", reconnect);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', clear);
+      window.removeEventListener('pageshow', load);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', reconnect);
       window.clearInterval(interval);
       clear();
     };
   }, [workspace]);
+
+  const resetFilters = () => {
+    setSearchQuery('');
+    setSpeciesFilter('all');
+    setStatusFilter('all');
+    setVisitFilter('all');
+  };
+
+  // Keep workspace profile synced when user toggles language in persistent top bar
+  useEffect(() => {
+    if (
+      session.profile &&
+      view.profile &&
+      session.profile.locale !== view.profile.locale &&
+      !view.form
+    ) {
+      void workspace.refresh();
+    }
+  }, [session.profile?.locale]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const leaveVideo = useCallback(
     (notice?: string) => workspace.leaveVideo(notice),
     [workspace],
@@ -148,36 +187,60 @@ export function CareDashboard({
     return () => window.clearTimeout(timer);
   }, [view.privateCode, workspace]);
   useEffect(
-    () => (view.videoCall ? workspace.watchVideoAccess(view.videoCall) : undefined),
+    () =>
+      view.videoCall ? workspace.watchVideoAccess(view.videoCall) : undefined,
     [view.videoCall, workspace],
   );
+
+  const activeProfile = view.profile ?? session.profile;
+  const locale = activeProfile
+    ? normalizeLocale(activeProfile.locale)
+    : session.locale;
 
   const { urgentActions, otherActions, urgentCards, otherCards } =
     careDisplayGroups(view);
   const controlsDisabled = view.busy || !!view.paused || !!view.form;
-  const isVet = !!view.profile?.memberships.some((m) => m.role === "VET");
+  const isVet = !!activeProfile?.memberships.some((m) => m.role === 'VET');
+  const isFarmer = !operations && !inboxOnly && !isVet;
 
   const workspaceMode = operations
-    ? "operations"
+    ? 'operations'
     : inboxOnly
-      ? "inbox"
-      : "care";
-  const { tabActions: promotedTabActions, otherActions: allRailActions } =
+      ? 'inbox'
+      : 'care';
+  const { tabActions: promotedTabActions, otherActions: allContextualActions } =
     partitionWorkspaceActions(workspaceMode, otherActions);
 
-  // Split low-frequency utility links on Care Home into collapsible "More tools"
-  const primaryRailActions =
-    workspaceMode === "care" && view.section === "home"
-      ? allRailActions.filter((a) => !secondaryCareToolPattern.test(a.label))
-      : allRailActions;
-  const secondaryRailActions =
-    workspaceMode === "care" && view.section === "home"
-      ? allRailActions.filter((a) => secondaryCareToolPattern.test(a.label))
+  // Separate quick modal actions vs service navigation links vs back buttons
+  const backActions = allContextualActions.filter((a) =>
+    backActionPattern.test(a.label),
+  );
+  const nonBackActions = allContextualActions.filter(
+    (a) => !backActionPattern.test(a.label),
+  );
+
+  const quickModalActions =
+    workspaceMode === 'care'
+      ? nonBackActions.filter((a) => farmerModalActionPattern.test(a.label))
+      : [];
+  const serviceNavActions =
+    workspaceMode === 'care'
+      ? nonBackActions.filter(
+          (a) =>
+            !farmerModalActionPattern.test(a.label) &&
+            !secondaryCareToolPattern.test(a.label) &&
+            !/View all animals|View all visits/i.test(a.label) &&
+            !(isVet && /(My availability|Disease alerts)/i.test(a.label)),
+        )
+      : nonBackActions;
+  const secondaryToolActions =
+    workspaceMode === 'care' && view.section === 'home'
+      ? nonBackActions.filter((a) => secondaryCareToolPattern.test(a.label))
       : [];
 
-  // Extract System Health KPI tiles on Admin Overview and avoid duplicating numeric lines in the card
+  // Admin System Health KPI tiles
   const healthCard = operations
-    ? view.cards.find((card) => card.id === "health")
+    ? view.cards.find((card) => card.id === 'health')
     : undefined;
   const adminKpis = healthCard
     ? healthCard.lines
@@ -191,10 +254,10 @@ export function CareDashboard({
         .slice(0, 4)
     : [];
 
-  const displayOtherCards =
+  const baseCards: CareCard[] =
     operations && adminKpis.length > 0
       ? otherCards.map((card) =>
-          card.id === "health"
+          card.id === 'health'
             ? {
                 ...card,
                 lines: card.lines.filter(
@@ -205,10 +268,89 @@ export function CareDashboard({
         )
       : otherCards;
 
+  // Farmer Home tab: DO NOT duplicate full Farms & Animals CRUD cards (they belong in "Farms & Herd" tab!)
+  // Instead show Urgent/Recent Visits & Follow-up Reminders + a compact Herd Summary card with CTA
+  const farmerHomeActivityCards =
+    !isFarmer || view.section !== 'home'
+      ? baseCards
+      : baseCards.filter(
+          (card) =>
+            !card.group?.includes('আমার খামার') &&
+            !card.group?.includes('সক্রিয় পশু') &&
+            !card.group?.includes('খামারের পশু'),
+        );
+
+  // Client-side search & filtering for Farms & Herd, Visits, and Prescriptions
+  const q = searchQuery.trim().toLowerCase();
+  const sourceCards =
+    isFarmer && view.section === 'home' ? farmerHomeActivityCards : baseCards;
+  const filteredCards = sourceCards.filter((card) => {
+    const haystack = `${card.title} ${card.lines.join(' ')}`.toLowerCase();
+
+    if (q && !haystack.includes(q)) return false;
+
+    if (isFarmer && view.section === 'animals') {
+      const isFarmCard = card.group?.includes('আমার খামার');
+      if (!isFarmCard) {
+        if (speciesFilter !== 'all' && !haystack.includes(speciesFilter)) {
+          return false;
+        }
+        if (statusFilter !== 'all' && !haystack.includes(statusFilter)) {
+          return false;
+        }
+      }
+    }
+
+    if (
+      (view.section === 'visits' || (isVet && vetTab === 'visits')) &&
+      visitFilter !== 'all'
+    ) {
+      if (visitFilter === 'urgent')
+        return !!card.urgent || haystack.includes('urgent');
+      if (visitFilter === 'pending') return haystack.includes('requested');
+      if (visitFilter === 'active')
+        return (
+          haystack.includes('accepted') || haystack.includes('in_progress')
+        );
+      if (visitFilter === 'past')
+        return (
+          haystack.includes('completed') ||
+          haystack.includes('cancelled') ||
+          haystack.includes('rejected')
+        );
+    }
+
+    return true;
+  });
+
   const hasVoice =
-    !view.paused && !view.privateCode && !!view.profile?.features?.voice;
-  const hasRail =
-    primaryRailActions.length > 0 || secondaryRailActions.length > 0 || hasVoice;
+    !view.paused && !view.privateCode && !!activeProfile?.features?.voice;
+
+  // Keep Urgent Visit accessible across Farmer Care tabs whenever booking is enabled
+  const canOpenUrgentModal =
+    isFarmer &&
+    !!activeProfile?.features?.appointmentBooking &&
+    (urgentActions.length > 0 ||
+      (view.section !== 'home' && view.section !== null));
+
+  const headerPriorityActions: CareAction[] = !isFarmer
+    ? urgentActions
+    : !canOpenUrgentModal
+      ? []
+      : [
+          {
+            urgent: true,
+            label: t(locale, 'জরুরি ভিজিট', 'Urgent Visit'),
+            run: () => setUrgentModalOpen(true),
+          },
+        ];
+
+  // Determine whether we're inside a drilled-down sub-view (Animal Passport, Vet Directory, etc.)
+  const isSubView =
+    !operations &&
+    !inboxOnly &&
+    view.section === null &&
+    !(isVet && (vetTab === 'schedule' || vetTab === 'alerts'));
 
   if (view.videoCall) {
     return (
@@ -216,7 +358,7 @@ export function CareDashboard({
         fallback={
           <div className="p-6">
             <Button variant="outline" onClick={() => leaveVideo()}>
-              Cancel video connection
+              {t(locale, 'ভিডিও সংযোগ বাতিল করুন', 'Cancel video connection')}
             </Button>
           </div>
         }
@@ -226,223 +368,708 @@ export function CareDashboard({
     );
   }
 
+  // Farm & animal counts from overview for sleek tab count badges
+  const overviewFarmCount = view.overview?.find((m) => m.kind === 'farm')?.value;
+  const overviewAnimalCount = view.overview?.find((m) => m.kind === 'animal')?.value;
+  const overviewVisitCount = view.overview?.find((m) => m.kind === 'visit')?.value;
+  const overviewRequestCount = view.overview?.find((m) => m.kind === 'request')?.value;
+
+  const farmerTabItems = [
+    {
+      key: 'home',
+      label: t(locale, 'প্রধান পাতা', 'Overview'),
+      icon: 'layout-dashboard' as const,
+      active: view.section === 'home',
+      onSelect: () => {
+        resetFilters();
+        void workspace.act(() => workspace.home('home'));
+      },
+    },
+    {
+      key: 'animals',
+      label: t(locale, 'খামার ও পশু', 'Farms & Herd'),
+      icon: 'paw' as const,
+      count: overviewAnimalCount,
+      active: view.section === 'animals',
+      onSelect: () => {
+        resetFilters();
+        void workspace.act(() => workspace.home('animals'));
+      },
+    },
+    {
+      key: 'visits',
+      label: t(locale, 'ভিজিট', 'Visits'),
+      icon: 'calendar' as const,
+      count: overviewVisitCount,
+      active: view.section === 'visits',
+      onSelect: () => {
+        resetFilters();
+        void workspace.act(() => workspace.home('visits'));
+      },
+    },
+    {
+      key: 'prescriptions',
+      label: t(locale, 'প্রেসক্রিপশন', 'Prescriptions'),
+      icon: 'file-check' as const,
+      active: view.section === 'prescriptions',
+      onSelect: () => {
+        resetFilters();
+        void workspace.act(() => workspace.home('prescriptions'));
+      },
+    },
+  ];
+
+  // Veterinarian-specific Clinical Desk tabs (ZERO farmer "Farms & animals" tab!)
+  const vetTabItems = [
+    {
+      key: 'home',
+      label: t(locale, 'ট্রায়াজ ও অনুরোধ', 'Triage & Requests'),
+      icon: 'stethoscope' as const,
+      count: overviewRequestCount,
+      active: vetTab === 'home' && view.section === 'home',
+      onSelect: () => {
+        resetFilters();
+        setVetTab('home');
+        void workspace.act(() => workspace.home('home'));
+      },
+    },
+    {
+      key: 'visits',
+      label: t(locale, 'ভিজিট ও পরামর্শ', 'Consultations'),
+      icon: 'calendar' as const,
+      count: overviewVisitCount,
+      active: vetTab === 'visits' && view.section === 'visits',
+      onSelect: () => {
+        resetFilters();
+        setVetTab('visits');
+        void workspace.act(() => workspace.home('visits'));
+      },
+    },
+    {
+      key: 'schedule',
+      label: t(locale, 'আমার সময়সূচি', 'My Schedule'),
+      icon: 'clock' as const,
+      active: vetTab === 'schedule' && view.section === null,
+      onSelect: () => {
+        resetFilters();
+        setVetTab('schedule');
+        void workspace.act(() => workspace.openSchedule());
+      },
+    },
+    ...(activeProfile?.features?.alerts
+      ? [
+          {
+            key: 'alerts',
+            label: t(locale, 'রোগের সতর্কতা', 'Disease Alerts'),
+            icon: 'shield-alert' as const,
+            active: vetTab === 'alerts' && view.section === null,
+            onSelect: () => {
+              resetFilters();
+              setVetTab('alerts');
+              void workspace.act(() => workspace.openDiseaseAlerts());
+            },
+          },
+        ]
+      : []),
+    {
+      key: 'prescriptions',
+      label: t(locale, 'প্রেসক্রিপশন', 'Prescriptions'),
+      icon: 'file-check' as const,
+      active: vetTab === 'prescriptions' && view.section === 'prescriptions',
+      onSelect: () => {
+        resetFilters();
+        setVetTab('prescriptions');
+        void workspace.act(() => workspace.home('prescriptions'));
+      },
+    },
+  ];
+
+  const handleOverviewMetricClick = (kind: 'farm' | 'animal' | 'visit' | 'request') => {
+    if (controlsDisabled) return;
+    if (isVet) {
+      setVetTab(kind === 'request' ? 'home' : 'visits');
+      void workspace.act(() => workspace.home(kind === 'request' ? 'home' : 'visits'));
+    } else {
+      const target: CareSection = kind === 'visit' ? 'visits' : 'animals';
+      void workspace.act(() => workspace.home(target));
+    }
+  };
+
   return (
     <WorkspaceLayout
-      area={operations ? "operations" : inboxOnly ? "inbox" : "care"}
-      profile={view.profile}
+      area={operations ? 'operations' : inboxOnly ? 'inbox' : 'care'}
+      profile={activeProfile}
       title={view.title}
       busy={controlsDisabled}
       paused={!!view.paused}
-      priorityActions={urgentActions}
+      priorityActions={headerPriorityActions}
+      headerActions={
+        <>
+          {isVet && !operations && !inboxOnly && (
+            <Button
+              variant="secondary"
+              icon="user"
+              className="min-h-11 bg-white"
+              disabled={controlsDisabled}
+              onClick={() =>
+                void workspace.act(() => workspace.openProfessionalProfile())
+              }
+            >
+              {t(locale, 'পেশাগত প্রোফাইল', 'Practice Profile')}
+            </Button>
+          )}
+          {hasVoice && (
+            <Button
+              variant={showVoiceDrawer ? 'primary' : 'outline'}
+              icon="radio"
+              className={showVoiceDrawer ? 'min-h-11' : 'min-h-11 bg-white'}
+              aria-expanded={showVoiceDrawer}
+              onClick={() => setShowVoiceDrawer((open) => !open)}
+            >
+              {t(locale, 'বাংলা কণ্ঠ', 'Voice')}
+            </Button>
+          )}
+        </>
+      }
       refresh={{
         label: operations
-          ? "তথ্য আনুন · Refresh administration"
+          ? t(locale, 'রিফ্রেশ', 'Refresh')
           : inboxOnly
-            ? "তথ্য আনুন · Refresh inbox"
-            : "তথ্য আনুন · Load / refresh care",
+            ? t(locale, 'রিফ্রেশ', 'Refresh')
+            : t(locale, 'তথ্য হালনাগাদ', 'Refresh'),
         run: () => void workspace.refresh(),
       }}
     >
-      {view.paused && (
+      {/* Collapsible Compact Voice Bar (No permanent 4-column right rail!) */}
+      {hasVoice && showVoiceDrawer && (
+        <BanglaVoice
+          workspace={workspace}
+          view={view}
+          operations={operations || inboxOnly}
+          isVet={isVet}
+          locale={locale}
+        />
+      )}
+
+      {view.paused && !view.form && (
         <div
           role="alert"
           className="flex items-center gap-3 rounded-[14px] border border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm font-semibold text-[#92400E]"
         >
           <WebIcon name="alert" className="h-5 w-5 shrink-0" />
-          <span>{SYNC_PAUSED}</span>
+          <span>{localizeText(SYNC_PAUSED, locale)}</span>
         </div>
       )}
 
       {/* Top KPI Row (Farmer & Vet Overview) */}
-      {view.section === "home" && !operations && !view.form && view.overview && (
-        <WorkspaceOverview metrics={view.overview} />
+      {view.section === 'home' && !operations && !inboxOnly && view.overview && (
+        <WorkspaceOverview
+          metrics={view.overview}
+          locale={locale}
+          onSelectKind={handleOverviewMetricClick}
+        />
       )}
 
       {/* Admin System Health KPI Strip */}
-      {operations && adminKpis.length > 0 && !view.form && (
+      {operations && adminKpis.length > 0 && (
         <section
-          aria-label="System health metrics"
+          aria-label={t(locale, 'সিস্টেম হেলথ', 'System health metrics')}
           className="grid grid-cols-2 lg:grid-cols-4 gap-3"
         >
           {adminKpis.map((item) => (
             <KpiCard
               key={item.label}
-              label={item.label}
-              value={item.value}
+              label={localizeText(item.label, locale)}
+              value={formatLocaleNumber(item.value, locale)}
               icon="activity"
-              tone={/dead|fail/i.test(item.label) && item.value > 0 ? "danger" : "brand"}
+              tone={
+                /dead|fail/i.test(item.label) && item.value > 0
+                  ? 'danger'
+                  : 'brand'
+              }
             />
           ))}
         </section>
       )}
 
-      {/* Care Section Bar (Farmer & Vet) */}
+      {/* Role-Specific Underlined Section Tabs */}
       {view.profile && !operations && !inboxOnly && (
         <WorkspaceTabs
-          label="Care dashboard sections"
+          label={
+            isVet
+              ? t(locale, 'ক্লিনিক্যাল ডেস্ক বিভাগ', 'Clinical desk sections')
+              : t(locale, 'খামার ও চিকিৎসা বিভাগ', 'Care dashboard sections')
+          }
           busy={controlsDisabled}
-          items={careSections.map((section) => ({
-            key: section.id,
-            label: section.label,
-            icon: sectionIcons[section.id],
-            active: view.section === section.id,
-            onSelect: () => void workspace.act(() => workspace.home(section.id)),
-          }))}
+          items={isVet ? vetTabItems : farmerTabItems}
+          rightSlot={
+            quickModalActions.length > 0 && !isSubView ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {quickModalActions
+                  .filter((a) => !/Professional profile/i.test(a.label))
+                  .map((action) => (
+                    <Button
+                      key={action.label}
+                      variant="primary"
+                      size="sm"
+                      icon={classifyActionPresentation(action).icon}
+                      className="min-h-11"
+                      disabled={controlsDisabled}
+                      onClick={action.run}
+                    >
+                      {localizeText(action.label, locale)}
+                    </Button>
+                  ))}
+              </div>
+            ) : undefined
+          }
         />
       )}
 
-      {/* Admin Operations & Inbox Horizontal Console Tabs */}
+      {/* Admin Operations & Inbox Horizontal Tabs */}
       {view.profile && promotedTabActions.length > 0 && (
         <WorkspaceTabs
-          label={operations ? "Administration sections" : "Inbox filters"}
+          label={
+            operations
+              ? t(locale, 'প্রশাসন বিভাগ', 'Administration sections')
+              : t(locale, 'ইনবক্স ফিল্টার', 'Inbox filters')
+          }
           busy={controlsDisabled}
           items={promotedTabActions.map((action) => ({
             key: action.label,
             label: action.label,
             icon: classifyActionPresentation(action).icon,
             active: isWorkspaceTabActive(
-              operations ? "operations" : "inbox",
+              operations ? 'operations' : 'inbox',
               view.title,
               action.label,
             ),
             onSelect: action.run,
           }))}
+          rightSlot={
+            nonBackActions.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {nonBackActions.map((action) => {
+                  const pres = classifyActionPresentation(action);
+                  return (
+                    <Button
+                      key={action.label}
+                      variant={pres.variant}
+                      size="sm"
+                      icon={pres.icon}
+                      className="min-h-11"
+                      disabled={controlsDisabled}
+                      onClick={action.run}
+                    >
+                      {localizeText(action.label, locale)}
+                    </Button>
+                  );
+                })}
+              </div>
+            ) : undefined
+          }
         />
       )}
 
-      {/* 12-Column Asymmetric Hallmark Workbench (8-Col Records/Forms + 4-Col Quick Actions & Voice Rail) */}
-      <div
-        className={
-          hasRail
-            ? "grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start"
-            : "space-y-5"
-        }
-      >
-        <div className={hasRail ? "lg:col-span-8 min-w-0 space-y-5" : "min-w-0 space-y-5"}>
-          {urgentCards.length > 0 && (
-            <WorkspaceRecords cards={urgentCards} busy={controlsDisabled} />
-          )}
-
-          {operations && view.privateCode && (
-            <section className="space-y-3 rounded-[16px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-5 shadow-2xs">
-              <div className="flex items-center gap-2.5">
-                <WebIcon name="shield-check" className="h-5 w-5 text-[#15803D]" />
-                <h2
-                  className="text-lg font-bold text-[#0A401E]"
-                  ref={secretHeading}
-                  tabIndex={-1}
+      {/* Sub-View Breadcrumb + Contextual Toolbar (Passport, Vet Directory, Advisory, Schedule, Alerts) */}
+      {(isSubView || (isVet && (vetTab === 'schedule' || vetTab === 'alerts'))) &&
+        (backActions.length > 0 || nonBackActions.length > 0) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-2">
+              {backActions.length > 0 && isSubView && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon="chevron-right"
+                  className="min-h-11"
+                  disabled={controlsDisabled}
+                  onClick={backActions[0]!.run}
                 >
-                  {view.privateCode.label}
-                </h2>
-              </div>
-              <p className="text-sm text-[#475569]">
-                This code is shown once and will be hidden in two minutes. Expires{" "}
-                {view.privateCode.expiresAt}.
-              </p>
-              <label
-                className="block text-sm font-semibold text-[#1F2937]"
-                htmlFor="operations-one-time-code"
-              >
-                One-time code
-              </label>
-              <textarea
-                id="operations-one-time-code"
-                className="block w-full rounded-[10px] border border-[#CBD5E1] bg-white p-3 font-mono text-sm text-[#0A401E]"
-                autoComplete="off"
-                spellCheck={false}
-                readOnly
-                value={view.privateCode.value}
-                rows={3}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                icon="close"
-                className="min-h-11"
-                onClick={() => workspace.hidePrivateCode()}
-              >
-                Hide code
-              </Button>
-            </section>
-          )}
-
-          {(view.busy || view.notice) && (
-            <div
-              role="status"
-              className="flex items-center gap-2.5 rounded-[14px] border border-[#D8E9DE] bg-white px-4 py-3 text-sm font-medium text-[#1F2937] shadow-2xs"
-            >
-              <WebIcon
-                name={view.busy ? "clock" : "check"}
-                className="h-4 w-4 shrink-0 text-[#15803D]"
-              />
-              <span className="min-w-0 break-words">
-                {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
+                  {localizeText(backActions[0]!.label, locale)}
+                </Button>
+              )}
+              <span className="text-sm font-bold text-[#1F2937]">
+                {localizeText(view.title, locale)}
               </span>
             </div>
-          )}
+            {nonBackActions.length > 0 && (
+              <WorkspaceActions
+                actions={nonBackActions}
+                busy={controlsDisabled}
+                locale={locale}
+              />
+            )}
+          </div>
+        )}
 
-          {view.form && (
-            <WorkbenchForm
-              key={view.form.id}
-              form={view.form}
-              profile={view.profile}
-              busy={view.busy || !!view.paused}
-              submitting={view.busy}
-              submitLabel="সংরক্ষণ · Save"
-              onSubmit={(values, formId) => void workspace.submit(values, formId)}
-              onDismiss={() => workspace.dismiss()}
+      {/* Search & Filter Toolbars for Farms & Herd / Visits / Prescriptions */}
+      {isFarmer && view.section === 'animals' && view.profile && (
+        <div className="flex flex-col gap-3 rounded-[14px] border border-[#E2E8F0] bg-white p-3.5 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative flex-1 min-w-0 max-w-md">
+            <WebIcon
+              name="search"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
             />
-          )}
+            <input
+              type="search"
+              aria-label={t(locale, 'খামার বা পশু খুঁজুন', 'Search farms or animals')}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t(
+                locale,
+                'নাম, ট্যাগ বা জেলা দিয়ে খুঁজুন…',
+                'Search by name, tag, or district…',
+              )}
+              className="min-h-11 w-full rounded-[10px] border border-[#CBD5E1] bg-[#F8FAFC] pl-9 pr-3 text-sm text-[#1F2937] focus:border-[#15803D] focus:bg-white"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                ['all', t(locale, 'সব প্রজাতি', 'All species')],
+                ['cattle', t(locale, 'গরু', 'Cattle')],
+                ['goat', t(locale, 'ছাগল', 'Goat')],
+                ['buffalo', t(locale, 'মহিষ', 'Buffalo')],
+                ['sheep', t(locale, 'ভেড়া', 'Sheep')],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                aria-pressed={speciesFilter === val}
+                onClick={() => setSpeciesFilter(val)}
+                className={`min-h-11 rounded-[10px] border px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                  speciesFilter === val
+                    ? 'border-[#15803D] bg-[#15803D] text-white'
+                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EBF4EE]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+            <select
+              aria-label={t(locale, 'অবস্থা অনুযায়ী ফিল্টার', 'Filter by status')}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="min-h-11 rounded-[10px] border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#1F2937]"
+            >
+              <option value="all">{t(locale, 'সব অবস্থা', 'All statuses')}</option>
+              <option value="active">{t(locale, 'সক্রিয়', 'Active')}</option>
+              <option value="archived">{t(locale, 'আর্কাইভকৃত', 'Archived')}</option>
+            </select>
+          </div>
+        </div>
+      )}
 
-          {view.uploadAnimalId && !view.form && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {(view.uploadOwner ? [false, true] : [true]).map((evidence) => (
-                <label
-                  key={String(evidence)}
-                  className="flex min-h-11 flex-col gap-2 rounded-[16px] border border-dashed border-[#15803D]/40 bg-white p-4 text-sm font-semibold text-[#1F2937] shadow-2xs cursor-pointer hover:bg-[#EBF4EE]/40"
+      {(view.section === 'visits' || (isVet && vetTab === 'visits')) &&
+        view.profile &&
+        !operations &&
+        !inboxOnly && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#E2E8F0] bg-white p-3.5 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['all', t(locale, 'সব ভিজিট', 'All visits')],
+                  ['urgent', t(locale, 'জরুরি', 'Urgent')],
+                  ['pending', t(locale, 'অপেক্ষমাণ', 'Pending')],
+                  ['active', t(locale, 'সক্রিয়', 'Active')],
+                  ['past', t(locale, 'সম্পন্ন / বাতিল', 'Past')],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  aria-pressed={visitFilter === val}
+                  onClick={() => setVisitFilter(val)}
+                  className={`min-h-11 rounded-[10px] border px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                    visitFilter === val
+                      ? 'border-[#15803D] bg-[#15803D] text-white'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EBF4EE]'
+                  }`}
                 >
-                  <span className="flex items-center gap-2 text-[#0F602D]">
-                    <WebIcon name="plus" className="h-4 w-4 shrink-0" />
-                    {!evidence
-                      ? "পশুর ছবি · Upload animal photo"
-                      : "Upload clinical evidence"}{" "}
-                    (PNG / JPEG, up to 1 MiB)
-                  </span>
-                  <input
-                    className="block max-w-full text-xs text-[#475569] file:mr-3 file:rounded-lg file:border-0 file:bg-[#EBF4EE] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#0F602D]"
-                    type="file"
-                    accept="image/png,image/jpeg"
-                    disabled={view.busy || !!view.paused}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0],
-                        animalId = view.uploadAnimalId;
-                      e.target.value = "";
-                      if (file && animalId)
-                        void workspace.act(async () =>
-                          workspace.upload(
-                            animalId,
-                            await file.arrayBuffer(),
-                            file.type,
-                            evidence,
-                          ),
-                        );
-                    }}
-                  />
-                </label>
+                  {label}
+                </button>
               ))}
             </div>
-          )}
+            {isFarmer && (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="stethoscope"
+                className="min-h-11"
+                disabled={controlsDisabled}
+                onClick={() =>
+                  void workspace.act(() => workspace.openVetDirectory())
+                }
+              >
+                {t(locale, 'পশুচিকিৎসক খুঁজুন', 'Find a Vet')}
+              </Button>
+            )}
+          </div>
+        )}
 
-          {view.image && (
-            <section className="space-y-3 rounded-[16px] border border-[#E2E8F0] bg-white p-5 shadow-2xs">
-              <Image
-                unoptimized
-                src={view.image}
-                alt="Authorized private animal image"
-                width={600}
-                height={600}
-                className="max-h-96 w-auto rounded-[12px] border border-[#E2E8F0] object-contain"
-              />
+      {view.section === 'prescriptions' && view.profile && !operations && !inboxOnly && (
+        <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-[#E2E8F0] bg-white p-3.5 shadow-2xs">
+          <div className="relative flex-1 min-w-0 max-w-md">
+            <WebIcon
+              name="search"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+            />
+            <input
+              type="search"
+              aria-label={t(locale, 'প্রেসক্রিপশন খুঁজুন', 'Search prescriptions')}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t(
+                locale,
+                'পশুর নাম বা ট্যাগ দিয়ে খুঁজুন…',
+                'Search by animal name or tag…',
+              )}
+              className="min-h-11 w-full rounded-[10px] border border-[#CBD5E1] bg-[#F8FAFC] pl-9 pr-3 text-sm text-[#1F2937] focus:border-[#15803D] focus:bg-white"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Full-Width 12-Column Primary Workspace Content */}
+      <div className="space-y-5">
+        {urgentCards.length > 0 && (
+          <WorkspaceRecords
+            cards={urgentCards}
+            busy={controlsDisabled}
+            locale={locale}
+          />
+        )}
+
+        {operations && view.privateCode && (
+          <section className="space-y-3 rounded-[16px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-5 shadow-2xs">
+            <div className="flex items-center gap-2.5">
+              <WebIcon name="shield-check" className="h-5 w-5 text-[#15803D]" />
+              <h2
+                className="text-lg font-bold text-[#0A401E]"
+                ref={secretHeading}
+                tabIndex={-1}
+              >
+                {localizeText(view.privateCode.label, locale)}
+              </h2>
+            </div>
+            <p className="text-sm text-[#475569]">
+              {t(
+                locale,
+                `এই কোডটি একবার দেখানো হয়েছে এবং ২ মিনিট পর লুকানো হবে। মেয়াদ: ${localizeText(view.privateCode.expiresAt, locale)}`,
+                `This code is shown once and will be hidden in two minutes. Expires ${view.privateCode.expiresAt}.`,
+              )}
+            </p>
+            <label
+              className="block text-sm font-semibold text-[#1F2937]"
+              htmlFor="operations-one-time-code"
+            >
+              {t(locale, 'একবার ব্যবহারযোগ্য কোড', 'One-time code')}
+            </label>
+            <textarea
+              id="operations-one-time-code"
+              className="block w-full rounded-[10px] border border-[#CBD5E1] bg-white p-3 font-mono text-sm text-[#0A401E]"
+              autoComplete="off"
+              spellCheck={false}
+              readOnly
+              value={view.privateCode.value}
+              rows={3}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              icon="close"
+              className="min-h-11"
+              onClick={() => workspace.hidePrivateCode()}
+            >
+              {t(locale, 'কোড লুকান', 'Hide code')}
+            </Button>
+          </section>
+        )}
+
+        {(view.busy || view.notice) && (
+          <div
+            role="status"
+            className="flex items-center gap-2.5 rounded-[14px] border border-[#D8E9DE] bg-white px-4 py-3 text-sm font-medium text-[#1F2937] shadow-2xs"
+          >
+            <WebIcon
+              name={view.busy ? 'clock' : 'check'}
+              className="h-4 w-4 shrink-0 text-[#15803D]"
+            />
+            <span className="min-w-0 break-words">
+              {view.busy
+                ? t(locale, 'অপেক্ষা করুন…', 'Please wait…')
+                : localizeText(view.notice, locale)}
+            </span>
+          </div>
+        )}
+
+        {/* Farmer Overview: Compact Herd Summary Card (Links to Tab 2 instead of duplicating full Farms & Animals list!) */}
+        {isFarmer && view.section === 'home' && view.overview && (
+          <div className="rounded-[16px] border border-[#D8E9DE] bg-white p-4 sm:p-5 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[12px] bg-[#EBF4EE] text-[#15803D]">
+                <WebIcon name="paw" className="h-6 w-6" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-[#1F2937]">
+                  {t(locale, 'আমার খামার ও পশু তালিকা', 'My Farms & Herd Registry')}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#64748B]">
+                  {t(
+                    locale,
+                    `মোট ${formatLocaleNumber(overviewFarmCount ?? 0, locale)}টি খামার ও ${formatLocaleNumber(overviewAnimalCount ?? 0, locale)}টি সক্রিয় পশু নিবন্ধিত আছে।`,
+                    `${overviewFarmCount ?? 0} registered farm(s) and ${overviewAnimalCount ?? 0} active animal(s) in your herd.`,
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                icon="paw"
+                className="min-h-11"
+                disabled={controlsDisabled}
+                onClick={() => void workspace.act(() => workspace.home('animals'))}
+              >
+                {t(locale, 'খামার ও পশু পরিচালনা করুন', 'Manage Farms & Herd')}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Private Upload Dropzone (Animal Passport) */}
+        {view.uploadAnimalId && !view.form && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(view.uploadOwner ? [false, true] : [true]).map((evidence) => (
+              <label
+                key={String(evidence)}
+                className="flex min-h-11 flex-col gap-2 rounded-[16px] border border-dashed border-[#15803D]/40 bg-white p-4 text-sm font-semibold text-[#1F2937] shadow-2xs cursor-pointer hover:bg-[#EBF4EE]/40"
+              >
+                <span className="flex items-center gap-2 text-[#0F602D]">
+                  <WebIcon name="plus" className="h-4 w-4 shrink-0" />
+                  {!evidence
+                    ? t(locale, 'পশুর ছবি আপলোড করুন (PNG / JPEG, সর্বোচ্চ ১ এমবি)', 'Upload animal photo (PNG / JPEG, up to 1 MiB)')
+                    : t(locale, 'চিকিৎসার প্রমাণ আপলোড করুন (PNG / JPEG, সর্বোচ্চ ১ এমবি)', 'Upload clinical evidence (PNG / JPEG, up to 1 MiB)')}
+                </span>
+                <input
+                  className="block max-w-full text-xs text-[#475569] file:mr-3 file:rounded-lg file:border-0 file:bg-[#EBF4EE] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#0F602D]"
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  disabled={view.busy || !!view.paused}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0],
+                      animalId = view.uploadAnimalId;
+                    e.target.value = '';
+                    if (file && animalId)
+                      void workspace.act(async () =>
+                        workspace.upload(
+                          animalId,
+                          await file.arrayBuffer(),
+                          file.type,
+                          evidence,
+                        ),
+                      );
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        )}
+
+        {/* Primary Records Grid */}
+        {filteredCards.length > 0 ? (
+          <WorkspaceRecords
+            cards={filteredCards}
+            busy={controlsDisabled}
+            locale={locale}
+          />
+        ) : (
+          view.section &&
+          !view.busy &&
+          !view.notice &&
+          !view.form &&
+          !(isFarmer && view.section === 'home') && (
+            <EmptyWorkspaceState
+              title={
+                searchQuery || speciesFilter !== 'all' || statusFilter !== 'all' || visitFilter !== 'all'
+                  ? t(locale, 'ফিল্টার অনুযায়ী কোনো তথ্য পাওয়া যায়নি।', 'No matching records found.')
+                  : isVet && view.section === 'home'
+                    ? t(locale, 'বর্তমানে কোনো নতুন ভিজিট অনুরোধ নেই।', 'No pending visit requests right now.')
+                    : t(locale, 'এই তালিকা খালি।', 'No records to show.')
+              }
+              description={
+                searchQuery || speciesFilter !== 'all' || statusFilter !== 'all' || visitFilter !== 'all'
+                  ? t(locale, 'ফিল্টার পরিবর্তন করে অথবা অনুসন্ধান মুছে আবার দেখুন।', 'Try clearing your search or changing filters.')
+                  : isVet
+                    ? t(
+                        locale,
+                        'নতুন সময়সূচি প্রকাশ করতে “আমার সময়সূচি” ট্যাবে যান অথবা রোগের সতর্কতা দেখুন।',
+                        'Open “My Schedule” to publish open consultation slots or review district disease alerts.',
+                      )
+                    : t(
+                        locale,
+                        'নতুন তথ্য যোগ করতে উপরের বাটন ব্যবহার করুন বা অন্য বিভাগ দেখুন।',
+                        'Use the action buttons above to add new records or switch tabs.',
+                      )
+              }
+            />
+          )
+        )}
+
+        {/* Compact Services & Tools Grid on Home Overview (Replaces the bulky 15-button right rail!) */}
+        {workspaceMode === 'care' &&
+          view.section === 'home' &&
+          (serviceNavActions.length > 0 || secondaryToolActions.length > 0) && (
+            <WorkspaceActions
+              actions={serviceNavActions}
+              secondaryActions={secondaryToolActions}
+              busy={controlsDisabled}
+              layout="compact-grid"
+              heading={
+                isVet
+                  ? t(locale, 'চিকিৎসক সেবা ও টুলস', 'Clinical Services & Tools')
+                  : t(locale, 'সেবা ও দ্রুত টুলস', 'Services & Quick Tools')
+              }
+              locale={locale}
+            />
+          )}
+      </div>
+
+      {/* Modal Popup for All Forms (Add Farm, Register Animal, Book Visit, Vet Decisions, Prescriptions, etc.) */}
+      {view.form && (
+        <WorkbenchForm
+          key={view.form.id}
+          form={view.form}
+          profile={view.profile}
+          busy={view.busy || !!view.paused}
+          submitting={view.busy}
+          paused={!!view.paused}
+          submitLabel={t(locale, 'সংরক্ষণ করুন', 'Save')}
+          modal
+          onSubmit={(values, formId) => void workspace.submit(values, formId)}
+          onDismiss={() => workspace.dismiss()}
+        />
+      )}
+
+      {/* Modal Popup for Private Animal Images */}
+      {view.image && (
+        <ModalDialog
+          open
+          onClose={() => workspace.dismiss()}
+          title={t(locale, 'সংযুক্ত ছবি', 'Authorized Private Image')}
+          maxWidth="max-w-2xl"
+        >
+          <div className="space-y-4">
+            <Image
+              unoptimized
+              src={view.image}
+              alt={t(locale, 'সংযুক্ত পশুর ছবি', 'Authorized private animal image')}
+              width={600}
+              height={600}
+              className="max-h-[65vh] w-full rounded-[12px] border border-[#E2E8F0] object-contain"
+            />
+            <div className="flex justify-end">
               <Button
                 type="button"
                 variant="outline"
@@ -450,56 +1077,32 @@ export function CareDashboard({
                 className="min-h-11"
                 onClick={() => workspace.dismiss()}
               >
-                Close image
+                {t(locale, 'বন্ধ করুন', 'Close image')}
               </Button>
-            </section>
-          )}
-
-          {view.section &&
-            !view.busy &&
-            !view.notice &&
-            !view.cards.length &&
-            !view.form && (
-              <EmptyWorkspaceState
-                title="এই তালিকা খালি · No records to show."
-                description="নতুন তথ্য যোগ করতে পাশের প্যানেল থেকে অ্যাকশন বেছে নিন বা অন্য বিভাগ দেখুন।"
-              />
-            )}
-
-          <WorkspaceRecords cards={displayOtherCards} busy={controlsDisabled} />
-        </div>
-
-        {/* Right 4-Column Sticky Quick Actions & Voice Rail */}
-        {hasRail && (
-          <div className="lg:col-span-4 min-w-0 space-y-4 lg:sticky lg:top-20">
-            {(primaryRailActions.length > 0 || secondaryRailActions.length > 0) && (
-              <WorkspaceActions
-                actions={primaryRailActions}
-                secondaryActions={secondaryRailActions}
-                busy={controlsDisabled}
-                layout="rail"
-                heading={
-                  operations
-                    ? "প্রশাসন টুলস · Admin Actions"
-                    : inboxOnly
-                      ? "ইনবক্স ও সহায়তা · Inbox Controls"
-                      : isVet
-                        ? "চিকিৎসক কার্যক্রম · Clinical Tools"
-                        : "দ্রুত সেবা ও কাজ · Quick Actions"
-                }
-              />
-            )}
-            {hasVoice && (
-              <BanglaVoice
-                workspace={workspace}
-                view={view}
-                operations={operations || inboxOnly}
-                isVet={isVet}
-              />
-            )}
+            </div>
           </div>
-        )}
-      </div>
+        </ModalDialog>
+      )}
+
+      {/* Guided 3-Step Emergency Visit Wizard Modal */}
+      {isFarmer && (
+        <UrgentVisitModal
+          open={urgentModalOpen}
+          locale={locale}
+          hasAdvisory={!!activeProfile?.features?.vetAdvisory}
+          onClose={() => setUrgentModalOpen(false)}
+          onBooked={() => {
+            setUrgentModalOpen(false);
+            void workspace.act(() => workspace.home('visits'));
+          }}
+          onFindRegularVet={() => {
+            void workspace.act(() => workspace.openVetDirectory());
+          }}
+          onOpenAdvisory={() => {
+            void workspace.act(() => workspace.openVetAdvisories());
+          }}
+        />
+      )}
     </WorkspaceLayout>
   );
 }

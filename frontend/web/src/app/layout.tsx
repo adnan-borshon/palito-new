@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
+import { WorkspaceSessionProvider } from '@/features/workspace-session';
 import './globals.css';
 
 const anekBangla = localFont({
@@ -43,7 +44,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="bn" className={`${anekBangla.variable} ${plusJakartaSans.variable}`}>
-      <body>{children}</body>
+      <body>
+        <WorkspaceSessionProvider>{children}</WorkspaceSessionProvider>
+      </body>
     </html>
   );
 }

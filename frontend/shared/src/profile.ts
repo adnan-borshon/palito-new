@@ -6,8 +6,22 @@ export interface Profile {
   locale: "bn" | "en";
   profileTag: string;
   capabilities: string[];
-  memberships: { role: string }[];
-  features?: { alerts?: boolean; partnerships?: boolean; financeSandbox?: boolean };
+  memberships: { role: string; organizationId?: string }[];
+  features?: {
+    push?: boolean;
+    calves?: boolean;
+    vaccines?: boolean;
+    alerts?: boolean;
+    partnerships?: boolean;
+    voice?: boolean;
+    financeSandbox?: boolean;
+    appointmentBooking?: boolean;
+    extensionsSandbox?: boolean;
+    educationalContent?: boolean;
+    vetAdvisory?: boolean;
+    consultationVideo?: boolean;
+    telemetry?: boolean;
+  };
 }
 
 type Draft = Pick<Profile, "displayName" | "locale" | "profileTag">;
@@ -34,6 +48,29 @@ export const profileLabels = {
   paused: "সংযোগ নেই · Editing paused until Palito reconnects.",
   conflict: "অন্য ডিভাইসে পরিবর্তন হয়েছে · Your profile changed. Review the latest details before editing again.",
 };
+
+export function getProfileLabels(locale?: "bn" | "en") {
+  const en = locale === "en";
+  return {
+    edit: en ? "Edit profile & language" : "প্রোফাইল ও ভাষা সম্পাদনা",
+    name: en ? "Display name" : "প্রদর্শিত নাম",
+    language: en ? "Preferred language" : "পছন্দের ভাষা",
+    save: en ? "Save profile" : "পরিবর্তন সংরক্ষণ",
+    cancel: en ? "Cancel" : "বাতিল",
+    reset: en ? "Discard draft and reload" : "সর্বশেষ তথ্য নিন",
+    managed: en
+      ? "Staff names are managed by your organization."
+      : "স্টাফদের নাম আপনার প্রতিষ্ঠান থেকে পরিচালিত হয়।",
+    paused: en
+      ? "Offline — editing paused until Palito reconnects."
+      : "সংযোগ বিচ্ছিন্ন — পুনরায় সংযুক্ত না হওয়া পর্যন্ত সম্পাদনা স্থগিত।",
+    conflict: en
+      ? "Your profile changed on another device. Reload the latest details before editing again."
+      : "অন্য ডিভাইস থেকে প্রোফাইল পরিবর্তিত হয়েছে। আবার সম্পাদনা করার আগে সর্বশেষ তথ্য লোড করুন।",
+    saving: en ? "Saving…" : "সংরক্ষণ হচ্ছে…",
+    saved: en ? "Profile saved" : "প্রোফাইল সংরক্ষিত হয়েছে",
+  };
+}
 
 export class ProfileEditor {
   view = initialProfileView();

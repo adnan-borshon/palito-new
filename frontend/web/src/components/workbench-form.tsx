@@ -7,20 +7,28 @@ import {
   type CareForm,
   type CareProfile,
 } from '@palito/shared/care';
+import { isMinorCurrencyField } from '@palito/shared/workspace-presentation';
 import {
-  formatDisplayBdt,
-  isMinorCurrencyField,
-} from '@palito/shared/workspace-presentation';
+  bdtToMinorPoisha,
+  formatLocaleBdt,
+  formatLocaleNumber,
+  localizeText,
+  minorPoishaToBdt,
+  normalizeLocale,
+  t,
+} from '@palito/shared/i18n';
 import { Dictate } from '@/features/bangla-voice';
-import { Button, WebIcon } from '@/components/ui';
+import { Button, ModalDialog, WebIcon } from '@/components/ui';
 
 export function WorkbenchForm({
   form,
   profile,
   busy,
   submitting,
+  paused = false,
   submitLabel,
   accent = 'emerald',
+  modal = true,
   onSubmit,
   onDismiss,
 }: {
@@ -28,39 +36,92 @@ export function WorkbenchForm({
   profile: CareProfile | null;
   busy: boolean;
   submitting: boolean;
+  paused?: boolean;
   submitLabel: string;
   accent?: 'emerald' | 'amber';
+  modal?: boolean;
   onSubmit: (values: Record<string, string>, formId: number) => void;
   onDismiss: () => void;
 }) {
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(form.fields.map((f) => [f.key, f.value])),
+  const locale = normalizeLocale(profile?.locale);
+
+  // Store currency fields in BDT for intuitive entry, converting back to integer poisha on submit
+  const currencyFieldKeys = new Set(
+    form.fields
+      .filter((field) => isMinorCurrencyField(field.key, field.label))
+      .map((field) => field.key),
   );
+
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      form.fields.map((f) => [
+        f.key,
+        currencyFieldKeys.has(f.key) && f.value
+          ? minorPoishaToBdt(f.value)
+          : f.value,
+      ]),
+    ),
+  );
+
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    heading.current?.focus();
-  }, []);
+    if (!modal) heading.current?.focus();
+  }, [modal]);
+
   const [count, setCount] = useState(1);
   const medicineFields = form.medicines ? careMedicineFields(count) : [];
   const animalCheckFields = form.fields.filter(
-    (field) => field.type === 'check' && field.key.startsWith('animal') && field.key !== 'animalId',
+    (field) =>
+      field.type === 'check' &&
+      field.key.startsWith('animal') &&
+      field.key !== 'animalId',
   );
   const standardFields = form.fields.filter(
-    (field) => !(field.type === 'check' && field.key.startsWith('animal') && field.key !== 'animalId'),
+    (field) =>
+      !(
+        field.type === 'check' &&
+        field.key.startsWith('animal') &&
+        field.key !== 'animalId'
+      ),
   );
+
   const borderClass =
     accent === 'amber' ? 'border-[#FDE68A]' : 'border-[#D8E9DE]';
   const headerBg =
-    accent === 'amber' ? 'bg-[#FFFBEB] border-[#FDE68A]' : 'bg-[#EBF4EE]/70 border-[#D8E9DE]';
+    accent === 'amber'
+      ? 'bg-[#FFFBEB] border-[#FDE68A]'
+      : 'bg-[#EBF4EE]/70 border-[#D8E9DE]';
   const iconBg =
-    accent === 'amber' ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-white text-[#15803D]';
+    accent === 'amber'
+      ? 'bg-[#FEF3C7] text-[#92400E]'
+      : 'bg-white text-[#15803D]';
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const outgoing: Record<string, string> = {};
+    for (const [key, val] of Object.entries(values)) {
+      outgoing[key] = currencyFieldKeys.has(key)
+        ? bdtToMinorPoisha(val)
+        : val;
+    }
+    onSubmit(outgoing, form.id);
+  };
 
   const renderField = (field: CareField) => {
+    const isCurrency = currencyFieldKeys.has(field.key);
     const rawValue = values[field.key] ?? '';
-    const bdtPreview =
-      isMinorCurrencyField(field.key, field.label) && /^\d+$/.test(rawValue.trim())
-        ? formatDisplayBdt(rawValue.trim(), { symbol: '৳', comma: true })
+    const minorPreview = isCurrency ? bdtToMinorPoisha(rawValue) : '';
+    const formattedBdt =
+      isCurrency && /^\d+$/.test(minorPreview)
+        ? formatLocaleBdt(minorPreview, locale, { comma: true })
         : '';
+
+    const rawLabel = localizeText(field.label, locale);
+    const displayLabel = isCurrency
+      ? rawLabel
+          .replace(/\s*\(poisha;?\s*100\s*=\s*BDT\s*1\)/i, ' (BDT)')
+          .replace(/\bin poisha\b/i, '(BDT)')
+      : rawLabel;
 
     return (
       <div className="min-w-0 space-y-1.5" key={field.key}>
@@ -80,7 +141,9 @@ export function WorkbenchForm({
                 setValues({ ...values, [field.key]: String(e.target.checked) })
               }
             />
-            <span className="min-w-0 break-words leading-snug">{field.label}</span>
+            <span className="min-w-0 break-words leading-snug">
+              {displayLabel}
+            </span>
           </label>
         ) : (
           <>
@@ -89,16 +152,21 @@ export function WorkbenchForm({
                 htmlFor={`field-${field.key}`}
                 className="text-sm font-semibold text-[#1F2937] break-words"
               >
-                {field.label}
+                {displayLabel}
               </label>
               {!busy &&
                 profile?.features?.voice &&
-                ['text', 'multiline', 'number'].includes(field.type ?? 'text') && (
+                ['text', 'multiline', 'number'].includes(
+                  field.type ?? 'text',
+                ) && (
                   <Dictate
-                    label={field.label}
+                    label={displayLabel}
                     numeric={field.type === 'number'}
                     onValue={(value) =>
-                      setValues((previous) => ({ ...previous, [field.key]: value }))
+                      setValues((previous) => ({
+                        ...previous,
+                        [field.key]: value,
+                      }))
                     }
                   />
                 )}
@@ -116,7 +184,7 @@ export function WorkbenchForm({
               >
                 {field.options?.map((o) => (
                   <option key={o.value} value={o.value}>
-                    {o.label}
+                    {localizeText(o.label, locale)}
                   </option>
                 ))}
               </select>
@@ -139,6 +207,11 @@ export function WorkbenchForm({
                 id={`field-${field.key}`}
                 className="block min-h-11 w-full rounded-[10px] border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#1F2937] focus:border-[#15803D]"
                 required={!field.optional}
+                placeholder={
+                  isCurrency
+                    ? t(locale, 'যেমন: ৫০০০০', 'e.g. 50000')
+                    : undefined
+                }
                 type={
                   field.type === 'secret'
                     ? 'password'
@@ -155,14 +228,22 @@ export function WorkbenchForm({
                 }
               />
             )}
-            {bdtPreview && (
+            {formattedBdt && (
               <p className="text-xs font-semibold text-[#0F602D] tabular-nums">
-                = {bdtPreview} BDT (100 poisha = ৳1.00)
+                {t(
+                  locale,
+                  `মোট পরিমাণ: ${formattedBdt}`,
+                  `Amount: ${formattedBdt}`,
+                )}
               </p>
             )}
             {field.key === 'followUpAt' && (
               <p className="text-xs text-[#64748B]">
-                বাংলাদেশ তারিখ YYYY-MM-DD দিলেও হবে · YYYY-MM-DD (09:00 Dhaka) or ISO UTC accepted.
+                {t(
+                  locale,
+                  'বাংলাদেশ তারিখ YYYY-MM-DD (সকাল ৯:০০) অথবা ISO UTC গ্রহণযোগ্য।',
+                  'YYYY-MM-DD (09:00 Dhaka) or ISO UTC accepted.',
+                )}
               </p>
             )}
           </>
@@ -171,17 +252,153 @@ export function WorkbenchForm({
     );
   };
 
+  const formBody = (
+    <form className="space-y-4" onSubmit={handleSubmit}>
+      {paused && (
+        <div
+          role="alert"
+          className="flex items-center gap-2.5 rounded-[12px] border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-sm font-semibold text-[#92400E]"
+        >
+          <WebIcon name="alert" className="h-4 w-4 shrink-0" />
+          <span>
+            {t(
+              locale,
+              'সংযোগ বিচ্ছিন্ন — পুনরায় সংযুক্ত হলে সম্পাদনা চালু হবে।',
+              'Sync paused. Editing will resume when Palito reconnects.',
+            )}
+          </span>
+        </div>
+      )}
+      <div className="grid grid-cols-1 gap-4">
+        {standardFields.map(renderField)}
+      </div>
+
+      {animalCheckFields.length > 0 && (
+        <fieldset className="space-y-2.5 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/70 p-3.5">
+          <legend className="px-1 text-xs font-bold text-[#475569]">
+            {t(
+              locale,
+              `পশু নির্বাচন (${formatLocaleNumber(animalCheckFields.length, locale)})`,
+              `Select animals (${animalCheckFields.length})`,
+            )}
+          </legend>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {animalCheckFields.map(renderField)}
+          </div>
+        </fieldset>
+      )}
+
+      {form.medicines && medicineFields.length > 0 && (
+        <div className="space-y-3">
+          {Array.from({ length: count }, (_, idx) => {
+            const group = medicineFields.slice(idx * 4, idx * 4 + 4);
+            return (
+              <fieldset
+                key={idx}
+                className="space-y-3 rounded-[14px] border border-[#D8E9DE] bg-[#F8FAFC]/60 p-4"
+              >
+                <legend className="px-1.5 text-xs font-bold text-[#0F602D]">
+                  {t(
+                    locale,
+                    `ওষুধ #${formatLocaleNumber(idx + 1, locale)}`,
+                    `Medicine #${idx + 1}`,
+                  )}
+                </legend>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {group.map(renderField)}
+                </div>
+              </fieldset>
+            );
+          })}
+        </div>
+      )}
+
+      {form.medicines && (
+        <div className="flex flex-wrap gap-2.5 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+          <Button
+            type="button"
+            variant="secondary"
+            icon="plus"
+            className="min-h-11"
+            disabled={busy || count >= 20}
+            onClick={() => setCount(count + 1)}
+          >
+            {t(locale, 'ওষুধ যোগ করুন', 'Add medicine')}
+          </Button>
+          {count > 1 && (
+            <Button
+              type="button"
+              variant="outline"
+              icon="trash"
+              className="min-h-11"
+              disabled={busy}
+              onClick={() => {
+                setValues(
+                  Object.fromEntries(
+                    Object.entries(values).filter(
+                      ([k]) => !k.startsWith(`medicine${count - 1}`),
+                    ),
+                  ),
+                );
+                setCount(count - 1);
+              }}
+            >
+              {t(locale, 'শেষ ওষুধ সরান', 'Remove last medicine')}
+            </Button>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E2E8F0] pt-4">
+        <Button
+          type="button"
+          variant="outline"
+          icon="close"
+          className="min-h-11 px-4"
+          disabled={submitting}
+          onClick={onDismiss}
+        >
+          {t(locale, 'বন্ধ করুন', 'Close form')}
+        </Button>
+        <Button
+          type="submit"
+          variant="primary"
+          icon="check"
+          className="min-h-11 px-5"
+          disabled={busy}
+        >
+          {localizeText(submitLabel, locale)}
+        </Button>
+      </div>
+    </form>
+  );
+
+  if (modal) {
+    return (
+      <ModalDialog
+        open
+        onClose={() => {
+          if (!submitting) onDismiss();
+        }}
+        title={localizeText(form.title, locale)}
+        maxWidth="max-w-2xl"
+      >
+        {formBody}
+      </ModalDialog>
+    );
+  }
+
   return (
-    <form
+    <div
       className={`scroll-mt-20 overflow-hidden rounded-[18px] border ${borderClass} bg-white shadow-xs`}
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSubmit(values, form.id);
-      }}
     >
-      <div className={`flex items-center justify-between gap-3 border-b ${headerBg} px-5 py-4`}>
+      <div
+        className={`flex items-center justify-between gap-3 border-b ${headerBg} px-5 py-4`}
+      >
         <div className="flex min-w-0 items-center gap-3">
-          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-black/5 ${iconBg}`}>
+          <span
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-black/5 ${iconBg}`}
+          >
             <WebIcon name="file-check" className="w-4 h-4" />
           </span>
           <h2
@@ -189,106 +406,11 @@ export function WorkbenchForm({
             tabIndex={-1}
             className="min-w-0 break-words text-lg sm:text-xl font-bold text-[#1F2937]"
           >
-            {form.title}
+            {localizeText(form.title, locale)}
           </h2>
         </div>
       </div>
-
-      <div className="p-5 sm:p-6 space-y-4">
-        <div className="grid grid-cols-1 gap-4">
-          {standardFields.map(renderField)}
-        </div>
-
-        {animalCheckFields.length > 0 && (
-          <fieldset className="space-y-2.5 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/70 p-3.5">
-            <legend className="px-1 text-xs font-bold text-[#475569]">
-              পশু নির্বাচন · Select animals ({animalCheckFields.length})
-            </legend>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {animalCheckFields.map(renderField)}
-            </div>
-          </fieldset>
-        )}
-
-        {form.medicines && medicineFields.length > 0 && (
-          <div className="space-y-3">
-            {Array.from({ length: count }, (_, idx) => {
-              const group = medicineFields.slice(idx * 4, idx * 4 + 4);
-              return (
-                <fieldset
-                  key={idx}
-                  className="space-y-3 rounded-[14px] border border-[#D8E9DE] bg-[#F8FAFC]/60 p-4"
-                >
-                  <legend className="px-1.5 text-xs font-bold text-[#0F602D]">
-                    ওষুধ #{idx + 1} · Medicine #{idx + 1}
-                  </legend>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {group.map(renderField)}
-                  </div>
-                </fieldset>
-              );
-            })}
-          </div>
-        )}
-
-        {form.medicines && (
-          <div className="flex flex-wrap gap-2.5 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-            <Button
-              type="button"
-              variant="secondary"
-              icon="plus"
-              className="min-h-11"
-              disabled={busy || count >= 20}
-              onClick={() => setCount(count + 1)}
-            >
-              Add medicine
-            </Button>
-            {count > 1 && (
-              <Button
-                type="button"
-                variant="outline"
-                icon="trash"
-                className="min-h-11"
-                disabled={busy}
-                onClick={() => {
-                  setValues(
-                    Object.fromEntries(
-                      Object.entries(values).filter(
-                        ([k]) => !k.startsWith(`medicine${count - 1}`),
-                      ),
-                    ),
-                  );
-                  setCount(count - 1);
-                }}
-              >
-                Remove last medicine
-              </Button>
-            )}
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-3 border-t border-[#E2E8F0] pt-4">
-          <Button
-            type="submit"
-            variant="primary"
-            icon="check"
-            className="min-h-11 px-5"
-            disabled={busy}
-          >
-            {submitLabel}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            icon="close"
-            className="min-h-11 px-4"
-            disabled={submitting}
-            onClick={onDismiss}
-          >
-            Close form
-          </Button>
-        </div>
-      </div>
-    </form>
+      <div className="p-5 sm:p-6">{formBody}</div>
+    </div>
   );
 }

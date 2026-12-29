@@ -229,11 +229,13 @@ export function Button({
   icon,
   className = '',
   disabled,
+  ref,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
   size?: 'sm' | 'md' | 'lg';
   icon?: IconName;
+  ref?: React.Ref<HTMLButtonElement>;
 }) {
   const variants = {
     primary:
@@ -254,6 +256,7 @@ export function Button({
   };
   return (
     <button
+      ref={ref}
       type="button"
       disabled={disabled}
       className={`inline-flex items-center justify-center gap-2 font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${variants[variant]} ${sizes[size]} ${className}`}

@@ -1,6 +1,7 @@
 'use client';
-import Image from 'next/image';
+
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import {
   RecaptchaVerifier,
@@ -17,17 +18,18 @@ import {
   invalidFarmerPhone,
   phoneVerificationMessage,
 } from '@palito/shared/farmer-auth';
-import {
-  formatLiveRoleLabel,
-  formatLiveRoleSubtitle,
-  resolveLiveRoleMeta,
-} from '@palito/shared/workspace-presentation';
+import { resolveDefaultWorkspaceHref } from '@palito/shared/workspace-navigation';
+import { localizeText, t } from '@palito/shared/i18n';
 import type { Profile } from '@palito/shared/profile';
-import { Badge, WebIcon } from '@/components/ui';
+import { WebIcon } from '@/components/ui';
 import { IdentityShell } from '@/components/identity-shell';
-import { ProfileSettings } from './profile-settings';
+import { useWorkspaceSession } from '@/features/workspace-session';
 
 export default function IdentityPage() {
+  const router = useRouter();
+  const session = useWorkspaceSession();
+  const locale = session.locale;
+
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [mode, setMode] = useState<'login' | 'signup' | 'activate'>('login');
@@ -36,7 +38,6 @@ export default function IdentityPage() {
   const canActivate = /^[a-f0-9]{64}$/.test(activationCode.trim().toLowerCase());
   const [name, setName] = useState('');
   const [consent, setConsent] = useState(false);
-  const [profile, setProfile] = useState<Profile | null>(null);
   const [restore, setRestore] = useState(0);
   const [checking, setChecking] = useState(true);
   const [connectionError, setConnectionError] = useState(false);
@@ -52,36 +53,56 @@ export default function IdentityPage() {
   useEffect(() => {
     if (sentPhone && !busy) verificationInput.current?.focus();
   }, [sentPhone, busy]);
+
   useEffect(() => {
     if (!resendAt) return;
-    const timer = setTimeout(() => setResendAt(0), Math.max(0, resendAt - Date.now()));
+    const timer = setTimeout(
+      () => setResendAt(0),
+      Math.max(0, resendAt - Date.now()),
+    );
     return () => clearTimeout(timer);
   }, [resendAt]);
+
   useEffect(() => {
     let active = true;
     void api('/me')
-      .then((value) => {
-        if (active) setProfile(value);
+      .then((value: Profile) => {
+        if (!active) return;
+        session.setProfile(value);
+        router.replace(resolveDefaultWorkspaceHref(value));
       })
       .catch((error) => {
         if (!active) return;
-        if (!(error instanceof IdentityRequestError) || error.status !== 401)
+        if (!(error instanceof IdentityRequestError) || error.status !== 401) {
           if (error instanceof IdentityRequestError && error.status === 403) {
-            setMessage('Access is restricted. Contact your administrator.');
+            setMessage(
+              t(
+                locale,
+                'প্রবেশাধিকার সীমিত। প্রশাসকের সাথে যোগাযোগ করুন।',
+                'Access is restricted. Contact your administrator.',
+              ),
+            );
           } else {
             setConnectionError(true);
-            setMessage('সার্ভারে সংযোগ হচ্ছে না · Could not connect to Palito. Try again.');
+            setMessage(
+              t(
+                locale,
+                'সার্ভারে সংযোগ হচ্ছে না। আবার চেষ্টা করুন।',
+                'Could not connect to Palito. Try again.',
+              ),
+            );
           }
-      })
-      .finally(() => {
-        if (active) setChecking(false);
+        } else {
+          session.setProfile(null);
+        }
+        setChecking(false);
       });
     return () => {
       active = false;
       captcha.current?.clear();
       captcha.current = null;
     };
-  }, [restore]);
+  }, [restore]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function act(work: () => Promise<void>) {
     if (inFlight.current) return;
@@ -91,22 +112,44 @@ export default function IdentityPage() {
     try {
       await work();
     } catch (error) {
-      if (error instanceof IdentityRequestError && error.status === 403 && mode === 'activate') {
+      if (
+        error instanceof IdentityRequestError &&
+        error.status === 403 &&
+        mode === 'activate'
+      ) {
         setMessage(
-          'অ্যাক্টিভেশন যাচাই হয়নি। Check the registered phone and activation code, or contact support.',
+          t(
+            locale,
+            'অ্যাক্টিভেশন যাচাই হয়নি। নিবন্ধিত ফোন ও অ্যাক্টিভেশন কোড পরীক্ষা করুন অথবা সহায়তায় যোগাযোগ করুন।',
+            'Activation could not be verified. Check the registered phone and activation code, or contact support.',
+          ),
         );
       } else if (error instanceof IdentityRequestError && error.status === 403) {
         setMessage(
-          'অ্যাকাউন্টে প্রবেশ করা যাচ্ছে না। নতুন হলে অ্যাকাউন্ট তৈরি করুন। If you are new to Palito, create an account. For help with an existing account, contact support.',
+          t(
+            locale,
+            'অ্যাকাউন্টে প্রবেশ করা যাচ্ছে না। নতুন হলে অ্যাকাউন্ট তৈরি করুন অথবা সহায়তায় যোগাযোগ করুন।',
+            'If you are new to Palito, create an account. For help with an existing account, contact support.',
+          ),
         );
       } else if (error instanceof IdentityRequestError && error.status === 409) {
         setMessage(
-          'অ্যাকাউন্ট যাচাইয়ে সহায়তা নিন। Contact support to verify your existing account.',
+          t(
+            locale,
+            'অ্যাকাউন্ট যাচাইয়ে সহায়তার সাথে যোগাযোগ করুন।',
+            'Contact support to verify your existing account.',
+          ),
         );
       } else {
+        const err = phoneVerificationMessage(error);
         setMessage(
-          phoneVerificationMessage(error) ??
-            'সাইন ইন সম্পন্ন হয়নি। আবার চেষ্টা করুন। Sign-in failed. Check your details and try again.',
+          err
+            ? localizeText(err, locale)
+            : t(
+                locale,
+                'সাইন ইন সম্পন্ন হয়নি। তথ্য পরীক্ষা করে আবার চেষ্টা করুন।',
+                'Sign-in failed. Check your details and try again.',
+              ),
         );
       }
     } finally {
@@ -116,10 +159,11 @@ export default function IdentityPage() {
   }
 
   async function send() {
-    if (!consent || (mode === 'activate' && !canActivate) || resendAt > Date.now()) return;
+    if (!consent || (mode === 'activate' && !canActivate) || resendAt > Date.now())
+      return;
     const number = sentPhone || farmerPhone(phone);
     if (!number) {
-      setMessage(invalidFarmerPhone);
+      setMessage(localizeText(invalidFarmerPhone, locale));
       return;
     }
     const auth = firebaseAuth();
@@ -129,7 +173,9 @@ export default function IdentityPage() {
     setSentPhone(number);
     setResendAt(Date.now() + CODE_RESEND_WAIT_MS);
     setCode('');
-    setMessage('কোড পাঠানো হয়েছে · Verification code sent.');
+    setMessage(
+      t(locale, 'যাচাইকরণ কোড পাঠানো হয়েছে।', 'Verification code sent.'),
+    );
   }
 
   async function verify() {
@@ -140,7 +186,7 @@ export default function IdentityPage() {
     )
       return;
     if (!/^\d{6}$/.test(code)) {
-      setMessage(invalidFarmerCode);
+      setMessage(localizeText(invalidFarmerCode, locale));
       return;
     }
     const auth = firebaseAuth();
@@ -149,12 +195,17 @@ export default function IdentityPage() {
       setConfirmation(null);
       setCode('');
       const idToken = await credential.user.getIdToken(true);
-      if (mode === 'signup')
+      if (mode === 'signup') {
         await api('/onboarding', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ idToken, displayName: name.trim(), locale: 'bn' }),
+          body: JSON.stringify({
+            idToken,
+            displayName: name.trim(),
+            locale,
+          }),
         });
+      }
       if (mode === 'activate') {
         await api('/onboarding/activate', {
           method: 'POST',
@@ -167,13 +218,18 @@ export default function IdentityPage() {
       }
       await api('/sessions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrf() },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': await csrf(),
+        },
         body: JSON.stringify({ idToken }),
       });
-      setProfile(await api('/me'));
+      const me = (await api('/me')) as Profile;
+      session.setProfile(me);
       setActivationCode('');
       setSentPhone('');
       setResendAt(0);
+      router.replace(resolveDefaultWorkspaceHref(me));
     } finally {
       await signOut(auth);
     }
@@ -190,407 +246,64 @@ export default function IdentityPage() {
     setMessage('');
   }
 
-  async function logout() {
-    await api('/sessions/current', {
-      method: 'DELETE',
-      headers: { 'X-CSRF-Token': await csrf() },
-    });
-    setProfile(null);
-    setCode('');
-    setPhone('');
-    setName('');
-    setConsent(false);
-    selectMode('login');
-  }
-
-  const roles = profile?.memberships.map((membership) => membership.role) ?? [];
-  const administrator = roles.includes('ADMIN');
-  const financeStaff = roles.includes('BANK_STAFF') || roles.includes('INSURER_STAFF');
-  const roleMeta = resolveLiveRoleMeta(profile);
-  const roleLabel = formatLiveRoleLabel(roleMeta, profile?.locale);
-  const roleSubtitle = formatLiveRoleSubtitle(roleMeta, profile?.locale);
-
-  // Signed-in My Account & Verified Workspaces Hub (unified AppShell styling, zero duplicate links)
-  if (!checking && profile) {
-    const initial = (profile.displayName.trim() || 'P').slice(0, 1).toUpperCase();
-    const avatarSrc =
-      roleMeta.key === 'vet'
-        ? '/images/vet-avatar-1.png'
-        : roleMeta.key === 'farmer'
-          ? '/images/farmer-avatar.png'
-          : null;
-    const activeLocale = profile.locale === 'en' ? 'en' : 'bn';
-    const isEn = activeLocale === 'en';
-    const switchHubLocale = async (nextLocale: 'bn' | 'en') => {
-      if (busy || activeLocale === nextLocale || !profile.profileTag) return;
-      await act(async () => {
-        const updated = (await api('/me', {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': await csrf(),
-            'Idempotency-Key': crypto.randomUUID(),
-            'If-Match': String(profile.profileTag),
-          },
-          body: JSON.stringify({
-            displayName: profile.displayName,
-            locale: nextLocale,
-          }),
-        })) as Profile;
-        setProfile(updated);
-      });
-    };
-
-    return (
-      <div className="palito-workspace min-h-dvh flex flex-col lg:flex-row bg-[#F8FAFC] text-[#1F2937]">
-        {/* Left Sidebar (aligned with WorkspaceLayout; no Staff sign-in clutter for signed-in users) */}
-        <aside className="w-full lg:w-64 lg:shrink-0 border-b lg:border-b-0 lg:border-r border-[#E2E8F0] bg-white flex flex-col justify-between lg:h-dvh lg:self-start lg:sticky lg:top-0">
-          <div className="px-3 py-2.5 sm:px-4 lg:p-5 flex flex-col gap-2.5 lg:gap-5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Image
-                  unoptimized
-                  src="/images/palito-mark.png"
-                  alt="Palito"
-                  width={36}
-                  height={36}
-                  className="h-9 w-9 shrink-0 rounded-[10px] bg-[#EBF4EE] p-1 object-contain"
-                />
-                <div className="min-w-0">
-                  <div className="text-base sm:text-lg font-bold tracking-tight text-[#0A401E] leading-none truncate">
-                    পালিতো · Palito
-                  </div>
-                  <div className="text-[11px] font-semibold text-[#15803D] mt-1 truncate">
-                    {roleLabel}
-                  </div>
-                </div>
-              </div>
-
-              {/* Mobile quick language switch */}
-              <div
-                role="group"
-                aria-label="Mobile account language"
-                className="inline-flex lg:hidden rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 shrink-0"
-              >
-                <button
-                  type="button"
-                  aria-pressed={activeLocale === 'bn'}
-                  disabled={busy}
-                  onClick={() => void switchHubLocale('bn')}
-                  className={`min-h-11 rounded-[8px] px-2.5 text-xs font-bold cursor-pointer ${
-                    activeLocale === 'bn'
-                      ? 'bg-[#15803D] text-white shadow-2xs'
-                      : 'text-[#475569]'
-                  }`}
-                >
-                  বাংলা
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeLocale === 'en'}
-                  disabled={busy}
-                  onClick={() => void switchHubLocale('en')}
-                  className={`min-h-11 rounded-[8px] px-2.5 text-xs font-bold cursor-pointer ${
-                    activeLocale === 'en'
-                      ? 'bg-[#15803D] text-white shadow-2xs'
-                      : 'text-[#475569]'
-                  }`}
-                >
-                  EN
-                </button>
-              </div>
-            </div>
-
-            <nav
-              aria-label="Account"
-              className="grid grid-cols-2 gap-1.5 lg:flex lg:flex-col lg:gap-1"
-            >
-              <span
-                aria-current="page"
-                className="flex min-h-11 min-w-0 items-center gap-2 rounded-[10px] border border-[#D8E9DE] bg-[#EBF4EE] px-2.5 py-2 text-xs sm:text-sm font-semibold text-[#0F602D]"
-              >
-                <WebIcon name="user" className="h-4 w-4 shrink-0 text-[#15803D]" />
-                <span className="min-w-0 wrap-anywhere">
-                  {isEn ? 'My account' : 'আমার অ্যাকাউন্ট · My account'}
-                </span>
-              </span>
-              {administrator && (
-                <Link
-                  href="/identity/admin"
-                  prefetch={false}
-                  className="flex min-h-11 min-w-0 items-center gap-2 rounded-[10px] border border-transparent px-2.5 py-2 text-xs sm:text-sm font-semibold text-[#475569] hover:bg-[#EBF4EE] hover:text-[#0F602D]"
-                >
-                  <WebIcon name="users" className="h-4 w-4 shrink-0 text-[#15803D]" />
-                  <span className="min-w-0 wrap-anywhere">Identity administration</span>
-                </Link>
-              )}
-              {!roles.length && (
-                <Link
-                  href="/identity/account"
-                  prefetch={false}
-                  className="flex min-h-11 min-w-0 items-center gap-2 rounded-[10px] border border-transparent px-2.5 py-2 text-xs sm:text-sm font-semibold text-[#475569] hover:bg-[#EBF4EE] hover:text-[#0F602D]"
-                >
-                  <WebIcon name="shield-check" className="h-4 w-4 shrink-0 text-[#15803D]" />
-                  <span className="min-w-0 wrap-anywhere">Account security</span>
-                </Link>
-              )}
-            </nav>
-          </div>
-
-          <div className="hidden lg:flex flex-col gap-3 border-t border-[#E2E8F0] p-4 bg-[#F8FAFC]/80">
-            <div className="flex items-center gap-3">
-              {avatarSrc ? (
-                <Image
-                  unoptimized
-                  src={avatarSrc}
-                  alt=""
-                  width={36}
-                  height={36}
-                  className="h-9 w-9 shrink-0 rounded-full object-cover border border-[#D8E9DE]"
-                />
-              ) : (
-                <div
-                  aria-hidden="true"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-sm font-bold text-white"
-                >
-                  {initial}
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-bold text-[#1F2937] truncate">
-                  {profile.displayName}
-                </div>
-                <div className="text-xs text-[#64748B] truncate">{roleLabel}</div>
-              </div>
-            </div>
-          </div>
-        </aside>
-
-        {/* Main Account Hub Column */}
-        <div className="flex-1 min-w-0 flex flex-col">
-          <header className="hidden lg:flex sticky top-0 z-20 h-16 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-xs px-8 items-center justify-between gap-4">
-            <div className="min-w-0">
-              <div className="text-sm font-bold text-[#0F602D] truncate">{roleLabel}</div>
-              <div className="text-xs text-[#64748B] truncate">{roleSubtitle}</div>
-            </div>
-            <div className="flex items-center gap-2.5 shrink-0">
-              <Badge tone="success">
-                <WebIcon name="activity" className="w-3.5 h-3.5" />
-                Live Sync
-              </Badge>
-              <div
-                role="group"
-                aria-label="Account language"
-                className="inline-flex rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] p-0.5"
-              >
-                <button
-                  type="button"
-                  aria-pressed={activeLocale === 'bn'}
-                  disabled={busy}
-                  onClick={() => void switchHubLocale('bn')}
-                  className={`min-h-11 rounded-[8px] px-3 text-xs font-bold cursor-pointer ${
-                    activeLocale === 'bn'
-                      ? 'bg-[#15803D] text-white shadow-2xs'
-                      : 'text-[#475569] hover:text-[#0F602D]'
-                  }`}
-                >
-                  বাংলা
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeLocale === 'en'}
-                  disabled={busy}
-                  onClick={() => void switchHubLocale('en')}
-                  className={`min-h-11 rounded-[8px] px-3 text-xs font-bold cursor-pointer ${
-                    activeLocale === 'en'
-                      ? 'bg-[#15803D] text-white shadow-2xs'
-                      : 'text-[#475569] hover:text-[#0F602D]'
-                  }`}
-                >
-                  EN
-                </button>
-              </div>
-            </div>
-          </header>
-
-          <main className="identity-controls mx-auto w-full max-w-[1200px] flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 space-y-5">
-            {/* Compact Account Hero */}
-            <div className="rounded-[18px] border border-[#D8E9DE] bg-[#EBF4EE]/75 p-4 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5 min-w-0">
-                {avatarSrc ? (
-                  <Image
-                    unoptimized
-                    src={avatarSrc}
-                    alt=""
-                    width={48}
-                    height={48}
-                    className="h-12 w-12 shrink-0 rounded-full object-cover border-2 border-[#15803D]/30"
-                  />
-                ) : (
-                  <div
-                    aria-hidden="true"
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-lg font-bold text-white"
-                  >
-                    {initial}
-                  </div>
-                )}
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-xl sm:text-2xl font-bold text-[#0A401E]">
-                      পালিতো · My account
-                    </h1>
-                    <Badge tone="brand">{roleLabel}</Badge>
-                  </div>
-                  <p className="wrap-anywhere text-sm sm:text-base font-medium text-[#1F2937]">
-                    {isEn ? 'Welcome' : 'স্বাগতম · Welcome'}, {profile.displayName}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void act(logout)}
-              >
-                <WebIcon name="close" className="h-4 w-4 shrink-0" />
-                সাইন আউট · Sign out
-              </button>
-            </div>
-
-            {/* Verified Workspaces Grid */}
-            <section className="space-y-3">
-              <h2 className="text-base font-bold text-[#1F2937]">
-                {isEn
-                  ? 'Your workspaces'
-                  : 'আপনার কর্মক্ষেত্রসমূহ · Your workspaces'}
-              </h2>
-              <nav
-                className="grid grid-cols-1 sm:grid-cols-2 gap-3"
-                aria-label="Verified dashboards"
-              >
-                {(!roles.length ||
-                  roles.includes('VET') ||
-                  profile?.features?.alerts ||
-                  profile?.features?.partnerships) && (
-                  <Link
-                    href="/care"
-                    prefetch={false}
-                    className="!flex !min-h-[72px] !items-center !justify-between !gap-3 !rounded-[16px] !border !border-[#E2E8F0] !bg-white !p-4 !text-left shadow-2xs hover:!border-[#15803D] hover:!bg-[#EBF4EE]/40"
-                  >
-                    <span className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#EBF4EE] text-[#15803D]">
-                        <WebIcon name="stethoscope" className="h-5 w-5" />
-                      </span>
-                      <span className="min-w-0 font-bold text-[#1F2937] wrap-anywhere">
-                        খামার ও চিকিৎসা · Farm &amp; care
-                      </span>
-                    </span>
-                    <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#15803D]" />
-                  </Link>
-                )}
-
-                {profile.features?.financeSandbox && (
-                  <Link
-                    href="/finance"
-                    prefetch={false}
-                    className="!flex !min-h-[72px] !items-center !justify-between !gap-3 !rounded-[16px] !border !border-[#E2E8F0] !bg-white !p-4 !text-left shadow-2xs hover:!border-[#15803D] hover:!bg-[#EBF4EE]/40"
-                  >
-                    <span className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#FFFBEB] text-[#92400E]">
-                        <WebIcon name="landmark" className="h-5 w-5" />
-                      </span>
-                      <span className="min-w-0 font-bold text-[#1F2937] wrap-anywhere">
-                        {financeStaff
-                          ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace'
-                          : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}
-                      </span>
-                    </span>
-                    <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#15803D]" />
-                  </Link>
-                )}
-
-                {administrator && (
-                  <Link
-                    href="/operations"
-                    prefetch={false}
-                    className="!flex !min-h-[72px] !items-center !justify-between !gap-3 !rounded-[16px] !border !border-[#E2E8F0] !bg-white !p-4 !text-left shadow-2xs hover:!border-[#15803D] hover:!bg-[#EBF4EE]/40"
-                  >
-                    <span className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#EBF4EE] text-[#15803D]">
-                        <WebIcon name="shield-check" className="h-5 w-5" />
-                      </span>
-                      <span className="min-w-0 font-bold text-[#1F2937] wrap-anywhere">
-                        প্রশাসন · Administration dashboard
-                      </span>
-                    </span>
-                    <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#15803D]" />
-                  </Link>
-                )}
-
-                <Link
-                  href="/inbox"
-                  prefetch={false}
-                  className="!flex !min-h-[72px] !items-center !justify-between !gap-3 !rounded-[16px] !border !border-[#E2E8F0] !bg-white !p-4 !text-left shadow-2xs hover:!border-[#15803D] hover:!bg-[#EBF4EE]/40"
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#EFF6FF] text-[#1D4ED8]">
-                      <WebIcon name="bell" className="h-5 w-5" />
-                    </span>
-                    <span className="min-w-0 font-bold text-[#1F2937] wrap-anywhere">
-                      {isEn
-                        ? 'Inbox & support'
-                        : 'বিজ্ঞপ্তি ও সহায়তা · Inbox & support'}
-                    </span>
-                  </span>
-                  <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#15803D]" />
-                </Link>
-              </nav>
-            </section>
-
-            {/* Profile & Language Settings Card */}
-            <div className="rounded-[18px] border border-[#E2E8F0] bg-white p-5 sm:p-6 shadow-2xs space-y-3">
-              <ProfileSettings
-                key={profile.userId}
-                profile={profile}
-                update={setProfile}
-                busy={busy}
-              />
-            </div>
-
-            {(busy || message) && (
-              <p
-                role="status"
-                className="rounded-[12px] border border-[#D8E9DE] bg-white px-4 py-3 text-sm font-medium text-[#1F2937]"
-              >
-                {busy ? 'অপেক্ষা করুন · Please wait…' : message}
-              </p>
-            )}
-          </main>
-        </div>
-      </div>
-    );
-  }
-
-  // Signed-out / Loading State -> Institutional 2-Column Split Auth Shell
   return (
     <IdentityShell
-      badge="নিরাপদ ফোন যাচাইকরণ · Verified Phone Sign-In"
+      locale={locale}
+      badge={t(locale, 'নিরাপদ ফোন যাচাইকরণ', 'Verified Phone Sign-In')}
       topNav={
-        <nav className="flex flex-wrap items-center justify-end gap-2" aria-label="Account">
-          <Link
-            href="/identity/staff"
-            prefetch={false}
-            className="rounded-[10px] border border-[#E2E8F0] bg-white shadow-2xs"
+        <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+          <div
+            role="group"
+            aria-label={t(locale, 'ভাষা নির্বাচন', 'Choose language')}
+            className="inline-flex rounded-[10px] border border-[#E2E8F0] bg-white p-0.5 shadow-2xs"
           >
-            <WebIcon name="shield-check" className="h-4 w-4 shrink-0" />
-            Staff invitation / MFA sign-in
-          </Link>
-        </nav>
+            <button
+              type="button"
+              aria-pressed={locale === 'bn'}
+              onClick={() => void session.switchLocale('bn')}
+              className={`min-h-11 rounded-[8px] px-3 text-xs font-bold cursor-pointer ${
+                locale === 'bn'
+                  ? '!bg-[#15803D] !text-white !border-[#15803D]'
+                  : '!border-transparent !text-[#475569]'
+              }`}
+            >
+              বাংলা
+            </button>
+            <button
+              type="button"
+              aria-pressed={locale === 'en'}
+              onClick={() => void session.switchLocale('en')}
+              className={`min-h-11 rounded-[8px] px-3 text-xs font-bold cursor-pointer ${
+                locale === 'en'
+                  ? '!bg-[#15803D] !text-white !border-[#15803D]'
+                  : '!border-transparent !text-[#475569]'
+              }`}
+            >
+              EN
+            </button>
+          </div>
+          <nav className="flex flex-wrap items-center justify-end gap-2" aria-label={t(locale, 'অ্যাকাউন্ট', 'Account')}>
+            <Link
+              href="/identity/staff"
+              className="rounded-[10px] border border-[#E2E8F0] bg-white shadow-2xs"
+            >
+              <WebIcon name="shield-check" className="h-4 w-4 shrink-0" />
+              {t(locale, 'স্টাফ সাইন ইন / আমন্ত্রণ', 'Staff invitation / MFA sign-in')}
+            </Link>
+          </nav>
+        </div>
       }
     >
       <div className="space-y-1">
-        <h1 className="text-2xl font-bold text-[#0A401E]">পালিতো · Palito sign-in</h1>
+        <h1 className="text-2xl font-bold text-[#0A401E]">
+          {t(locale, 'পালিতো সাইন ইন', 'Palito Sign In')}
+        </h1>
         <p className="text-sm text-[#64748B]">
-          আপনার নিবন্ধিত বাংলাদেশি মোবাইল নম্বর যাচাই করে নিরাপদে প্রবেশ করুন।
+          {t(
+            locale,
+            'আপনার নিবন্ধিত বাংলাদেশি মোবাইল নম্বর যাচাই করে নিরাপদে ড্যাশবোর্ডে প্রবেশ করুন।',
+            'Verify your registered Bangladesh mobile number to enter your workspace.',
+          )}
         </p>
       </div>
 
@@ -599,7 +312,7 @@ export default function IdentityPage() {
           role="status"
           className="rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-sm font-medium text-[#475569]"
         >
-          অপেক্ষা করুন · Checking sign-in…
+          {t(locale, 'অপেক্ষা করুন, সেশন যাচাই হচ্ছে…', 'Checking sign-in…')}
         </p>
       ) : (
         <>
@@ -615,7 +328,7 @@ export default function IdentityPage() {
               }}
             >
               <WebIcon name="refresh" className="h-4 w-4 shrink-0" />
-              সংযোগ আবার পরীক্ষা · Retry connection
+              {t(locale, 'সংযোগ আবার পরীক্ষা করুন', 'Retry connection')}
             </button>
           )}
 
@@ -623,7 +336,7 @@ export default function IdentityPage() {
             <div
               className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-[12px] bg-[#F8FAFC] p-1.5 border border-[#E2E8F0]"
               role="group"
-              aria-label="Choose how to continue"
+              aria-label={t(locale, 'প্রবেশের ধরন', 'Choose how to continue')}
             >
               <button
                 type="button"
@@ -631,7 +344,7 @@ export default function IdentityPage() {
                 aria-pressed={mode === 'login'}
                 onClick={() => selectMode('login')}
               >
-                সাইন ইন · Sign in
+                {t(locale, 'সাইন ইন', 'Sign in')}
               </button>
               <button
                 type="button"
@@ -639,7 +352,7 @@ export default function IdentityPage() {
                 aria-pressed={mode === 'activate'}
                 onClick={() => selectMode('activate')}
               >
-                অ্যাকাউন্ট সক্রিয় করুন · Activate existing account
+                {t(locale, 'অ্যাকাউন্ট সক্রিয় করুন', 'Activate existing account')}
               </button>
               <button
                 type="button"
@@ -647,7 +360,7 @@ export default function IdentityPage() {
                 aria-pressed={mode === 'signup'}
                 onClick={() => selectMode('signup')}
               >
-                অ্যাকাউন্ট তৈরি করুন · Create account
+                {t(locale, 'অ্যাকাউন্ট তৈরি করুন', 'Create account')}
               </button>
             </div>
           )}
@@ -662,7 +375,7 @@ export default function IdentityPage() {
           >
             {!sentPhone && mode === 'signup' && (
               <label className="block">
-                নাম · Name
+                {t(locale, 'আপনার নাম', 'Name')}
                 <input
                   name="displayName"
                   disabled={busy}
@@ -677,7 +390,7 @@ export default function IdentityPage() {
             {!sentPhone && mode === 'activate' && (
               <div className="space-y-1.5">
                 <label className="block">
-                  অ্যাক্টিভেশন কোড · Activation code
+                  {t(locale, 'অ্যাক্টিভেশন কোড', 'Activation code')}
                   <input
                     name="activationCode"
                     type={showActivationCode ? 'text' : 'password'}
@@ -692,26 +405,36 @@ export default function IdentityPage() {
                 </label>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-[#64748B]">
-                    সহায়তা টিম থেকে প্রাপ্ত ৬৪ অক্ষরের কোড · 64-character code from Palito support.
+                    {t(
+                      locale,
+                      'সহায়তা টিম থেকে প্রাপ্ত ৬৪ অক্ষরের কোড।',
+                      '64-character code provided by Palito support.',
+                    )}
                   </p>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => setShowActivationCode((open) => !open)}
                   >
-                    {showActivationCode ? 'লুকান · Hide' : 'দেখান · Show'}
+                    {showActivationCode
+                      ? t(locale, 'লুকান', 'Hide')
+                      : t(locale, 'দেখান', 'Show')}
                   </button>
                 </div>
               </div>
             )}
             {sentPhone ? (
               <div className="rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/60 px-4 py-3 text-sm font-semibold text-[#0F602D]">
-                কোড পাঠানো হয়েছে · Code sent to {sentPhone}
+                {t(
+                  locale,
+                  `${sentPhone} নম্বরে যাচাইকরণ কোড পাঠানো হয়েছে`,
+                  `Verification code sent to ${sentPhone}`,
+                )}
               </div>
             ) : (
               <>
                 <label className="block">
-                  ফোন · Phone (+880)
+                  {t(locale, 'মোবাইল নম্বর (+৮৮০)', 'Phone (+880)')}
                   <input
                     name="phone"
                     disabled={busy}
@@ -733,7 +456,11 @@ export default function IdentityPage() {
                     onChange={(e) => setConsent(e.target.checked)}
                   />
                   <span>
-                    যাচাইয়ের এসএমএস পেতে সম্মত · I agree to receive a verification SMS.
+                    {t(
+                      locale,
+                      'যাচাইয়ের এসএমএস পেতে আমি সম্মত।',
+                      'I agree to receive a verification SMS.',
+                    )}
                   </span>
                 </label>
               </>
@@ -744,7 +471,7 @@ export default function IdentityPage() {
             {sentPhone ? (
               <>
                 <label className="block">
-                  কোড · Code
+                  {t(locale, 'যাচাইকরণ কোড', 'Verification code')}
                   <input
                     ref={verificationInput}
                     name="verificationCode"
@@ -764,21 +491,21 @@ export default function IdentityPage() {
                     className="identity-primary"
                     disabled={busy || !confirmation}
                   >
-                    যাচাই করুন · Verify
+                    {t(locale, 'যাচাই করুন', 'Verify')}
                   </button>
                   <button
                     type="button"
                     disabled={busy || !!resendAt}
                     onClick={() => void act(send)}
                   >
-                    আবার কোড পাঠান · Resend code
+                    {t(locale, 'আবার কোড পাঠান', 'Resend code')}
                   </button>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => selectMode(mode)}
                   >
-                    নম্বর বদলান · Change phone number
+                    {t(locale, 'নম্বর বদলান', 'Change phone number')}
                   </button>
                 </div>
               </>
@@ -794,25 +521,29 @@ export default function IdentityPage() {
                   (mode === 'activate' && !canActivate)
                 }
               >
-                কোড পাঠান · Send code
+                {t(locale, 'কোড পাঠান', 'Send code')}
               </button>
             )}
             {!!resendAt && (
-              <p className="text-xs sm:text-sm text-[#64748B]">
-                এক মিনিট পর আবার কোড পাঠাতে পারবেন · You can resend one minute after the last code.
+              <p className="text-xs text-[#64748B]">
+                {t(
+                  locale,
+                  'নতুন কোড পাঠাতে ১ মিনিট অপেক্ষা করুন।',
+                  'Wait one minute before requesting another code.',
+                )}
               </p>
             )}
           </form>
-        </>
-      )}
 
-      {(busy || message) && (
-        <p
-          role="status"
-          className="rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-sm font-medium text-[#1F2937]"
-        >
-          {busy ? 'অপেক্ষা করুন · Please wait…' : message}
-        </p>
+          {(busy || message) && (
+            <p
+              role="status"
+              className="rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/50 px-4 py-3 text-sm font-medium text-[#1F2937]"
+            >
+              {busy ? t(locale, 'অপেক্ষা করুন…', 'Please wait…') : message}
+            </p>
+          )}
+        </>
       )}
     </IdentityShell>
   );

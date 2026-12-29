@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { workspaceLinks } from '@palito/shared/workspace-navigation';
+import {
+  resolveDefaultWorkspaceHref,
+  workspaceLinks,
+} from '@palito/shared/workspace-navigation';
 import {
   classifyActionPresentation,
   classifyCardPresentation,
   formatLiveRoleLabel,
   resolveLiveRoleMeta,
 } from '@palito/shared/workspace-presentation';
+import {
+  bdtToMinorPoisha,
+  formatLocaleBdt,
+  localizeText,
+  minorPoishaToBdt,
+} from '@palito/shared/i18n';
 
-test('live workspace links gate care, finance, operations, and inbox strictly by server profile and feature flags', () => {
+test('live workspace links gate care, finance, operations, and inbox strictly by server profile and role', () => {
   const farmerLinks = workspaceLinks({
     userId: 'u-farmer',
     displayName: 'Farmer',
@@ -27,6 +36,18 @@ test('live workspace links gate care, finance, operations, and inbox strictly by
     farmerLinks.map((l) => l.area),
     ['care', 'inbox'],
   );
+  assert.equal(farmerLinks[0]?.label, 'খামার ও পশু সেবা');
+  assert.doesNotMatch(farmerLinks[0]!.label, /[A-Za-z]/);
+
+  const vetLinks = workspaceLinks({
+    userId: 'u-vet',
+    displayName: 'Vet',
+    locale: 'en',
+    memberships: [{ role: 'VET', organizationId: 'clinic-1' }],
+    features: { financeSandbox: true },
+  });
+  assert.equal(vetLinks[0]?.label, 'Clinical Desk');
+  assert.equal(vetLinks[1]?.label, 'Claim Reviews');
 
   const bankLinks = workspaceLinks({
     userId: 'u-bank',
@@ -46,7 +67,17 @@ test('live workspace links gate care, finance, operations, and inbox strictly by
     bankLinks.map((l) => l.area),
     ['finance', 'inbox'],
   );
-  assert.equal(bankLinks[0]?.label, 'Financial services');
+  assert.equal(bankLinks[0]?.label, 'Credit & Underwriting');
+
+  const insurerLinks = workspaceLinks({
+    userId: 'u-insurer',
+    displayName: 'Insurer Officer',
+    locale: 'bn',
+    memberships: [{ role: 'INSURER_STAFF', organizationId: 'org-ins' }],
+    features: { financeSandbox: true },
+  });
+  assert.equal(insurerLinks[0]?.label, 'বীমা ও দাবি ডেস্ক');
+  assert.doesNotMatch(insurerLinks[0]!.label, /[A-Za-z]/);
 
   const adminLinks = workspaceLinks({
     userId: 'u-admin',
@@ -66,38 +97,101 @@ test('live workspace links gate care, finance, operations, and inbox strictly by
     adminLinks.map((l) => l.area),
     ['operations', 'inbox'],
   );
+  assert.equal(adminLinks[0]?.label, 'Operations Console');
 });
 
-test('role resolver maps live memberships to canonical bilingual role metadata', () => {
+test('default workspace route sends every stakeholder directly to their primary dashboard', () => {
+  assert.equal(
+    resolveDefaultWorkspaceHref({ userId: '1', displayName: 'F', locale: 'bn', memberships: [] }),
+    '/care',
+  );
+  assert.equal(
+    resolveDefaultWorkspaceHref({
+      userId: '2',
+      displayName: 'V',
+      locale: 'bn',
+      memberships: [{ role: 'VET' }],
+    }),
+    '/care',
+  );
+  assert.equal(
+    resolveDefaultWorkspaceHref({
+      userId: '3',
+      displayName: 'B',
+      locale: 'en',
+      memberships: [{ role: 'BANK_STAFF' }],
+      features: { financeSandbox: true },
+    }),
+    '/finance',
+  );
+  assert.equal(
+    resolveDefaultWorkspaceHref({
+      userId: '4',
+      displayName: 'B2',
+      locale: 'en',
+      memberships: [{ role: 'BANK_STAFF' }],
+      features: { financeSandbox: false },
+    }),
+    '/inbox',
+  );
+  assert.equal(
+    resolveDefaultWorkspaceHref({
+      userId: '5',
+      displayName: 'A',
+      locale: 'bn',
+      memberships: [{ role: 'ADMIN' }],
+    }),
+    '/operations',
+  );
+});
+
+test('role resolver and i18n enforce strict single-language Bangla or English output', () => {
   const farmer = resolveLiveRoleMeta({ memberships: [] });
   assert.equal(farmer.key, 'farmer');
   assert.equal(formatLiveRoleLabel(farmer, 'en'), 'Farmer');
+  assert.equal(formatLiveRoleLabel(farmer, 'bn'), 'খামারি');
+  assert.doesNotMatch(formatLiveRoleLabel(farmer, 'bn'), /[A-Za-z]/);
 
-  const vet = resolveLiveRoleMeta({ memberships: [{ role: 'VET' }] });
-  assert.equal(vet.key, 'vet');
-  assert.equal(vet.icon, 'stethoscope');
+  assert.equal(localizeText('খামারি ড্যাশবোর্ড · Farmer dashboard', 'bn'), 'খামারি ড্যাশবোর্ড');
+  assert.equal(localizeText('খামারি ড্যাশবোর্ড · Farmer dashboard', 'en'), 'Farmer dashboard');
+  assert.equal(localizeText('Edit farm', 'bn'), 'খামার সম্পাদনা');
+  assert.equal(localizeText('2 acres', 'bn'), '২ একর');
+  assert.equal(localizeText('Shapla · LOCAL-1', 'bn'), 'Shapla · LOCAL-1');
+  assert.equal(localizeText('রোগের সতর্কতা · Savar, Dhaka', 'bn'), 'রোগের সতর্কতা · Savar, Dhaka');
+  assert.equal(localizeText('খামার সম্পাদনা · Edit farm · Shapla Farm', 'bn'), 'খামার সম্পাদনা · Shapla Farm');
 
-  const bank = resolveLiveRoleMeta({ memberships: [{ role: 'BANK_STAFF' }] });
-  assert.equal(bank.key, 'bank');
-
-  const insurer = resolveLiveRoleMeta({ memberships: [{ role: 'INSURER_STAFF' }] });
-  assert.equal(insurer.key, 'insurer');
-
-  const admin = resolveLiveRoleMeta({ memberships: [{ role: 'ADMIN' }] });
-  assert.equal(admin.key, 'admin');
+  assert.equal(bdtToMinorPoisha('৫০০.৫০'), '50050');
+  assert.equal(bdtToMinorPoisha('50000'), '5000000');
+  assert.equal(minorPoishaToBdt('50050'), '500.50');
+  assert.equal(minorPoishaToBdt('5000000'), '50000');
+  assert.equal(formatLocaleBdt('50050', 'bn'), '৳৫০০.৫০');
+  assert.equal(formatLocaleBdt('50050', 'en'), 'BDT 500.50');
 });
 
-test('card and action presentation classifiers assign icons, status badges, and respect privateLines', () => {
-  const loanCard = classifyCardPresentation({
-    id: 'loan-1',
-    title: 'Loan #a1b2c3d4 · APPROVED_AWAITING_PREMIUM',
-    lines: ['Principal: BDT 50,000'],
-  });
+test('card and action presentation classifiers assign icons, localized badges, and respect privateLines', () => {
+  const loanCard = classifyCardPresentation(
+    {
+      id: 'loan-1',
+      title: 'Loan #a1b2c3d4 · APPROVED_AWAITING_PREMIUM',
+      lines: ['Principal: BDT 50,000'],
+    },
+    'en',
+  );
   assert.equal(loanCard.icon, 'landmark');
   assert.deepEqual(loanCard.statusBadge, {
     label: 'Awaiting Premium',
     tone: 'warning',
   });
+
+  const loanCardBn = classifyCardPresentation(
+    {
+      id: 'loan-1',
+      title: 'Loan #a1b2c3d4 · ACTIVE',
+      lines: ['Principal: BDT 50,000'],
+    },
+    'bn',
+  );
+  assert.equal(loanCardBn.statusBadge?.label, 'সক্রিয়');
 
   // Private support message body must never leak into status badge classification
   const supportCard = classifyCardPresentation({

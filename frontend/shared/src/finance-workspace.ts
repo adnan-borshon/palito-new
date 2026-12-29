@@ -727,6 +727,30 @@ export class FinanceWorkspace {
     };
   }
 
+  openValuationRequests(cursor?: string) {
+    return this.requestsView(cursor);
+  }
+
+  openBankValuations(cursor?: string) {
+    return this.bankValuations(cursor);
+  }
+
+  openReconcile() {
+    return this.reconcileView();
+  }
+
+  openLoanQuoteForm(animal: CareAnimal, valuationId: string, maxCapMinor: string) {
+    this.quoteForm(animal, valuationId, maxCapMinor);
+  }
+
+  openRequestValuation(animal: CareAnimal) {
+    return this.requestValuation(animal);
+  }
+
+  openApplyPolicyForm(animal: CareAnimal) {
+    return this.applyPolicyForm(animal);
+  }
+
   private async settlements(loan: FinanceLoan) {
     const settlements = await this.request<{ items: (FinanceClaimAllocation & { createdAt: string })[] }>(`/loans/${loan.id}/settlements`);
     this.list(() => this.settlements(loan));
