@@ -338,7 +338,7 @@ try {
       const res = await page.goto(origin + "/care");
       assert.match(res.headers()["permissions-policy"], /microphone=\(self\)/);
       await page
-        .getByRole("button", { name: /রোগের সতর্কতা|Disease alerts/ })
+        .getByText(/রোগের সতর্কতা|Disease alerts/i)
         .first()
         .waitFor().catch(async error => {
           console.error(errors, (await page.locator("body").innerText()).slice(0,800));

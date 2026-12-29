@@ -327,6 +327,14 @@ const EXACT_BN: Record<string, string> = {
     "এই দাবিটি অন্য একজন বীমা কর্মকর্তার অনুমোদন প্রয়োজন।",
 
   // Admin & Inbox
+  "Pending": "অপেক্ষমাণ",
+  "Dead Letter": "ব্যর্থ কাজ",
+  "Dispatched": "প্রেরিত",
+  "Processing": "প্রক্রিয়াধীন",
+  "Delivered": "বিতরণকৃত",
+  "Failed": "ব্যর্থ",
+  "স্যান্ডবক্স প্রিভিউ · Sandbox financial preview only. Displayed balances and loans are non-withdrawable ledger records; no real money is transferred.":
+    "স্যান্ডবক্স প্রিভিউ — প্রদর্শিত ব্যালেন্স ও ঋণ পরীক্ষামূলক লেজার রেকর্ড; কোনো প্রকৃত অর্থ লেনদেন হয় না।",
   "Farmer account activation": "খামারি অ্যাকাউন্ট অ্যাক্টিভেশন",
   "Reserve farmer account": "খামারি অ্যাকাউন্ট সংরক্ষণ",
   "Reserve a verified farmer account": "যাচাইকৃত খামারি অ্যাকাউন্ট সংরক্ষণ",

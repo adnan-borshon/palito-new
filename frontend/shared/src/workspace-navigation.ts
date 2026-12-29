@@ -39,7 +39,7 @@ export function workspaceLinks(profile: WorkspaceNavProfile | null): WorkspaceLi
   const isAdmin = roles.has("ADMIN");
   const links: WorkspaceLink[] = [];
 
-  if (!roles.size || isVet || profile.features?.alerts || profile.features?.partnerships) {
+  if (!roles.size || isVet) {
     links.push({
       area: "care",
       href: "/care",
