@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import {
   AppState,
-  Button,
   Image,
   Pressable,
   ScrollView,
@@ -28,8 +27,9 @@ import {
   type FinanceView,
 } from "@palito/shared/finance-workspace";
 
+import { Button as UiButton, Card } from "@/components/ui";
 import { WorkspaceActions, WorkspaceHeader, WorkspaceRecords } from "../workspace-layout.native";
-import { colors } from "@/theme";
+import { colors, radii } from "@/theme";
 
 const VoicePanel = lazy(() => import("../care/voice.native"));
 const DictationButton = lazy(() =>
@@ -68,23 +68,42 @@ const transport: CareTransport = async <T,>(
 
 const styles = StyleSheet.create({
   page: { padding: 20, gap: 16, backgroundColor: colors.background },
-  card: { padding: 16, gap: 12, backgroundColor: "white", borderRadius: 14 },
+  card: {
+    padding: 16,
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   disclosure: {
     padding: 14,
-    backgroundColor: "#fef3c7",
-    borderRadius: 12,
+    backgroundColor: colors.warningPale,
+    borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: "#f59e0b",
+    borderColor: "#FDE68A",
   },
-  title: { fontSize: 24, fontWeight: "700", color: "#145734" },
+  title: { fontSize: 20, fontWeight: "700", color: colors.brandDeep },
   input: {
     borderWidth: 1,
-    borderColor: "#9ab5a0",
+    borderColor: colors.border,
+    backgroundColor: colors.background,
     padding: 12,
-    borderRadius: 8,
+    borderRadius: radii.md,
     minHeight: 48,
+    fontSize: 16,
+    color: colors.text,
   },
-  text: { fontSize: 16, color: "#182e21" },
+  text: { fontSize: 15, color: colors.text },
+  statusBox: {
+    padding: 12,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    fontSize: 14,
+    color: colors.text,
+  },
 });
 
 function EntryForm({
@@ -166,12 +185,15 @@ function EntryForm({
           )}
         </View>
       ))}
-      <Button
+      <UiButton
+        variant="primary"
+        icon="checkmark-circle-outline"
         title="সংরক্ষণ · Submit"
         disabled={busy}
         onPress={() => void workspace.submit(values, form.id)}
       />
-      <Button
+      <UiButton
+        variant="ghost"
         title="Close form"
         disabled={workspace.view.busy}
         onPress={() => workspace.dismiss()}
@@ -236,15 +258,15 @@ export default function FinanceScreen() {
           <VoicePanel view={view} operations />
         </Suspense>
       )}
-      <Text accessibilityRole="alert">
+      <Text accessibilityRole="alert" style={styles.statusBox}>
         {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
       </Text>
       {view.evidence && (
         <View style={styles.card} onLayout={e => scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false })}>
           <Text accessibilityRole="header" style={styles.title}>{view.evidence.title}</Text>
-          <Image source={{ uri: view.evidence.image }} resizeMode="contain" style={{ height: 320, width: "100%" }}
+          <Image source={{ uri: view.evidence.image }} resizeMode="contain" style={{ height: 320, width: "100%", borderRadius: radii.md }}
             accessibilityLabel="Private claim evidence" />
-          <Button title="Close evidence" onPress={() => workspace.dismiss()} />
+          <UiButton variant="secondary" title="Close evidence" onPress={() => workspace.dismiss()} />
         </View>
       )}
       <WorkspaceActions actions={view.actions} busy={view.busy || !!view.paused || !!view.form || !!view.evidence} />
@@ -254,7 +276,9 @@ export default function FinanceScreen() {
         </View>
       )}
       {view.profile && !view.busy && !view.cards.length && !view.form && (
-        <Text style={styles.text}>কোনো রেকর্ড নেই · No records to show.</Text>
+        <Card>
+          <Text style={styles.text}>কোনো রেকর্ড নেই · No records to show.</Text>
+        </Card>
       )}
       <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.paused || !!view.form || !!view.evidence} />
     </ScrollView>

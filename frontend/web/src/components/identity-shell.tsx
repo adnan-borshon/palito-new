@@ -62,6 +62,38 @@ export function IdentityShell({
             </p>
           </div>
 
+          <div className="rounded-[16px] border border-white/15 bg-white/10 p-4 flex items-center gap-4">
+            <Image
+              unoptimized
+              width={112}
+              height={112}
+              src="/images/onboarding.png"
+              alt=""
+              className="h-24 w-24 shrink-0 rounded-[12px] bg-[#EBF4EE] p-1.5 object-contain"
+            />
+            <div className="min-w-0 space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#D8E9DE]">
+                All Stakeholders · সকল অংশীজন
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  'খামারি · Farmer',
+                  'পশুচিকিৎসক · Vet',
+                  'ব্যাংক · Bank',
+                  'বীমা · Insurer',
+                  'প্রশাসন · Admin',
+                ].map((label) => (
+                  <span
+                    key={label}
+                    className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-white"
+                  >
+                    {label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 pt-1">
             <div className="rounded-[14px] border border-white/15 bg-white/10 p-4">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#D8E9DE]">

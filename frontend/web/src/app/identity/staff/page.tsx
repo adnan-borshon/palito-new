@@ -178,6 +178,14 @@ export default function StaffIdentity() {
     return captcha.clear;
   }, [captcha, step]);
   const credential = step === "login" || step === "create";
+  const stageIndex =
+    step === "login" || step === "create" || step === "recover"
+      ? 0
+      : step === "enroll"
+        ? 1
+        : step === "code"
+          ? 2
+          : 3;
 
   return (
     <IdentityShell
@@ -195,6 +203,31 @@ export default function StaffIdentity() {
         </nav>
       }
     >
+      <div
+        aria-label="Staff verification progress"
+        className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-1.5"
+      >
+        {[
+          "1. Credentials",
+          "2. Email",
+          "3. SMS MFA",
+          "4. Workspace",
+        ].map((label, index) => (
+          <span
+            key={label}
+            className={`rounded-[8px] px-2.5 py-1.5 text-center text-xs font-semibold ${
+              index === stageIndex
+                ? "bg-[#15803D] text-white"
+                : index < stageIndex
+                  ? "bg-[#EBF4EE] text-[#0F602D]"
+                  : "text-[#64748B]"
+            }`}
+          >
+            {label}
+          </span>
+        ))}
+      </div>
+
       <div className="space-y-1.5">
         <h1
           ref={heading}

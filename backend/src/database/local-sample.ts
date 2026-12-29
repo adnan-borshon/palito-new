@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth, type Auth, type CreateRequest, type UserRecord } from 'firebase-admin/auth';
 import type { PrismaClient } from '../generated/prisma/client.js';
@@ -6,16 +7,91 @@ import { dateOnly } from '../platform/data-contracts.js';
 import { assertSyntheticSeedAllowed } from './synthetic.js';
 
 const sampleId = (number: number) => `a0110000-0000-4000-8000-${String(number).padStart(12, '0')}`;
+const sha256Hex = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex');
+
 const farmers = [
   { id: sampleId(1), uid: 'palito-local-farmer', displayName: 'স্থানীয় নমুনা খামারি · Sample farmer', phoneNumber: '+8801700000101', farm: 'Shapla Farm', animal: 'Shapla' },
   { id: sampleId(2), uid: 'palito-local-other-farmer', displayName: 'Sample farmer 2', phoneNumber: '+8801700000102', farm: 'Doyel Farm', animal: 'Doyel' },
 ];
+
 const staff = [
-  { uid: 'palito-local-vet', displayName: 'Sample veterinarian', email: 'vet@palito.example', role: 'VET', kind: 'CLINIC', organization: 'Sample clinic' },
-  { uid: 'palito-local-bank', displayName: 'Sample bank officer', email: 'bank@palito.example', role: 'BANK_STAFF', kind: 'BANK', organization: 'Sample bank' },
-  { uid: 'palito-local-insurer', displayName: 'Sample insurer', email: 'insurer@palito.example', role: 'INSURER_STAFF', kind: 'INSURER', organization: 'Sample insurer' },
-  { uid: 'palito-local-admin', displayName: 'Sample administrator', email: 'admin@palito.example', role: 'ADMIN', kind: 'PLATFORM', organization: 'Sample platform' },
+  { userId: sampleId(10), orgId: sampleId(20), uid: 'palito-local-vet', displayName: 'Sample veterinarian', email: 'vet@palito.example', role: 'VET', kind: 'CLINIC', organization: 'Sample clinic' },
+  { userId: sampleId(11), orgId: sampleId(21), uid: 'palito-local-bank', displayName: 'Sample bank officer', email: 'bank@palito.example', role: 'BANK_STAFF', kind: 'BANK', organization: 'Sample bank' },
+  { userId: sampleId(12), orgId: sampleId(22), uid: 'palito-local-insurer', displayName: 'Sample insurer', email: 'insurer@palito.example', role: 'INSURER_STAFF', kind: 'INSURER', organization: 'Sample insurer' },
+  { userId: sampleId(13), orgId: sampleId(23), uid: 'palito-local-admin', displayName: 'Sample administrator', email: 'admin@palito.example', role: 'ADMIN', kind: 'PLATFORM', organization: 'Sample platform' },
+  { userId: sampleId(14), orgId: sampleId(21), uid: 'palito-local-bank-2', displayName: 'Sample bank checker', email: 'bank2@palito.example', role: 'BANK_STAFF', kind: 'BANK', organization: 'Sample bank' },
+  { userId: sampleId(15), orgId: sampleId(22), uid: 'palito-local-insurer-2', displayName: 'Sample insurer checker', email: 'insurer2@palito.example', role: 'INSURER_STAFF', kind: 'INSURER', organization: 'Sample insurer' },
+  { userId: sampleId(16), orgId: sampleId(23), uid: 'palito-local-admin-2', displayName: 'Sample administrator 2', email: 'admin2@palito.example', role: 'ADMIN', kind: 'PLATFORM', organization: 'Sample platform' },
 ] as const;
+
+const sampleContent = [
+  {
+    id: sampleId(60),
+    slug: 'fmd-prevention-guide',
+    titleBn: 'খুরারোগ (FMD) প্রতিরোধ ও টিকা সূচি',
+    titleEn: 'Foot-and-Mouth Disease (FMD) Prevention & Vaccination',
+    bodyBn: 'প্রতি ৬ মাস পরপর সুস্থ গবাদিপশুকে খুরারোগের টিকা দিন। নতুন পশু খামারে আনলে ১৪ দিন আলাদা রাখুন এবং জ্বর বা লালা ঝরার লক্ষণ দেখলে দ্রুত পশুচিকিৎসকের পরামর্শ নিন।',
+    bodyEn: 'Vaccinate healthy cattle and buffalo against FMD every 6 months. Quarantine newly purchased animals for 14 days and contact a verified veterinarian immediately if fever or salivation appears.',
+    category: 'HEALTH',
+  },
+  {
+    id: sampleId(61),
+    slug: 'dairy-cow-balanced-nutrition',
+    titleBn: 'দুগ্ধবতী গাভীর সুষম খাদ্য ও পানি ব্যবস্থাপনা',
+    titleEn: 'Balanced Dairy Nutrition & Hydration Guide',
+    bodyBn: 'প্রতিদিন পর্যাপ্ত পরিষ্কার পানি, সবুজ ঘাস ও মিনারেল প্রিমিক্স সরবরাহ করলে দুধের উৎপাদন ও রোগ প্রতিরোধ ক্ষমতা বাড়ে। গরমের সময় ওরাল ইলেকট্রোলাইট সহায়ক।',
+    bodyEn: 'Consistent access to clean drinking water, green fodder, and mineral premix improves milk yield and immunity. Provide oral electrolytes during heat stress.',
+    category: 'NUTRITION',
+  },
+  {
+    id: sampleId(62),
+    slug: 'health-passport-credit-insurance',
+    titleBn: 'ডিজিটাল স্বাস্থ্য পাসপোর্ট দিয়ে কৃষি ঋণ ও পশুবীমা',
+    titleEn: 'Using Digital Health Passports for Livestock Credit & Insurance',
+    bodyBn: 'নিয়মিত টিকা, ওজন পরিমাপ এবং পশুচিকিৎসকের চেকআপ রেকর্ড হালনাগাদ থাকলে ব্যাংক মূল্যায়ন ও পশুবীমা অনুমোদন দ্রুত সম্পন্ন হয়। অনুমোদিত মূল্যের সর্বোচ্চ ৭০% পর্যন্ত ঋণ কোট পাওয়া যায়।',
+    bodyEn: 'Keeping vaccinations, weight logs, and verified veterinary records up to date speeds up bank collateral valuation (up to 70% LTV) and livestock insurance approval.',
+    category: 'FINANCE',
+  },
+] as const;
+
+const sampleProducts = [
+  {
+    id: sampleId(70),
+    sku: 'PAL-ELEC-500',
+    nameBn: 'ভেট ওরাল ইলেকট্রোলাইট পাউডার (৫০০ গ্রাম)',
+    nameEn: 'Vet Oral Electrolyte Powder (500g)',
+    category: 'SUPPLEMENT',
+    requiresPrescription: false,
+    matchedMedicineName: null,
+    unitPriceMinor: 25000n,
+    stockQuantity: 40,
+  },
+  {
+    id: sampleId(71),
+    sku: 'PAL-MIN-1KG',
+    nameBn: 'ডেইরি মিনারেল ও ক্যালসিয়াম প্রিমিক্স (১ কেজি)',
+    nameEn: 'Dairy Mineral & Calcium Premix (1kg)',
+    category: 'FEED',
+    requiresPrescription: false,
+    matchedMedicineName: null,
+    unitPriceMinor: 48000n,
+    stockQuantity: 35,
+  },
+  {
+    id: sampleId(72),
+    sku: 'PAL-KETO-RX',
+    nameBn: 'কিটোপ্রোফেন বোলাস (প্রেসক্রিপশন প্রয়োজন)',
+    nameEn: 'Ketoprofen Bolus Pack (Prescription Required)',
+    category: 'MEDICINE',
+    requiresPrescription: true,
+    matchedMedicineName: 'Ketoprofen Bolus',
+    unitPriceMinor: 32000n,
+    stockQuantity: 25,
+  },
+] as const;
+
+export const LOCAL_SAMPLE_COLLAR_ID = sampleId(90);
+export const LOCAL_SAMPLE_COLLAR_SECRET = 'palito-local-collar-secret-01';
 
 async function ensureAuthUser(auth: Auth, expected: CreateRequest & { uid: string }) {
   let user: UserRecord;
@@ -87,22 +163,20 @@ export async function seedLocalSample(prisma: PrismaClient) {
         });
       }
 
-      for (const [index, account] of staff.entries()) {
-        const userId = sampleId(10 + index);
-        const organizationId = sampleId(20 + index);
+      for (const account of staff) {
         const user = await tx.user.upsert({
-          where: { id: userId },
-          create: { id: userId, firebaseUid: account.uid, displayName: account.displayName, emailNormalized: account.email, status: 'ACTIVE' },
+          where: { id: account.userId },
+          create: { id: account.userId, firebaseUid: account.uid, displayName: account.displayName, emailNormalized: account.email, status: 'ACTIVE' },
           update: {},
         });
         if (user.firebaseUid !== account.uid || user.emailNormalized !== account.email) throw new Error('Local sample staff identity collision');
         await tx.organization.upsert({
-          where: { id: organizationId },
-          create: { id: organizationId, kind: account.kind, name: account.organization, status: 'ACTIVE' },
+          where: { id: account.orgId },
+          create: { id: account.orgId, kind: account.kind, name: account.organization, status: 'ACTIVE' },
           update: {},
         });
         await tx.membership.createMany({
-          data: [{ organizationId, organizationKind: account.kind, userId, role: account.role, status: 'ACTIVE' }],
+          data: [{ organizationId: account.orgId, organizationKind: account.kind, userId: account.userId, role: account.role, status: 'ACTIVE' }],
           skipDuplicates: true,
         });
       }
@@ -110,6 +184,98 @@ export async function seedLocalSample(prisma: PrismaClient) {
       await tx.vetCredential.createMany({
         data: [{ userId: sampleId(10), registrationNumber: 'PALITO-LOCAL-VET', status: 'VERIFIED', reviewedById: sampleId(13), reviewedAt: new Date() }],
         skipDuplicates: true,
+      });
+
+      await tx.vetProfile.upsert({
+        where: { vetId: sampleId(10) },
+        create: {
+          vetId: sampleId(10),
+          district: 'Sample district',
+          species: ['cattle', 'goat'],
+          bio: 'Dairy and large ruminant veterinary practice serving local farms.',
+        },
+        update: {},
+      });
+
+      // Ensure local sample veterinarian has open urgent & scheduled 30-min slots
+      const now = Date.now();
+      const openUpcoming = await tx.vetSlot.count({
+        where: { vetId: sampleId(10), status: 'OPEN', startsAt: { gt: new Date(now + 2 * 60_000) } },
+      });
+      if (openUpcoming === 0) {
+        const baseSlot = Math.ceil((now + 8 * 60_000) / (5 * 60_000)) * (5 * 60_000);
+        const offsetsMinutes = [0, 60, 120, 24 * 60];
+        await tx.vetSlot.createMany({
+          data: offsetsMinutes.map((mins) => {
+            const start = new Date(baseSlot + mins * 60_000);
+            const end = new Date(start.getTime() + 30 * 60_000);
+            return { vetId: sampleId(10), startsAt: start, endsAt: end, status: 'OPEN' };
+          }),
+          skipDuplicates: true,
+        });
+      }
+
+      // Default local area for Farmer 1 and Vet so Disease Alerts & Partnerships work immediately
+      for (const userId of [sampleId(1), sampleId(10)]) {
+        await tx.localArea.upsert({
+          where: { userId },
+          create: { userId, area: 'savar.dhaka', district: 'ঢাকা' },
+          update: {},
+        });
+      }
+
+      // Published bilingual Knowledge Hub guides
+      for (const item of sampleContent) {
+        await tx.educationalContent.upsert({
+          where: { slug: item.slug },
+          create: {
+            id: item.id,
+            slug: item.slug,
+            titleBn: item.titleBn,
+            titleEn: item.titleEn,
+            bodyBn: item.bodyBn,
+            bodyEn: item.bodyEn,
+            category: item.category,
+            status: 'PUBLISHED',
+            authorId: sampleId(13),
+            publishedById: sampleId(13),
+            publishedAt: new Date(),
+          },
+          update: {},
+        });
+      }
+
+      // Veterinary Pharmacy starter products
+      for (const product of sampleProducts) {
+        await tx.product.upsert({
+          where: { sku: product.sku },
+          create: {
+            id: product.id,
+            sku: product.sku,
+            nameBn: product.nameBn,
+            nameEn: product.nameEn,
+            category: product.category,
+            requiresPrescription: product.requiresPrescription,
+            matchedMedicineName: product.matchedMedicineName,
+            unitPriceMinor: product.unitPriceMinor,
+            stockQuantity: product.stockQuantity,
+          },
+          update: {},
+        });
+      }
+
+      // Sandbox IoT Collar ready for local pairing in Care -> Passport -> Animal sensor
+      await tx.device.upsert({
+        where: { serialNumber: 'PALITO-COLLAR-01' },
+        create: {
+          id: LOCAL_SAMPLE_COLLAR_ID,
+          serialNumber: 'PALITO-COLLAR-01',
+          secretHash: sha256Hex(LOCAL_SAMPLE_COLLAR_SECRET),
+          telemetryProtocol: 'sandbox',
+          firmwareVersion: 'iot-sandbox-v1',
+          status: 'ACTIVE',
+        },
+        update: {},
       });
     });
   } finally {

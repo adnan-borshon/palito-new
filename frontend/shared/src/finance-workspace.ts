@@ -380,8 +380,13 @@ export class FinanceWorkspace {
 
   async open() {
     const profile = await this.request<CareProfile>("/me");
-    if (profile.memberships.some((member) => member.role === "INSURER_STAFF"))
-      await this.insuranceHome();
+    const isInsurer = profile.memberships.some((member) => member.role === "INSURER_STAFF");
+    const isVet = profile.memberships.some((member) => member.role === "VET");
+    const isBankOrAdmin = profile.memberships.some((member) =>
+      ["BANK_STAFF", "ADMIN"].includes(member.role),
+    );
+    if (isInsurer) await this.insuranceHome();
+    else if (isVet && !isBankOrAdmin) await this.insuranceHome("claims");
     else await this.home();
   }
 
@@ -623,6 +628,22 @@ export class FinanceWorkspace {
           ],
           actions: [],
         }] : []),
+        ...(wallet?.paymentIntents ?? [])
+          .filter((intent) => intent.status === "PENDING" && intent.provider === "SANDBOX_SIMULATOR")
+          .map((intent) => ({
+            id: `intent-${intent.id}`,
+            title: `অপেক্ষমাণ পেমেন্ট · Pending ${intent.kind} · ${formatMinorBdt(intent.amountMinor)}`,
+            lines: [
+              careTime(intent.createdAt),
+              `Provider: ${intent.provider} · Status: ${intent.status}`,
+            ],
+            actions: [
+              this.action("স্যান্ডবক্স পেমেন্ট সম্পন্ন করুন · Complete sandbox payment", async () => {
+                await this.write(`/payment-intents/${intent.id}/sandbox-complete`, {});
+                await this.home(queue, cursor);
+              }),
+            ],
+          })),
         ...loansPage.items.map((loan) =>
           this.loanCard(loan, profile, loan.farmerId !== profile.userId && profile.memberships.some(
             m => m.role === "BANK_STAFF" && m.organizationId === loan.bankOrganizationId,
@@ -1120,14 +1141,24 @@ export class FinanceWorkspace {
     const query = new URLSearchParams({ limit: "25" });
     if (queue === "SUBMITTED" || queue === "ACTIVE") query.set("status", queue);
     if (cursor) query.set("cursor", cursor);
-    const [policiesPage, claimsPage] = await Promise.all([
+    const isInsurerStaff = profile.memberships.some((m) => m.role === "INSURER_STAFF");
+    const isVet = profile.memberships.some((m) => m.role === "VET");
+    const isFarmer = !isInsurerStaff && !isVet && !profile.memberships.length;
+    const [policiesPage, claimsPage, farmerWallet] = await Promise.all([
       queue === "claims" ? null : this.request<CarePage<FinancePolicy>>(`/policies?${query}`),
       queue === "all" || queue === "claims"
         ? this.request<CarePage<FinanceClaim>>(`/claims?limit=25${claimCursor ? `&cursor=${encodeURIComponent(claimCursor)}` : ""}`)
         : null,
+      isFarmer
+        ? this.request<FinanceWallet>("/me/wallet").catch(() => null)
+        : null,
     ]);
-    const isInsurerStaff = profile.memberships.some((m) => m.role === "INSURER_STAFF");
-    const isVet = profile.memberships.some((m) => m.role === "VET");
+    const pendingPremiumIntents = (farmerWallet?.paymentIntents ?? []).filter(
+      (intent) =>
+        intent.kind === "POLICY_PREMIUM" &&
+        intent.status === "PENDING" &&
+        intent.provider === "SANDBOX_SIMULATOR",
+    );
     this.list(() => this.insuranceHome(queue, cursor, claimCursor));
 
     this.emit({
@@ -1136,7 +1167,9 @@ export class FinanceWorkspace {
       profile,
       title: isInsurerStaff
         ? `বীমা ড্যাশবোর্ড · Insurer dashboard · ${queue === "all" ? "Overview" : queue}`
-        : "স্যান্ডবক্স বীমা ও দাবি · Insurance & claim settlement sandbox",
+        : isVet
+          ? "বীমা দাবি ক্লিনিক্যাল পর্যালোচনা · Vet claim clinical review"
+          : "স্যান্ডবক্স বীমা ও দাবি · Insurance & claim settlement sandbox",
       notice:
         "Insurance sandbox (ins-sandbox-v1): policy activation requires confirmed premium; death claims require private READY evidence, review/referral, maker/checker separation, and debt-first ledger settlement.",
       form: null,
@@ -1150,10 +1183,24 @@ export class FinanceWorkspace {
         ...(policiesPage?.nextCursor ? [this.action("Next policies", () => this.insuranceHome(queue, policiesPage.nextCursor!, claimCursor))] : []),
         ...(claimsPage?.nextCursor ? [this.action("Next claims", () => this.insuranceHome(queue, cursor, claimsPage.nextCursor!))] : []),
         ...(cursor || claimCursor ? [this.action("First page", () => this.insuranceHome(queue))] : []),
-        ...(!isInsurerStaff && !isVet && !profile.memberships.length
+        ...(isFarmer
           ? [this.action("নতুন বীমা আবেদন · Apply for policy", () => this.policyAnimals())] : []),
       ],
       cards: [
+        ...pendingPremiumIntents.map((intent) => ({
+          id: `premium-intent-${intent.id}`,
+          title: `প্রিমিয়াম পেমেন্ট অপেক্ষমাণ · Pending policy premium · ${formatMinorBdt(intent.amountMinor)}`,
+          lines: [
+            careTime(intent.createdAt),
+            "Complete this sandbox payment to activate the approved insurance policy.",
+          ],
+          actions: [
+            this.action("স্যান্ডবক্স পেমেন্ট সম্পন্ন করুন · Complete sandbox payment", async () => {
+              await this.write(`/payment-intents/${intent.id}/sandbox-complete`, {});
+              await this.insuranceHome(queue, cursor, claimCursor);
+            }),
+          ],
+        })),
         ...(policiesPage?.items ?? []).map((policy) =>
           this.policyCard(policy, profile, policy.farmerId !== profile.userId && profile.memberships.some(
             m => m.role === "INSURER_STAFF" && m.organizationId === policy.insurerOrganizationId,

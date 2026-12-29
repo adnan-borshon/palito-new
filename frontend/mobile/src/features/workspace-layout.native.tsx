@@ -1,5 +1,5 @@
 import { Link } from "expo-router";
-import { Image, StyleSheet, View } from "react-native";
+import { Image, StyleSheet, View, type ImageSourcePropType } from "react-native";
 import type {
   CareAction,
   CareCard,
@@ -31,6 +31,18 @@ import {
 import { colors, fonts, radii, spacing } from "@/theme";
 
 const mark = require("@/assets/palito/images/palito-mark.png");
+const farmerAvatar = require("@/assets/palito/images/farmer-avatar.png");
+const vetAvatar = require("@/assets/palito/images/vet-avatar-1.png");
+
+const thumbnailAssets: Record<string, ImageSourcePropType> = {
+  "/images/cow.jpg": require("@/assets/palito/images/cow.jpg"),
+  "/images/article-farm.jpg": require("@/assets/palito/images/article-farm.jpg"),
+  "/images/vet-consultation.png": require("@/assets/palito/images/vet-consultation.png"),
+  "/images/medication.png": require("@/assets/palito/images/medication.png"),
+  "/images/disease-awareness.png": require("@/assets/palito/images/disease-awareness.png"),
+  "/images/support.png": require("@/assets/palito/images/support.png"),
+  "/images/article-cattle.jpg": require("@/assets/palito/images/article-cattle.jpg"),
+};
 
 const iconMap: Record<PresentationIcon, IconName> = {
   "layout-dashboard": "home-outline",
@@ -82,25 +94,79 @@ export function WorkspaceHeader({
   const roleMeta = resolveLiveRoleMeta(profile);
   const roleLabel = formatLiveRoleLabel(roleMeta, profile?.locale);
   const roleSubtitle = formatLiveRoleSubtitle(roleMeta, profile?.locale);
+  const avatar =
+    roleMeta.key === "vet"
+      ? vetAvatar
+      : roleMeta.key === "farmer"
+        ? farmerAvatar
+        : null;
 
   return (
     <>
       <View style={styles.brandRow}>
         <View style={styles.brand}>
-          <Image
-            source={mark}
-            style={styles.mark}
-            resizeMode="contain"
-            accessible={false}
-          />
-          <AppText variant="heading" color={colors.brandDark}>
-            পালিতো · Palito
-          </AppText>
+          <View style={styles.markWrap}>
+            <Image
+              source={mark}
+              style={styles.mark}
+              resizeMode="contain"
+              accessible={false}
+            />
+          </View>
+          <View>
+            <AppText variant="heading" color={colors.brandDeep}>
+              পালিতো · Palito
+            </AppText>
+            {profile && (
+              <AppText variant="caption" color={colors.brand}>
+                {roleLabel}
+              </AppText>
+            )}
+          </View>
         </View>
-        {profile && <Badge tone="success">{roleLabel}</Badge>}
+        {profile && <Badge tone="success">Live DB</Badge>}
       </View>
 
-      <View style={styles.row}>
+      {/* Pre-Nov 29 Dark-Emerald Mobile Hero Summary Card */}
+      <View style={styles.emeraldHero}>
+        <View style={styles.heroTopRow}>
+          {avatar && (
+            <Image
+              source={avatar}
+              style={styles.heroAvatar}
+              resizeMode="cover"
+              accessible={false}
+            />
+          )}
+          <View style={styles.heroCopy}>
+            <AppText
+              variant="title"
+              accessibilityRole="header"
+              color={colors.surface}
+            >
+              {title}
+            </AppText>
+            {profile && (
+              <AppText variant="label" color="#EBF4EE">
+                {profile.displayName}
+              </AppText>
+            )}
+            <AppText variant="caption" color="#D8E9DE">
+              {roleSubtitle}
+            </AppText>
+          </View>
+        </View>
+        <Button
+          title={refresh.label}
+          variant="secondary"
+          icon="refresh-outline"
+          disabled={busy}
+          onPress={refresh.run}
+        />
+      </View>
+
+      {/* Mobile Workspace Navigation Pill Strip */}
+      <View style={styles.navBar}>
         {workspaceLinks(profile).map((link) => (
           <Link
             key={link.area}
@@ -120,29 +186,6 @@ export function WorkspaceHeader({
           </Link>
         )}
       </View>
-
-      <Card style={styles.hero}>
-        <AppText variant="hero" accessibilityRole="header" color={colors.brandDark}>
-          {title}
-        </AppText>
-        {profile && (
-          <View style={styles.heroMeta}>
-            <AppText variant="label" color={colors.text}>
-              {profile.displayName}
-            </AppText>
-            <AppText variant="small" color={colors.muted}>
-              {roleSubtitle}
-            </AppText>
-          </View>
-        )}
-        <Button
-          title={refresh.label}
-          variant="secondary"
-          icon="refresh-outline"
-          disabled={busy}
-          onPress={refresh.run}
-        />
-      </Card>
     </>
   );
 }
@@ -160,19 +203,19 @@ export function WorkspaceOverview({
   metrics: readonly CareMetric[];
 }) {
   return (
-    <View style={styles.row} accessibilityLabel="Care overview">
+    <View style={styles.kpiGrid} accessibilityLabel="Care overview">
       {metrics.map((metric) => (
-        <Card key={metric.kind} style={styles.metric}>
+        <View key={metric.kind} style={styles.metricTile}>
           <View style={styles.metricIcon}>
-            <Icon name={metricIcons[metric.kind]} size={18} />
+            <Icon name={metricIcons[metric.kind]} size={18} color={colors.surface} />
           </View>
-          <AppText variant="title" color={colors.brandDark}>
+          <AppText variant="title" color={colors.surface}>
             {metric.value}
           </AppText>
-          <AppText variant="small" color={colors.muted}>
+          <AppText variant="caption" color="#D8E9DE">
             {metric.label}
           </AppText>
-        </Card>
+        </View>
       ))}
     </View>
   );
@@ -185,9 +228,9 @@ export function WorkspaceActions({
   actions: readonly CareAction[];
   busy: boolean;
 }) {
-  const grouped = actions.length > 4;
+  const grouped = actions.length > 3;
   return actions.length ? (
-    <View style={grouped ? styles.row : styles.actions}>
+    <View style={grouped ? styles.quickGrid : styles.actions}>
       {actions.map((action) => {
         const { icon, variant } = classifyActionPresentation(action);
         const buttonVariant =
@@ -202,7 +245,7 @@ export function WorkspaceActions({
             title={action.label}
             variant={buttonVariant}
             icon={iconMap[icon]}
-            style={grouped ? styles.quickAction : undefined}
+            style={grouped ? styles.quickTile : undefined}
             disabled={busy}
             onPress={action.run}
           />
@@ -222,7 +265,9 @@ export function WorkspaceRecords({
   return (
     <>
       {cards.map((record) => {
-        const { icon, tone, statusBadge } = classifyCardPresentation(record);
+        const { icon, tone, statusBadge, thumbnail } =
+          classifyCardPresentation(record);
+        const thumbAsset = thumbnail ? thumbnailAssets[thumbnail] : undefined;
         return (
           <Card
             key={record.id}
@@ -230,19 +275,28 @@ export function WorkspaceRecords({
           >
             <View style={styles.recordHeader}>
               <View style={styles.recordTitleGroup}>
-                <View style={styles.recordIcon}>
-                  <Icon
-                    name={iconMap[icon]}
-                    size={18}
-                    color={
-                      tone === "danger"
-                        ? colors.danger
-                        : tone === "warning"
-                          ? colors.warning
-                          : colors.brand
-                    }
+                {thumbAsset ? (
+                  <Image
+                    source={thumbAsset}
+                    style={styles.recordThumb}
+                    resizeMode="cover"
+                    accessible={false}
                   />
-                </View>
+                ) : (
+                  <View style={styles.recordIcon}>
+                    <Icon
+                      name={iconMap[icon]}
+                      size={18}
+                      color={
+                        tone === "danger"
+                          ? colors.danger
+                          : tone === "warning"
+                            ? colors.warning
+                            : colors.brand
+                      }
+                    />
+                  </View>
+                )}
                 <AppText
                   variant="heading"
                   accessibilityRole="header"
@@ -287,38 +341,92 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   brand: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  mark: { width: 36, height: 36 },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  markWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.md,
+    backgroundColor: colors.brandPale,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 4,
+  },
+  mark: { width: 32, height: 32 },
+  emeraldHero: {
+    backgroundColor: colors.brandDark,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  heroTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+  },
+  heroAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: "#D8E9DE",
+  },
+  heroCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  navBar: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.xs,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.xs,
+  },
   link: {
     minHeight: 44,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
     color: colors.brandDark,
     fontFamily: fonts.semibold,
-    fontSize: 15,
+    fontSize: 14,
     borderRadius: radii.sm,
   },
-  activeLink: { backgroundColor: colors.brandPale },
-  hero: {
+  activeLink: {
     backgroundColor: colors.brandPale,
-    borderColor: "#D8E9DE",
-    gap: spacing.md,
+    color: colors.brandDeep,
   },
-  heroMeta: { gap: 2 },
-  metric: { flexGrow: 1, flexBasis: 110, gap: spacing.xs },
+  kpiGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
+  metricTile: {
+    flexGrow: 1,
+    flexBasis: 104,
+    backgroundColor: "#15582E",
+    borderRadius: radii.md,
+    padding: spacing.md,
+    gap: 4,
+  },
   metricIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: colors.brandPale,
+    width: 30,
+    height: 30,
+    borderRadius: radii.sm,
+    backgroundColor: "rgba(255,255,255,0.16)",
     alignItems: "center",
     justifyContent: "center",
   },
   actions: { gap: spacing.sm },
-  quickAction: {
-    flexBasis: 136,
+  quickGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
+  quickTile: {
+    flexBasis: "47%",
     flexGrow: 1,
-    minHeight: 52,
+    minHeight: 54,
     paddingHorizontal: spacing.sm,
   },
   record: { gap: spacing.sm },
@@ -338,10 +446,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
+  recordThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: "#D8E9DE",
+  },
   recordIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 38,
+    height: 38,
+    borderRadius: radii.md,
     backgroundColor: colors.brandPale,
     alignItems: "center",
     justifyContent: "center",

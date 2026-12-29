@@ -48,6 +48,7 @@ import {
   allocateRepayment,
   buildInstallmentSchedule,
   maxLoanCap70,
+  signWebhookPayload,
   verifyWebhookSignature,
 } from "./lending-math.js";
 
@@ -1729,6 +1730,61 @@ export class FinanceService {
         };
       },
     );
+  }
+
+  async sandboxCompletePaymentIntent(
+    p: AccountPrincipal,
+    paymentIntentId: string,
+  ) {
+    this.requireSandboxEnabled();
+    if (
+      this.config.DEPLOYMENT_TIER === "production" ||
+      this.config.PAYMENT_PROVIDER !== "sandbox" ||
+      !this.config.SANDBOX_WEBHOOK_SECRET ||
+      this.config.SANDBOX_WEBHOOK_SECRET.length < 16
+    ) {
+      throw new ForbiddenException(
+        "Interactive sandbox payment settlement is unavailable in this environment",
+      );
+    }
+    const intent = await this.db.prisma.paymentIntent.findUnique({
+      where: { id: paymentIntentId },
+    });
+    if (!intent) {
+      throw new NotFoundException("Unknown paymentIntentId");
+    }
+    const isAdmin = p.memberships.some((m) => m.role === "ADMIN");
+    if (intent.actorId !== p.userId && !isAdmin) {
+      throw new ForbiddenException();
+    }
+    if (intent.provider !== "SANDBOX_SIMULATOR") {
+      throw new ConflictException(
+        "Only SANDBOX_SIMULATOR payment intents can be settled via sandbox completion",
+      );
+    }
+    if (intent.status === "CONFIRMED") {
+      return json({
+        deduplicated: true,
+        paymentIntentId: intent.id,
+        paymentStatus: "CONFIRMED",
+      });
+    }
+    if (intent.currency !== "BDT") {
+      throw new ConflictException("Unsupported sandbox currency");
+    }
+    const payload: ProviderWebhookDto = {
+      provider: "SANDBOX_SIMULATOR",
+      externalEventId: `sandbox-ui:${intent.id}`,
+      paymentIntentId: intent.id,
+      status: "CONFIRMED",
+      amountMinor: intent.amountMinor.toString(),
+      currency: "BDT",
+    };
+    const signature = signWebhookPayload(
+      this.config.SANDBOX_WEBHOOK_SECRET,
+      payload,
+    );
+    return this.handleWebhook(signature, payload);
   }
 
   async handleWebhook(signature: string | undefined, d: ProviderWebhookDto) {

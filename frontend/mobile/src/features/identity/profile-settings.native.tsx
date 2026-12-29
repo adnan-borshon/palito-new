@@ -47,9 +47,24 @@ export function ProfileSettings({ profile, api, update, busy }: {
 }
 
 const styles = StyleSheet.create({
-  group: { gap: 12 },
-  heading: { fontSize: 20, fontWeight: "700", color: colors.brandDark },
-  copy: { fontSize: 16, color: colors.text },
-  input: { minHeight: 48, padding: 12, fontSize: 16, borderRadius: 10, borderColor: "#557567",
-    borderWidth: 1, color: colors.text, backgroundColor: colors.surface },
+  group: {
+    gap: 12,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  heading: { fontSize: 18, fontWeight: "700", color: colors.brandDeep },
+  copy: { fontSize: 15, color: colors.text },
+  input: {
+    minHeight: 48,
+    padding: 12,
+    fontSize: 16,
+    borderRadius: 10,
+    borderColor: colors.border,
+    borderWidth: 1,
+    color: colors.text,
+    backgroundColor: colors.surface,
+  },
 });

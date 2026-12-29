@@ -2,7 +2,8 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { useState, type ReactNode } from 'react';
 import type {
   CareAction,
   CareCard,
@@ -21,6 +22,7 @@ import {
   resolveLiveRoleMeta,
   type PresentationTone,
 } from '@palito/shared/workspace-presentation';
+import { csrf } from '@/lib/csrf';
 import {
   Badge,
   Button,
@@ -66,6 +68,8 @@ export function WorkspaceLayout({
   priorityActions?: readonly CareAction[];
   children: ReactNode;
 }) {
+  const router = useRouter();
+  const [shellBusy, setShellBusy] = useState(false);
   const links = workspaceLinks(profile);
   const admin = profile?.memberships.some((member) => member.role === 'ADMIN');
   const roleMeta = resolveLiveRoleMeta(profile);
@@ -78,6 +82,60 @@ export function WorkspaceLayout({
       : roleMeta.key === 'farmer'
         ? '/images/farmer-avatar.png'
         : null;
+  const activeLocale = profile?.locale === 'en' ? 'en' : 'bn';
+
+  async function switchLocale(nextLocale: 'bn' | 'en') {
+    if (!profile || shellBusy || paused || activeLocale === nextLocale) return;
+    setShellBusy(true);
+    try {
+      const meResponse = await fetch('/api/v1/me', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      if (!meResponse.ok) return;
+      const me = (await meResponse.json()) as {
+        displayName?: string;
+        profileTag?: string | number;
+      };
+      if (me.profileTag === undefined || me.profileTag === null) return;
+      const patch = await fetch('/api/v1/me', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': await csrf(),
+          'Idempotency-Key': crypto.randomUUID(),
+          'If-Match': String(me.profileTag),
+        },
+        body: JSON.stringify({
+          displayName: me.displayName ?? profile.displayName,
+          locale: nextLocale,
+        }),
+      });
+      if (patch.ok) {
+        refresh?.run();
+      }
+    } finally {
+      setShellBusy(false);
+    }
+  }
+
+  async function handleSignOut() {
+    if (shellBusy) return;
+    setShellBusy(true);
+    try {
+      await fetch('/api/v1/sessions/current', {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: { 'X-CSRF-Token': await csrf() },
+      });
+    } catch {
+      // Navigate to sign-in even if the session already expired.
+    } finally {
+      setShellBusy(false);
+      router.push('/identity');
+    }
+  }
 
   return (
     <div className="palito-workspace min-h-dvh flex flex-col lg:flex-row bg-[#F8FAFC] text-[#1F2937]">
@@ -171,7 +229,7 @@ export function WorkspaceLayout({
                 <span className="min-w-0 wrap-anywhere">Staff MFA sign-in</span>
               </Link>
             )}
-            {area === 'operations' && admin && (
+            {admin && (
               <Link
                 href="/identity/admin"
                 prefetch={false}
@@ -220,9 +278,15 @@ export function WorkspaceLayout({
                 />
                 {paused ? 'Paused' : 'Live sync'}
               </span>
-              <span className="rounded-md border border-[#E2E8F0] bg-white px-2 py-0.5 font-semibold text-[#1F2937]">
-                {profile.locale === 'en' ? 'EN' : 'বাংলা'}
-              </span>
+              <button
+                type="button"
+                disabled={shellBusy}
+                onClick={() => void handleSignOut()}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#475569] hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] cursor-pointer disabled:opacity-50"
+              >
+                <WebIcon name="close" className="h-3.5 w-3.5 shrink-0" />
+                <span>Sign out</span>
+              </button>
             </div>
           </div>
         )}
@@ -243,6 +307,40 @@ export function WorkspaceLayout({
               <WebIcon name={paused ? 'alert' : 'activity'} className="w-3.5 h-3.5" />
               {paused ? 'Offline · Paused' : 'Live DB Sync'}
             </Badge>
+            {profile && (
+              <div
+                role="group"
+                aria-label="Workspace language"
+                className="inline-flex rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={activeLocale === 'bn'}
+                  disabled={shellBusy || paused}
+                  onClick={() => void switchLocale('bn')}
+                  className={`min-h-11 rounded-[8px] px-3 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 ${
+                    activeLocale === 'bn'
+                      ? 'bg-[#15803D] text-white shadow-2xs'
+                      : 'text-[#475569] hover:text-[#0F602D]'
+                  }`}
+                >
+                  বাংলা
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeLocale === 'en'}
+                  disabled={shellBusy || paused}
+                  onClick={() => void switchLocale('en')}
+                  className={`min-h-11 rounded-[8px] px-3 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 ${
+                    activeLocale === 'en'
+                      ? 'bg-[#15803D] text-white shadow-2xs'
+                      : 'text-[#475569] hover:text-[#0F602D]'
+                  }`}
+                >
+                  EN
+                </button>
+              </div>
+            )}
             {profile && (
               <Link
                 href="/inbox"
@@ -302,6 +400,54 @@ export function WorkspaceLayout({
           {children}
         </main>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Wrap-safe horizontal section / queue filter bar following WCAG 1.4.1
+ * (uses both contrast fill and a bottom indicator border on the active item)
+ * and zero horizontal clipping at 320px/375px/1366px viewports.
+ */
+export function WorkspaceTabs({
+  label,
+  items,
+  busy,
+}: {
+  label: string;
+  items: readonly {
+    key: string;
+    label: string;
+    icon?: IconName;
+    active?: boolean;
+    onSelect: () => void;
+  }[];
+  busy: boolean;
+}) {
+  if (!items.length) return null;
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="grid grid-cols-2 gap-1.5 rounded-[14px] border border-[#E2E8F0] bg-white p-1.5 shadow-2xs sm:flex sm:flex-wrap"
+    >
+      {items.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          aria-pressed={item.active}
+          disabled={busy}
+          onClick={item.onSelect}
+          className={`relative inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-[10px] border px-3 py-2 text-xs sm:text-sm font-semibold wrap-anywhere transition-colors cursor-pointer disabled:opacity-50 ${
+            item.active
+              ? 'border-[#15803D] border-b-[3px] border-b-[#0A401E] bg-[#15803D] text-white shadow-2xs'
+              : 'border-transparent bg-transparent text-[#475569] hover:bg-[#EBF4EE] hover:text-[#0F602D]'
+          }`}
+        >
+          {item.icon && <WebIcon name={item.icon} className="h-4 w-4 shrink-0" />}
+          <span>{item.label}</span>
+        </button>
+      ))}
     </div>
   );
 }

@@ -5,31 +5,88 @@ import type { CareWorkspace } from "@palito/shared/care";
 import {
   dictatedNumber,
   narrate,
+  narrateEnglish,
   parseVoiceCommand,
+  voiceCommandExamples,
 } from "@palito/shared/bangla-voice";
 import { WebIcon } from "@/components/ui";
 
 interface Recognition {
   lang: string;
+  interimResults?: boolean;
   start(): void;
   abort(): void;
   onresult: (event: {
     results: ArrayLike<ArrayLike<{ transcript: string }>>;
   }) => void;
-  onerror: () => void;
+  onerror: (event?: { error?: string }) => void;
   onend: () => void;
 }
 type SpeechWindow = Window & {
   SpeechRecognition?: new () => Recognition;
   webkitSpeechRecognition?: new () => Recognition;
 };
-const missing = "বাংলা কণ্ঠ পাওয়া যায়নি। ডিভাইসের ভাষা সেটিংস দেখুন।";
+
+const missing =
+  "কণ্ঠস্বর চালু করা যায়নি · No speech voice is available in this browser.";
+const englishFallbackNotice =
+  "বাংলা কণ্ঠ ডিভাইসে নেই — ইংরেজি কণ্ঠে শোনানো হচ্ছে · Using system English voice (install Bangla TTS in OS settings for Bangla speech).";
 const pillButton =
   "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#D8E9DE] bg-[#EBF4EE]/60 px-3 py-2 text-xs sm:text-sm font-semibold text-[#0F602D] transition-colors hover:bg-[#D8E9DE] cursor-pointer disabled:opacity-50";
 
-function useMic(onText: (text: string) => void) {
+let sessionMicConsent = false;
+let sessionRemoteTtsConsent = false;
+
+function useAvailableVoices() {
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() =>
+    typeof window !== "undefined" && window.speechSynthesis
+      ? window.speechSynthesis.getVoices()
+      : [],
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.speechSynthesis) return;
+    const synth = window.speechSynthesis;
+    const update = () => setVoices(synth.getVoices());
+    update();
+    synth.addEventListener?.("voiceschanged", update);
+    const prev = synth.onvoiceschanged;
+    synth.onvoiceschanged = update;
+    return () => {
+      synth.removeEventListener?.("voiceschanged", update);
+      if (synth.onvoiceschanged === update) synth.onvoiceschanged = prev;
+    };
+  }, []);
+
+  return voices;
+}
+
+function selectVoice(allVoices: SpeechSynthesisVoice[]) {
+  const bnVoices = allVoices.filter((v) => /^bn\b/i.test(v.lang));
+  const bnVoice =
+    bnVoices.find((v) => v.localService && /^bn-BD$/i.test(v.lang)) ??
+    bnVoices.find((v) => v.localService) ??
+    bnVoices[0];
+  if (bnVoice) {
+    return { voice: bnVoice, mode: "bn" as const };
+  }
+  const enVoices = allVoices.filter((v) => /^en\b/i.test(v.lang));
+  const fallback =
+    enVoices.find((v) => v.localService) ??
+    enVoices[0] ??
+    allVoices.find((v) => v.localService) ??
+    allVoices[0];
+  if (fallback) {
+    return { voice: fallback, mode: "en" as const };
+  }
+  return null;
+}
+
+function useMic(onText: (text: string) => void, lang = "bn-BD") {
   const active = useRef<Recognition | null>(null);
   const [status, setStatus] = useState("");
+  const [listening, setListening] = useState(false);
+
   useEffect(
     () => () => {
       const old = active.current;
@@ -38,29 +95,39 @@ function useMic(onText: (text: string) => void) {
     },
     [],
   );
+
   function listen() {
     const win = window as SpeechWindow;
     const Engine = win.SpeechRecognition ?? win.webkitSpeechRecognition;
     if (!Engine) {
-      setStatus("এই ব্রাউজারে মাইক্রোফোন দিয়ে লেখা যায় না।");
+      setStatus(
+        "এই ব্রাউজারে মাইক্রোফোন সাপোর্ট নেই · Speech recognition requires Chrome or Edge.",
+      );
       return;
     }
     if (active.current) {
       active.current.abort();
+      setListening(false);
       return;
     }
-    if (
-      !window.confirm(
-        "বাংলা শনাক্ত করতে ব্রাউজার আপনার কণ্ঠ অনলাইনে পাঠাতে পারে। রাজি আছেন?",
-      )
-    )
-      return;
+    if (!sessionMicConsent) {
+      if (
+        !window.confirm(
+          "বাংলা শনাক্ত করতে ব্রাউজার আপনার কণ্ঠ অনলাইনে পাঠাতে পারে। রাজি আছেন?",
+        )
+      ) {
+        return;
+      }
+      sessionMicConsent = true;
+    }
     window.speechSynthesis?.cancel();
     try {
       const mic = new Engine();
       active.current = mic;
-      mic.lang = "bn-BD";
-      setStatus("বলুন…");
+      mic.lang = lang;
+      mic.interimResults = false;
+      setListening(true);
+      setStatus("বলুন… Listening");
       mic.onresult = (e) => {
         if (active.current !== mic) return;
         const text = e.results[0]?.[0]?.transcript?.trim();
@@ -69,23 +136,34 @@ function useMic(onText: (text: string) => void) {
           onText(text);
         }
       };
-      mic.onerror = () => {
-        if (active.current === mic)
-          setStatus("শোনা যায়নি। অনুমতি যাচাই করুন।");
+      mic.onerror = (event) => {
+        if (active.current !== mic) return;
+        setListening(false);
+        if (event?.error === "not-allowed") {
+          setStatus(
+            "মাইক্রোফোনের অনুমতি বন্ধ আছে · Allow microphone permission in browser settings.",
+          );
+        } else {
+          setStatus("শোনা যায়নি। অনুমতি যাচাই করুন · Could not hear speech.");
+        }
       };
       mic.onend = () => {
         if (active.current === mic) {
           active.current = null;
-          setStatus((old) => (old === "বলুন…" ? "আবার চেষ্টা করুন।" : old));
+          setListening(false);
+          setStatus((old) =>
+            old === "বলুন… Listening" ? "আবার চেষ্টা করুন · Try again." : old,
+          );
         }
       };
       mic.start();
     } catch {
       active.current = null;
-      setStatus("মাইক্রোফোন চালু করা যায়নি।");
+      setListening(false);
+      setStatus("মাইক্রোফোন চালু করা যায়নি · Microphone could not start.");
     }
   }
-  return { listen, status };
+  return { listen, status, listening };
 }
 
 export function Dictate({
@@ -98,7 +176,7 @@ export function Dictate({
   onValue: (value: string) => void;
 }) {
   const [error, setError] = useState("");
-  const { listen, status } = useMic((text) => {
+  const { listen, status, listening } = useMic((text) => {
     const value = numeric ? dictatedNumber(text) : text;
     setError(value ? "যাচাই করুন" : "সংখ্যা বোঝা যায়নি");
     if (value) onValue(value);
@@ -107,12 +185,17 @@ export function Dictate({
     <span className="inline-flex flex-wrap items-center gap-2">
       <button
         aria-label={`বলুন — ${label}`}
-        className={pillButton}
+        aria-pressed={listening}
+        className={
+          listening
+            ? "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#BE123C] bg-[#FFF1F2] px-3 py-2 text-xs sm:text-sm font-semibold text-[#BE123C] cursor-pointer"
+            : pillButton
+        }
         type="button"
         onClick={listen}
       >
         <WebIcon name="radio" className="h-3.5 w-3.5 shrink-0" />
-        <span>বলুন</span>
+        <span>{listening ? "শুনছি…" : "বলুন"}</span>
       </button>
       <span role="status" className="text-xs text-[#475569]">
         {status} {error}
@@ -133,40 +216,48 @@ export function BanglaVoice({
   const [rate, setRate] = useState(1);
   const [message, setMessage] = useState("");
   const [auto, setAuto] = useState(false);
-  const text = narrate(view);
+  const [showHints, setShowHints] = useState(false);
+  const voices = useAvailableVoices();
+  const textBn = narrate(view);
+  const textEn = narrateEnglish(view);
   const [requested, requestRead] = useState<SpokenView["cards"]>();
   const serial = useRef(0);
+
   const stop = useCallback(() => {
     serial.current++;
     window.speechSynthesis?.cancel();
   }, []);
+
   const speak = useCallback(
-    (copy: string, speed: number) => {
+    (copyBn: string, copyEn: string, speed: number) => {
       stop();
       const speech = window.speechSynthesis;
-      const voices = speech?.getVoices().filter((v) => /^bn\b/i.test(v.lang));
-      const voice =
-        voices?.find((v) => v.localService && v.lang === "bn-BD") ??
-        voices?.find((v) => v.localService) ??
-        voices?.[0];
-      if (!voice) {
+      const liveVoices = speech?.getVoices() ?? [];
+      const chosen = selectVoice(liveVoices.length ? liveVoices : voices);
+      if (!speech || !chosen) {
         setMessage(missing);
         void new Audio("/voice/no-voice.wav").play().catch(() => {});
         return;
       }
-      if (
-        !voice.localService &&
-        !window.confirm("কণ্ঠ তৈরি করতে এই তথ্য অনলাইনে পাঠানো হবে। রাজি আছেন?")
-      )
-        return;
-      setMessage("");
+      if (!chosen.voice.localService && !sessionRemoteTtsConsent) {
+        if (
+          !window.confirm(
+            "কণ্ঠ তৈরি করতে এই তথ্য অনলাইনে পাঠানো হবে। রাজি আছেন?",
+          )
+        ) {
+          return;
+        }
+        sessionRemoteTtsConsent = true;
+      }
+      setMessage(chosen.mode === "en" ? englishFallbackNotice : "");
+      const copy = chosen.mode === "bn" ? copyBn : copyEn;
       const id = serial.current;
       const parts = copy.match(/[\s\S]{1,190}(?:\s|$)|[\s\S]{1,190}/g) ?? [];
       function next() {
         if (serial.current !== id || !parts.length) return;
         const line = new SpeechSynthesisUtterance(parts.shift()!);
-        line.voice = voice!;
-        line.lang = voice!.lang;
+        line.voice = chosen!.voice;
+        line.lang = chosen!.voice.lang;
         line.rate = speed;
         line.onend = next;
         line.onerror = () => {
@@ -176,23 +267,23 @@ export function BanglaVoice({
       }
       next();
     },
-    [stop],
+    [stop, voices],
   );
+
   useEffect(() => {
-    if (
-      auto &&
-      window.speechSynthesis
-        ?.getVoices()
-        .some((v) => v.localService && /^bn\b/i.test(v.lang))
-    ) {
-      const timer = setTimeout(() => speak(text, rate), 250);
+    const liveVoices =
+      typeof window !== "undefined" ? window.speechSynthesis?.getVoices() ?? [] : [];
+    const available = liveVoices.length ? liveVoices : voices;
+    if (auto && available.some((v) => v.localService)) {
+      const timer = setTimeout(() => speak(textBn, textEn, rate), 250);
       return () => {
         clearTimeout(timer);
         stop();
       };
     }
     return stop;
-  }, [auto, text, rate, speak, stop]);
+  }, [auto, textBn, textEn, rate, speak, stop, voices]);
+
   const lastRead = useRef<SpokenView["cards"] | undefined>(undefined);
   useEffect(() => {
     if (
@@ -204,26 +295,42 @@ export function BanglaVoice({
     ) {
       const timer = setTimeout(() => {
         lastRead.current = requested;
-        if (!auto) speak(text, rate);
+        if (!auto) speak(textBn, textEn, rate);
       }, 100);
       return () => clearTimeout(timer);
     }
-  }, [requested, view.cards, view.form, view.busy, auto, text, rate, speak]);
-  const { listen, status } = useMic((transcript) => {
-    const command = parseVoiceCommand(transcript);
-    if (command === "stop") stop();
-    else if (command === "read") speak(text, rate);
-    else if (command && !operations && !view.form)
-      void workspace?.spokenNavigation(command).then(() => {
-        if (
-          command === "inbox" &&
-          workspace.view.cards !== view.cards &&
-          !workspace.view.notice
-        )
-          requestRead(workspace.view.cards);
-      });
-    else setMessage("নির্দেশ বোঝা যায়নি। বলুন, আমার গরুগুলো দেখাও।");
-  });
+  }, [requested, view.cards, view.form, view.busy, auto, textBn, textEn, rate, speak]);
+
+  const runVoiceCommand = useCallback(
+    (transcript: string) => {
+      const command = parseVoiceCommand(transcript);
+      if (command === "stop") {
+        setAuto(false);
+        stop();
+      } else if (command === "read") {
+        speak(textBn, textEn, rate);
+      } else if (command && !operations && !view.form) {
+        setMessage("");
+        void workspace?.spokenNavigation(command).then(() => {
+          if (
+            command === "inbox" &&
+            workspace.view.cards !== view.cards &&
+            !workspace.view.notice
+          ) {
+            requestRead(workspace.view.cards);
+          }
+        });
+      } else {
+        setMessage(
+          "নির্দেশ বোঝা যায়নি। বলুন: 'আমার গরুগুলো দেখাও' বা 'Show visits' · Command not recognized.",
+        );
+      }
+    },
+    [operations, rate, speak, stop, textBn, textEn, view.cards, view.form, workspace],
+  );
+
+  const { listen, status, listening } = useMic(runVoiceCommand);
+
   return (
     <section
       aria-label="বাংলা সহায়তা"
@@ -232,7 +339,7 @@ export function BanglaVoice({
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EBF4EE] px-2.5 py-1 text-xs font-bold text-[#0F602D]">
           <WebIcon name="radio" className="h-3.5 w-3.5 shrink-0" />
-          বাংলা কণ্ঠ
+          বাংলা কণ্ঠ · Voice
         </span>
         <button
           type="button"
@@ -240,7 +347,7 @@ export function BanglaVoice({
           onClick={() =>
             void new Audio("/voice/help.wav")
               .play()
-              .catch(() => setMessage(missing))
+              .catch(() => speak(textBn, textEn, rate))
           }
         >
           সহায়তা
@@ -248,7 +355,7 @@ export function BanglaVoice({
         <button
           type="button"
           className={pillButton}
-          onClick={() => speak(text, rate)}
+          onClick={() => speak(textBn, textEn, rate)}
         >
           শুনুন / আবার শুনুন
         </button>
@@ -265,12 +372,27 @@ export function BanglaVoice({
         {!operations && !view.form && (
           <button
             type="button"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#15803D] bg-[#15803D] px-3 py-2 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#0F602D] cursor-pointer disabled:opacity-50"
+            aria-pressed={listening}
+            className={
+              listening
+                ? "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#BE123C] bg-[#BE123C] px-3 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer"
+                : "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#15803D] bg-[#15803D] px-3 py-2 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#0F602D] cursor-pointer disabled:opacity-50"
+            }
             onClick={listen}
             disabled={view.busy}
           >
             <WebIcon name="radio" className="h-3.5 w-3.5 shrink-0" />
-            <span>নির্দেশ বলুন</span>
+            <span>{listening ? "শুনছি… Stop" : "নির্দেশ বলুন"}</span>
+          </button>
+        )}
+        {!operations && !view.form && (
+          <button
+            type="button"
+            aria-expanded={showHints}
+            className={pillButton}
+            onClick={() => setShowHints((open) => !open)}
+          >
+            কী বলতে পারেন · Commands
           </button>
         )}
         <label className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs sm:text-sm font-semibold text-[#475569]">
@@ -295,6 +417,29 @@ export function BanglaVoice({
           নিজে পড়ুন (স্থানীয় কণ্ঠ)
         </label>
       </div>
+
+      {showHints && !operations && !view.form && (
+        <div className="rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2">
+          <p className="text-xs font-semibold text-[#475569]">
+            বলুন অথবা ট্যাপ করে সরাসরি খুলুন · Speak or tap any safe voice command:
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {voiceCommandExamples.map((example) => (
+              <button
+                key={example.command}
+                type="button"
+                disabled={view.busy}
+                onClick={() => runVoiceCommand(example.phraseBn)}
+                className="inline-flex min-h-11 items-center gap-1 rounded-[10px] border border-[#D8E9DE] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0F602D] hover:bg-[#EBF4EE] cursor-pointer"
+              >
+                <span>{example.phraseBn}</span>
+                <span className="text-[#64748B]">· {example.phraseEn}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {(status || message) && (
         <p role="status" className="text-xs sm:text-sm text-[#475569]">
           {status} {message}

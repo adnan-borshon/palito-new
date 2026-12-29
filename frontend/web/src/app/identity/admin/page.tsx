@@ -4,7 +4,7 @@ import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api, csrf, IdentityRequestError } from '@/lib/firebase';
-import { Badge, WebIcon, toneForStatus } from '@/components/ui';
+import { Badge, KpiCard, WebIcon, toneForStatus } from '@/components/ui';
 import { FarmerActivations } from './farmer-activations';
 import { AdminAccess, useAdminReader, type AdminReaders } from './access';
 
@@ -183,60 +183,151 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
   }
 
   return (
-    <div className="palito-workspace min-h-dvh bg-[#F8FAFC] text-[#1F2937]">
-      <header className="border-b border-[#E2E8F0] bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
-          <div className="flex items-center gap-2.5">
+    <div className="palito-workspace min-h-dvh flex flex-col lg:flex-row bg-[#F8FAFC] text-[#1F2937]">
+      {/* Unified Admin Left Sidebar (Matching /operations AppShell) */}
+      <aside className="w-full lg:w-64 lg:shrink-0 border-b lg:border-b-0 lg:border-r border-[#E2E8F0] bg-white flex flex-col justify-between lg:h-dvh lg:self-start lg:sticky lg:top-0">
+        <div className="px-3 py-2.5 sm:px-4 lg:p-5 flex flex-col gap-3 lg:gap-5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <Image
               unoptimized
               src="/images/palito-mark.png"
               alt=""
               width={36}
               height={36}
-              className="h-9 w-9 rounded-[10px] bg-[#EBF4EE] p-1 object-contain"
+              className="h-9 w-9 shrink-0 rounded-[10px] bg-[#EBF4EE] p-1 object-contain"
             />
-            <div>
-              <div className="text-base sm:text-lg font-bold text-[#0A401E] leading-none">
+            <div className="min-w-0">
+              <div className="text-base sm:text-lg font-bold text-[#0A401E] leading-none truncate">
                 পালিতো · Palito
               </div>
-              <div className="text-xs font-semibold text-[#15803D] mt-1">
-                Identity &amp; Governance Console
+              <div className="text-[11px] font-semibold text-[#15803D] mt-1 truncate">
+                Identity &amp; Governance
               </div>
             </div>
           </div>
-          <nav aria-label="Account" className="identity-controls flex flex-wrap gap-2">
+
+          <nav
+            aria-label="Account"
+            className="grid grid-cols-2 gap-1.5 lg:flex lg:flex-col lg:gap-1"
+          >
             <Link
               href="/operations"
               prefetch={false}
-              className="rounded-[10px] border border-[#D8E9DE] bg-[#EBF4EE]/60"
+              className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-[10px] border border-transparent px-3 py-2 text-xs sm:text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]"
             >
-              <WebIcon name="shield-check" className="h-4 w-4 shrink-0" />
-              প্রশাসন · Administration dashboard
+              <WebIcon name="shield-check" className="h-4 w-4 shrink-0 text-[#64748B]" />
+              <span className="min-w-0 wrap-anywhere">প্রশাসন · Administration dashboard</span>
+            </Link>
+            <span
+              aria-current="page"
+              className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-[10px] border border-[#D8E9DE] bg-[#EBF4EE] px-3 py-2 text-xs sm:text-sm font-semibold text-[#0F602D]"
+            >
+              <WebIcon name="users" className="h-4 w-4 shrink-0 text-[#15803D]" />
+              <span className="min-w-0 wrap-anywhere">Identity administration</span>
+            </span>
+            <Link
+              href="/finance"
+              prefetch={false}
+              className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-[10px] border border-transparent px-3 py-2 text-xs sm:text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]"
+            >
+              <WebIcon name="landmark" className="h-4 w-4 shrink-0 text-[#64748B]" />
+              <span className="min-w-0 wrap-anywhere">Financial services</span>
+            </Link>
+            <Link
+              href="/inbox"
+              prefetch={false}
+              className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-[10px] border border-transparent px-3 py-2 text-xs sm:text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]"
+            >
+              <WebIcon name="bell" className="h-4 w-4 shrink-0 text-[#64748B]" />
+              <span className="min-w-0 wrap-anywhere">Inbox &amp; support</span>
+            </Link>
+            <Link
+              href="/identity"
+              prefetch={false}
+              className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-[10px] border border-transparent px-3 py-2 text-xs sm:text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]"
+            >
+              <WebIcon name="user" className="h-4 w-4 shrink-0 text-[#64748B]" />
+              <span className="min-w-0 wrap-anywhere">My account</span>
             </Link>
           </nav>
         </div>
-      </header>
 
-      <main className="identity-admin identity-controls mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
-        <div className="rounded-[18px] border border-[#D8E9DE] bg-gradient-to-br from-[#EBF4EE] via-[#F4FAF6] to-white p-5 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#0A401E]">
-              পরিচয় প্রশাসন · Identity administration
-            </h1>
-            <p className="text-sm text-[#475569]">
-              Recent password and SMS MFA sign-in is required for every action.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="identity-primary !w-auto"
-            disabled={busy}
-            onClick={() => void act(refresh)}
-          >
-            <WebIcon name="refresh" className="h-4 w-4 shrink-0" />
-            Load organizations and review queue
-          </button>
+        <div className="hidden lg:flex items-center justify-between border-t border-[#E2E8F0] p-4 bg-[#F8FAFC]/80 text-xs text-[#64748B]">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F602D]">
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#15803D]" />
+            MFA Admin Session
+          </span>
+          <Badge tone="brand">Governance</Badge>
         </div>
+      </aside>
+
+      {/* Main Governance Workbench */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="hidden lg:flex sticky top-0 z-20 h-16 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-xs px-8 items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-[#0F602D] truncate">
+              প্রশাসক · Platform Administrator
+            </div>
+            <div className="text-xs text-[#64748B] truncate">
+              Organizations, Staff Invitations, Vet Credentials, MFA Recovery &amp; Farmer Activations
+            </div>
+          </div>
+          <Badge tone="success">
+            <WebIcon name="activity" className="w-3.5 h-3.5" />
+            Live DB Sync
+          </Badge>
+        </header>
+
+        <main className="identity-admin identity-controls mx-auto w-full max-w-[1440px] space-y-6 p-4 sm:p-6 lg:p-8">
+          <div className="rounded-[18px] border border-[#D8E9DE] bg-gradient-to-br from-[#EBF4EE] via-[#F4FAF6] to-white p-5 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h1 className="text-2xl sm:text-3xl font-bold text-[#0A401E]">
+                পরিচয় প্রশাসন · Identity administration
+              </h1>
+              <p className="text-sm text-[#475569]">
+                Recent password and SMS MFA sign-in is required for every action.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="identity-primary !w-auto"
+              disabled={busy}
+              onClick={() => void act(refresh)}
+            >
+              <WebIcon name="refresh" className="h-4 w-4 shrink-0" />
+              Load organizations and review queue
+            </button>
+          </div>
+
+          <section
+            aria-label="Identity governance overview"
+            className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+          >
+            <KpiCard
+              label="অনুমোদিত সংস্থা · Organizations"
+              value={orgs.length}
+              icon="landmark"
+              tone="brand"
+            />
+            <KpiCard
+              label="লোডকৃত স্টাফ · Loaded Staff"
+              value={members?.length ?? 0}
+              icon="users"
+              tone="info"
+            />
+            <KpiCard
+              label="পুনরুদ্ধার অনুরোধ · Recovery Queue"
+              value={queue?.length ?? 0}
+              icon="shield-alert"
+              tone={(queue?.length ?? 0) > 0 ? 'warning' : 'success'}
+            />
+            <KpiCard
+              label="নিরাপত্তা স্তর · Access Mode"
+              value="SMS MFA"
+              icon="shield-check"
+              tone="success"
+            />
+          </section>
 
         {(busy || message) && (
           <p
@@ -542,7 +633,8 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
         </section>
 
         <FarmerActivations readers={readers} />
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

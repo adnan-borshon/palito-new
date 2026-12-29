@@ -121,6 +121,13 @@ export default function AccountSecurity() {
     return access.cleanup;
   }, [access, step]);
 
+  const securityStage =
+    step === "home" || step === "existing" || step === "proof"
+      ? 0
+      : step === "done"
+        ? 2
+        : 1;
+
   return (
     <IdentityShell
       badge="অ্যাকাউন্ট নিরাপত্তা · Account Security"
@@ -137,6 +144,26 @@ export default function AccountSecurity() {
         </nav>
       }
     >
+      <div
+        aria-label="Account security steps"
+        className="grid grid-cols-3 gap-1.5 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-1.5"
+      >
+        {["1. Verify phone", "2. Action", "3. Complete"].map((label, index) => (
+          <span
+            key={label}
+            className={`rounded-[8px] px-2 py-1.5 text-center text-xs font-semibold ${
+              index === securityStage
+                ? "bg-[#15803D] text-white"
+                : index < securityStage
+                  ? "bg-[#EBF4EE] text-[#0F602D]"
+                  : "text-[#64748B]"
+            }`}
+          >
+            {label}
+          </span>
+        ))}
+      </div>
+
       <h1
         tabIndex={-1}
         ref={heading}

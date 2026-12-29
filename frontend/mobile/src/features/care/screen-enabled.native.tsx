@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
-  Button,
   Image,
   Pressable,
   ScrollView,
@@ -32,7 +31,8 @@ import {
   type CareView,
 } from "@palito/shared/care";
 import { AdminWorkspace } from "@palito/shared/admin-workspace";
-import { colors } from "@/theme";
+import { Button as UiButton, Card } from "@/components/ui";
+import { colors, radii, spacing } from "@/theme";
 import { WorkspaceActions, WorkspaceHeader, WorkspaceOverview, WorkspaceRecords } from "../workspace-layout.native";
 const PushDevice = lazy(() => import("./push.native"));
 const PushRefresh = lazy(() => import("./push.native").then((module) => ({ default: module.PushRefresh })));
@@ -73,26 +73,54 @@ const transport: CareTransport = async <T,>(
 };
 const styles = StyleSheet.create({
   page: { padding: 20, gap: 16, backgroundColor: colors.background },
-  sections: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  section: {
-    borderRadius: 8,
+  sections: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: colors.brand,
+    borderColor: colors.border,
+    padding: spacing.xs,
+  },
+  section: {
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: "transparent",
     minHeight: 44,
     justifyContent: "center",
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
   },
-  selected: { backgroundColor: colors.brandDark },
-  card: { padding: 16, gap: 12, backgroundColor: "white", borderRadius: 14 },
-  title: { fontSize: 24, fontWeight: "700", color: "#145734" },
+  selected: { backgroundColor: colors.brand, borderColor: colors.brand },
+  card: {
+    padding: 16,
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  title: { fontSize: 20, fontWeight: "700", color: colors.brandDeep },
   input: {
     borderWidth: 1,
-    borderColor: "#9ab5a0",
+    borderColor: colors.border,
+    backgroundColor: colors.background,
     padding: 12,
-    borderRadius: 8,
+    borderRadius: radii.md,
     minHeight: 48,
+    fontSize: 16,
+    color: colors.text,
   },
-  text: { fontSize: 16, color: "#182e21" },
+  text: { fontSize: 15, color: colors.text },
+  alertBox: {
+    padding: 12,
+    borderRadius: radii.md,
+    backgroundColor: colors.brandPale,
+    borderWidth: 1,
+    borderColor: "#D8E9DE",
+    color: colors.brandDeep,
+    fontSize: 14,
+  },
 });
 function EntryForm({
   form,
@@ -146,8 +174,13 @@ function EntryForm({
           ) : field.type === "select" ? (
             <View style={{ gap: 6 }}>
               {field.options?.map((option) => (
-                <Button
+                <UiButton
                   key={option.value}
+                  variant={
+                    (values[field.key] ?? field.value) === option.value
+                      ? "primary"
+                      : "secondary"
+                  }
                   title={`${(values[field.key] ?? field.value) === option.value ? "✓ " : ""}${option.label}`}
                   accessibilityLabel={`${field.label}: ${option.label}`}
                   disabled={busy}
@@ -175,13 +208,16 @@ function EntryForm({
       ))}
       {form.medicines && (
         <>
-          <Button
+          <UiButton
+            variant="secondary"
+            icon="add-circle-outline"
             title="Add medicine"
             disabled={busy || count >= 20}
             onPress={() => setCount(count + 1)}
           />
           {count > 1 && (
-            <Button
+            <UiButton
+              variant="ghost"
               title="Remove last medicine"
               disabled={busy}
               onPress={() => {
@@ -198,12 +234,15 @@ function EntryForm({
           )}
         </>
       )}
-      <Button
+      <UiButton
+        variant="primary"
+        icon="checkmark-circle-outline"
         title="সংরক্ষণ · Save"
         disabled={busy}
         onPress={() => void workspace.submit(values, form.id)}
       />
-      <Button
+      <UiButton
+        variant="ghost"
         title="Close form"
         disabled={workspace.view.busy}
         onPress={() => workspace.dismiss()}
@@ -314,7 +353,7 @@ export default function CareScreen({
   const { urgentActions, otherActions, urgentCards, otherCards } = careDisplayGroups(view);
   const controlsDisabled = view.busy || !!view.paused || !!view.form;
   if (call) return (
-    <Suspense fallback={<Button title="Cancel video connection" onPress={() => leaveVideo()} />}>
+    <Suspense fallback={<UiButton variant="secondary" title="Cancel video connection" onPress={() => leaveVideo()} />}>
       <ConsultationVideo call={call} leave={leaveVideo} />
     </Suspense>
   );
@@ -370,7 +409,7 @@ export default function CareScreen({
           <Text style={styles.text} accessibilityRole="header">{view.privateCode.label}</Text>
           <Text style={styles.text}>This code is shown once and will be hidden in two minutes. Expires {view.privateCode.expiresAt}.</Text>
           <Text style={styles.input} selectable>{view.privateCode.value}</Text>
-          <Button title="Hide code" onPress={() => workspace.hidePrivateCode()} />
+          <UiButton variant="secondary" title="Hide code" onPress={() => workspace.hidePrivateCode()} />
         </View>
       )}
       {!view.paused && !view.privateCode && view.profile?.features?.voice && (
@@ -383,12 +422,14 @@ export default function CareScreen({
         </Suspense>
       )}
       {(view.busy || view.notice) && (
-        <Text accessibilityRole="alert">
+        <Text accessibilityRole="alert" style={styles.alertBox}>
           {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
         </Text>
       )}
       {view.section && !view.busy && !view.notice && !view.cards.length && (
-        <Text style={styles.text}>এই তালিকা খালি · No records to show.</Text>
+        <Card>
+          <Text style={styles.text}>এই তালিকা খালি · No records to show.</Text>
+        </Card>
       )}
       <WorkspaceActions actions={otherActions} busy={controlsDisabled} />
       {!operations && view.profile?.features?.push && (
@@ -406,23 +447,23 @@ export default function CareScreen({
         </View>
       )}
       {view.uploadAnimalId && !view.form && (
-        <>
+        <Card>
           {view.uploadOwner && (
-            <Button title="পশুর ছবি · Upload animal photo" disabled={view.busy || !!view.paused} onPress={() => selectUpload(false)} />
+            <UiButton variant="secondary" icon="add-circle-outline" title="পশুর ছবি · Upload animal photo" disabled={view.busy || !!view.paused} onPress={() => selectUpload(false)} />
           )}
-          <Button title="Upload clinical evidence" disabled={view.busy || !!view.paused} onPress={() => selectUpload(true)} />
-        </>
+          <UiButton variant="secondary" icon="document-text-outline" title="Upload clinical evidence" disabled={view.busy || !!view.paused} onPress={() => selectUpload(true)} />
+        </Card>
       )}
       {view.image && (
-        <View>
+        <Card>
           <Image
             accessibilityLabel="Authorized private animal image"
             source={{ uri: view.image }}
-            style={{ height: 300, width: "100%" }}
+            style={{ height: 300, width: "100%", borderRadius: radii.md }}
             resizeMode="contain"
           />
-          <Button title="Close image" onPress={() => workspace.dismiss()} />
-        </View>
+          <UiButton variant="secondary" title="Close image" onPress={() => workspace.dismiss()} />
+        </Card>
       )}
       <WorkspaceRecords cards={otherCards} busy={controlsDisabled} />
     </ScrollView>

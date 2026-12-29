@@ -683,7 +683,7 @@ if(process.env.FIREBASE_AUTH_EMULATOR_HOST) test('staff invitation, official emu
     const result = seed();
     assert.equal(result.status, 0, result.stderr);
   }
-  assert.equal(await prisma.user.count({ where: { firebaseUid: { startsWith: 'palito-local-' } } }), 6);
+  assert.equal(await prisma.user.count({ where: { firebaseUid: { startsWith: 'palito-local-' } } }), 9);
   for (const [phoneNumber, expectedFarm] of [
     ['+8801700000101', 'Shapla Farm'],
     ['+8801700000102', 'Doyel Farm'],
@@ -858,6 +858,9 @@ test('LiveKit video limits admission to the assigned pair and delivers consent r
 });
 
 if (process.env.TEST_BACKUP_RESTORE === 'true') test('Recovery drill compares every table and rebuilds private objects without touching originals', async () => {
-  const { recoveryScenario } = await import('./recovery.scenario.js');
+  const recoveryPath = './recovery.scenario.js';
+  const { recoveryScenario } = (await import(recoveryPath)) as {
+    recoveryScenario: (...args: unknown[]) => Promise<void>;
+  };
   await recoveryScenario(backendDir, runtime, urls(databaseName), localObjectStorage());
 });

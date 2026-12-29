@@ -61,20 +61,35 @@ Shared Local Staff Password (Emulator Only):
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000111
 
-- Bank Staff (Sample bank)
+- Bank Staff (Sample bank — Maker)
     Email     : bank@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000112
 
-- Insurer Staff (Sample insurer)
+- Bank Checker (Sample bank — Second reviewer for Maker-Checker Valuations)
+    Email     : bank2@palito.example
+    Password  : PalitoLocalStaff#2026
+    MFA Phone : +8801700000115
+
+- Insurer Staff (Sample insurer — Maker)
     Email     : insurer@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000113
 
-- Platform Administrator (Sample platform)
+- Insurer Checker (Sample insurer — Second reviewer for Maker-Checker Claims)
+    Email     : insurer2@palito.example
+    Password  : PalitoLocalStaff#2026
+    MFA Phone : +8801700000116
+
+- Platform Administrator (Sample platform — Admin 1)
     Email     : admin@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000114
+
+- Platform Administrator 2 (Sample platform — Second Admin for Farmer Activations)
+    Email     : admin2@palito.example
+    Password  : PalitoLocalStaff#2026
+    MFA Phone : +8801700000117
 
 Staff Sign-In Steps:
   1. Open http://localhost:3000/identity/staff
@@ -100,4 +115,11 @@ Staff Sign-In Steps:
 - Inbox & Support     : http://localhost:3000/inbox
 - Admin Operations    : http://localhost:3000/operations
 - Identity Admin      : http://localhost:3000/identity/admin
+
+
+6. LOCAL SANDBOX IOT COLLAR PAIRING (CARE -> ANIMAL PASSPORT -> ANIMAL SENSOR)
+----------------------------------------------------------------------
+- Device Serial      : PALITO-COLLAR-01
+- Device ID          : a0110000-0000-4000-8000-000000000090
+- Provisioning Code  : palito-local-collar-secret-01
 ======================================================================

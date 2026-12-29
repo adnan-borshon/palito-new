@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link } from "expo-router";
-import { ScrollView, StyleSheet, Text, TextInput } from "react-native";
+import { Image, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { IdentityAction } from "./identity-action";
 import { getAuth, verifyPhoneNumber, PhoneAuthProvider, updatePhoneNumber, signOut } from "@react-native-firebase/auth";
 import { AccountJourney, accountControls, accountLabels, accountView, type AccountProvider } from "@palito/shared/account-security";
-import { colors } from "@/theme";
+import { colors, radii, spacing } from "@/theme";
+
+const mark = require("@/assets/palito/images/palito-mark.png");
 
 function accountProvider(): AccountProvider {
   const uid = getAuth().currentUser?.uid;
@@ -51,6 +53,19 @@ export default function AccountSecurity() {
   const { field, otp, prompt, submit } = accountControls(view);
   return (
     <ScrollView key={step} contentContainerStyle={styles.page} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
+      <View style={styles.heroCard}>
+        <View style={styles.brandRow}>
+          <View style={styles.markWrap}>
+            <Image source={mark} style={styles.mark} resizeMode="contain" accessible={false} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroTitle}>অ্যাকাউন্ট নিরাপত্তা · Account Security</Text>
+            <Text style={styles.heroSub}>Phone updates &amp; device session controls</Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.surfaceCard}>
       {step === "home" && !busy && <Link href="/identity" replace style={styles.link}>পালিতো · Back to account</Link>}
       <Text accessibilityRole="header" style={styles.title}>{accountLabels[step]}</Text>
       {step === "home" && <>
@@ -60,7 +75,7 @@ export default function AccountSecurity() {
         <IdentityAction title="Request assisted recovery" disabled={busy} onPress={() => journey.choose("recover")} />
       </>}
       {prompt ? <Text style={styles.copy}>{prompt}</Text> : null}
-      <Text accessibilityRole="alert" style={styles.copy}>{busy ? "অপেক্ষা করুন · Please wait…" : view.message}</Text>
+      <Text accessibilityRole="alert" style={styles.statusBox}>{busy ? "অপেক্ষা করুন · Please wait…" : view.message}</Text>
       {field && <>
         <Text style={styles.copy}>{field}</Text>
         <TextInput key={step} style={styles.input} editable={!busy} accessibilityLabel={field}
@@ -71,14 +86,23 @@ export default function AccountSecurity() {
       {!["home", "done", "sync"].includes(step) &&
         <IdentityAction title="Cancel" disabled={busy} onPress={() => void journey.cancel()} />}
       {step === "done" && <Link replace href="/identity" style={styles.link}>Back to sign-in</Link>}
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flexGrow: 1, padding: 24, gap: 16, backgroundColor: colors.background },
-  title: { fontSize: 24, fontWeight: "700", color: colors.brandDark },
-  copy: { fontSize: 16, color: "#182e21" },
-  input: { minHeight: 48, padding: 12, fontSize: 16, color: "#182e21", backgroundColor: "white", borderColor: "#557567", borderWidth: 1, borderRadius: 10 },
-  link: { minHeight: 48, padding: 12, fontSize: 16, color: colors.brandDark },
+  page: { flexGrow: 1, padding: 20, gap: 16, backgroundColor: colors.background },
+  heroCard: { backgroundColor: colors.brandDeep, borderRadius: radii.lg, padding: spacing.lg },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  markWrap: { width: 40, height: 40, borderRadius: radii.md, backgroundColor: colors.surface, padding: 5, alignItems: "center", justifyContent: "center" },
+  mark: { width: 30, height: 30 },
+  heroTitle: { fontSize: 19, fontWeight: "700", color: colors.surface },
+  heroSub: { fontSize: 12, color: "#D8E9DE", marginTop: 2 },
+  surfaceCard: { backgroundColor: colors.surface, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, gap: 14 },
+  title: { fontSize: 22, fontWeight: "700", color: colors.brandDeep },
+  copy: { fontSize: 15, color: colors.text },
+  statusBox: { fontSize: 14, color: colors.brandDeep, backgroundColor: colors.brandPale, borderRadius: radii.md, padding: 10 },
+  input: { minHeight: 48, padding: 12, fontSize: 16, color: colors.text, backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, borderRadius: radii.md },
+  link: { minHeight: 48, padding: 12, borderRadius: radii.md, backgroundColor: colors.brandPale, fontSize: 15, fontWeight: "600", color: colors.brandDeep },
 });

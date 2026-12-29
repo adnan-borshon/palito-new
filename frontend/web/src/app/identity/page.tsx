@@ -212,6 +212,32 @@ export default function IdentityPage() {
   // Signed-in My Account & Verified Workspaces Hub (rich AppShell layout, zero duplicate links)
   if (!checking && profile) {
     const initial = (profile.displayName.trim() || 'P').slice(0, 1).toUpperCase();
+    const avatarSrc =
+      roleMeta.key === 'vet'
+        ? '/images/vet-avatar-1.png'
+        : roleMeta.key === 'farmer'
+          ? '/images/farmer-avatar.png'
+          : null;
+    const activeLocale = profile.locale === 'en' ? 'en' : 'bn';
+    const switchHubLocale = async (nextLocale: 'bn' | 'en') => {
+      if (busy || activeLocale === nextLocale || !profile.profileTag) return;
+      await act(async () => {
+        const updated = (await api('/me', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': await csrf(),
+            'Idempotency-Key': crypto.randomUUID(),
+            'If-Match': String(profile.profileTag),
+          },
+          body: JSON.stringify({
+            displayName: profile.displayName,
+            locale: nextLocale,
+          }),
+        })) as Profile;
+        setProfile(updated);
+      });
+    };
     return (
       <div className="palito-workspace min-h-dvh flex flex-col lg:flex-row bg-[#F8FAFC] text-[#1F2937]">
         {/* Left Sidebar */}
@@ -275,12 +301,23 @@ export default function IdentityPage() {
 
           <div className="hidden lg:flex flex-col gap-3 border-t border-[#E2E8F0] p-4 bg-[#F8FAFC]/80">
             <div className="flex items-center gap-3">
-              <div
-                aria-hidden="true"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-sm font-bold text-white"
-              >
-                {initial}
-              </div>
+              {avatarSrc ? (
+                <Image
+                  unoptimized
+                  src={avatarSrc}
+                  alt=""
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 shrink-0 rounded-full object-cover border border-[#D8E9DE]"
+                />
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-sm font-bold text-white"
+                >
+                  {initial}
+                </div>
+              )}
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-bold text-[#1F2937] truncate">
                   {profile.displayName}
@@ -291,17 +328,75 @@ export default function IdentityPage() {
           </div>
         </aside>
 
-        {/* Main Account Hub */}
-        <main className="identity-controls mx-auto w-full max-w-[1200px] flex-1 px-4 py-5 sm:px-8 sm:py-8 space-y-6">
+        {/* Main Account Hub Column */}
+        <div className="flex-1 min-w-0 flex flex-col">
+          {/* Desktop Sticky Top Context Bar */}
+          <header className="hidden lg:flex sticky top-0 z-20 h-16 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-xs px-8 items-center justify-between gap-4">
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-[#0F602D] truncate">{roleLabel}</div>
+              <div className="text-xs text-[#64748B] truncate">{roleSubtitle}</div>
+            </div>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <Badge tone="success">
+                <WebIcon name="activity" className="w-3.5 h-3.5" />
+                Live DB Sync
+              </Badge>
+              <div
+                role="group"
+                aria-label="Account language"
+                className="inline-flex rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={activeLocale === 'bn'}
+                  disabled={busy}
+                  onClick={() => void switchHubLocale('bn')}
+                  className={`min-h-11 rounded-[8px] px-3 text-xs font-bold cursor-pointer ${
+                    activeLocale === 'bn'
+                      ? 'bg-[#15803D] text-white shadow-2xs'
+                      : 'text-[#475569] hover:text-[#0F602D]'
+                  }`}
+                >
+                  বাংলা
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeLocale === 'en'}
+                  disabled={busy}
+                  onClick={() => void switchHubLocale('en')}
+                  className={`min-h-11 rounded-[8px] px-3 text-xs font-bold cursor-pointer ${
+                    activeLocale === 'en'
+                      ? 'bg-[#15803D] text-white shadow-2xs'
+                      : 'text-[#475569] hover:text-[#0F602D]'
+                  }`}
+                >
+                  EN
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <main className="identity-controls mx-auto w-full max-w-[1200px] flex-1 px-4 py-5 sm:px-8 sm:py-8 space-y-6">
           {/* Account Hero */}
           <div className="rounded-[20px] border border-[#D8E9DE] bg-gradient-to-br from-[#EBF4EE] via-[#F4FAF6] to-white p-5 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
-              <div
-                aria-hidden="true"
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-lg font-bold text-white shadow-xs"
-              >
-                {initial}
-              </div>
+              {avatarSrc ? (
+                <Image
+                  unoptimized
+                  src={avatarSrc}
+                  alt=""
+                  width={52}
+                  height={52}
+                  className="h-13 w-13 shrink-0 rounded-full object-cover border-2 border-[#15803D]/30 shadow-xs"
+                />
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-lg font-bold text-white shadow-xs"
+                >
+                  {initial}
+                </div>
+              )}
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-xl sm:text-2xl font-bold text-[#0A401E]">
@@ -436,7 +531,8 @@ export default function IdentityPage() {
               {busy ? 'অপেক্ষা করুন · Please wait…' : message}
             </p>
           )}
-        </main>
+          </main>
+        </div>
       </div>
     );
   }

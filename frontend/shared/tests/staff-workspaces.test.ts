@@ -108,6 +108,14 @@ test("verified bank and insurer land on their own server lists", async () => {
   await tick();
   assert.ok(calls.includes("/claims?limit=25"));
   assert.ok(calls.every((path) => !path.startsWith("/loans")));
+
+  workspace.clear();
+  calls.length = 0;
+  role = "VET";
+  await workspace.act(() => workspace.open());
+  assert.match(workspace.view.title, /Vet claim clinical review/);
+  assert.ok(calls.includes("/claims?limit=25"));
+  assert.ok(calls.every((path) => !path.startsWith("/loans")));
 });
 
 test("admin dashboard protects draft access and publishes a versioned draft through the API", async () => {

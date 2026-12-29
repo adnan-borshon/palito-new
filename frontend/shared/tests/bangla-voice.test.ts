@@ -2,14 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   narrate,
+  narrateEnglish,
   parseVoiceCommand,
   banglaDigits,
   dictatedNumber,
+  voiceCommandExamples,
 } from "../src/bangla-voice.ts";
 
 test("spoken guidance excludes input values and discloses the sandbox", () => {
   const base = {
-    title: "ঋণ",
+    title: "ঋণ · Lending",
     notice: "",
     cards: [],
     busy: false,
@@ -17,6 +19,7 @@ test("spoken guidance excludes input values and discloses the sandbox", () => {
     disclosure: "sandbox",
   };
   assert.match(narrate({ ...base, form: null }), /পরীক্ষামূলক/);
+  assert.match(narrateEnglish({ ...base, form: null }), /Sandbox mode/);
   assert.doesNotMatch(
     narrate({
       ...base,
@@ -29,26 +32,61 @@ test("spoken guidance excludes input values and discloses the sandbox", () => {
     }),
     /never-read/,
   );
+  assert.doesNotMatch(
+    narrateEnglish({
+      ...base,
+      form: {
+        id: 1,
+        title: "Draft",
+        fields: [{ key: "private", value: "never-read", label: "Amount" }],
+        submit: async () => {},
+      },
+    }),
+    /never-read/,
+  );
 });
 
-test("missing optional API copy cannot interrupt the rest of the readback", () => {
-  const text = narrate({
-    title: "খামার", notice: "", busy: false, form: null, actions: [],
-    cards: [{ id: "farm", title: "ফার্ম", actions: [], lines: [undefined as unknown as string, "ঢাকা"] }],
-  });
+test("missing optional API copy and privateLines stay safe across Bangla and English readback", () => {
+  const view = {
+    title: "খামার · Farm",
+    notice: "",
+    busy: false,
+    form: null,
+    actions: [],
+    cards: [
+      { id: "farm", title: "ফার্ম · Farm", actions: [], lines: [undefined as unknown as string, "ঢাকা · Dhaka"] },
+      { id: "secret", title: "সহায়তা · Support", privateLines: true, actions: [], lines: ["secret-note"] },
+    ],
+  };
+  const text = narrate(view);
   assert.match(text, /ঢাকা/);
   assert.doesNotMatch(text, /undefined/);
+  assert.doesNotMatch(text, /secret-note/);
+
+  const en = narrateEnglish(view);
+  assert.match(en, /Dhaka/);
+  assert.doesNotMatch(en, /undefined/);
+  assert.doesNotMatch(en, /secret-note/);
 });
 
-test("Bangla voice navigation handles punctuation without interpreting save commands", () => {
+test("Bangla and English voice navigation handles fuzzy phrasing without interpreting save commands", () => {
   assert.equal(parseVoiceCommand("আমার গরুগুলো   দেখাও।"), "animals");
   assert.equal(parseVoiceCommand("নতুন বাছুর যোগ করো"), "calf");
   assert.equal(parseVoiceCommand("কোন গরুর টিকা বাকি আছে?"), "vaccines");
+  assert.equal(parseVoiceCommand("show my visits please"), "visits");
+  assert.equal(parseVoiceCommand("find a vet near me"), "findVet");
+  assert.equal(parseVoiceCommand("open pharmacy"), "pharmacy");
+  assert.equal(parseVoiceCommand("জরুরি ডাক্তার দরকার"), "urgent");
   assert.equal(
     parseVoiceCommand("নতুন বাছুর যোগ করো এবং সংরক্ষণ করো"),
     undefined,
   );
   assert.equal(parseVoiceCommand("টাকা পাঠাও"), undefined);
+  assert.equal(parseVoiceCommand("approve loan and save"), undefined);
   assert.equal(dictatedNumber(banglaDigits("12.45")), "12.45");
+  assert.equal(dictatedNumber("৩৫০ কেজি"), "350");
+  assert.equal(dictatedNumber("1,250 BDT"), "1250");
+  assert.equal(dictatedNumber("পাঁচ"), "5");
   assert.equal(dictatedNumber("৩ বা ৪"), undefined);
+  assert.ok(voiceCommandExamples.length >= 10);
 });

@@ -9,12 +9,13 @@ import {
 } from "./care.ts";
 import { farmerPhone, invalidFarmerPhone } from "./farmer-auth.ts";
 
-type AdminSection = "support" | "overview" | "users" | "content" | "audit" | "reports";
-const sections: { id: AdminSection; label: string }[] = [
+type AdminSection = "support" | "overview" | "users" | "content" | "pharmacy" | "audit" | "reports";
+const baseSections: { id: AdminSection; label: string; sandboxOnly?: boolean }[] = [
   { id: "overview", label: "সিস্টেম · Overview" },
   { id: "support", label: "সহায়তা · Support inbox" },
   { id: "users", label: "ব্যবহারকারী · Users & access" },
   { id: "content", label: "শিক্ষামূলক কন্টেন্ট · Content" },
+  { id: "pharmacy", label: "ফার্মেসি ও অর্ডার · Pharmacy & orders", sandboxOnly: true },
   { id: "audit", label: "অডিট · Audit log" },
   { id: "reports", label: "প্রতিবেদন · Reports" },
 ];
@@ -145,6 +146,102 @@ export class AdminWorkspace extends CareWorkspace {
           cards = content.items.map((item) => this.contentCard(item));
           break;
         }
+        case "pharmacy": {
+          if (!profile.features?.extensionsSandbox) {
+            cards = [];
+            break;
+          }
+          const [products, orders] = await Promise.all([
+            read<
+              CarePage<{
+                id: string;
+                sku: string;
+                nameBn: string;
+                nameEn: string;
+                category: string;
+                requiresPrescription: boolean;
+                unitPriceMinor: string;
+                stockQuantity: number;
+              }>
+            >("/products?limit=25"),
+            read<
+              CarePage<{
+                id: string;
+                status: string;
+                totalMinor: string;
+                shippingAddress: string;
+                version: number;
+                createdAt: string;
+              }>
+            >(`/orders${query}`),
+          ]);
+          nextCursor = orders.nextCursor;
+          const nextStage: Record<string, "PACKED" | "SHIPPED" | "DELIVERED"> = {
+            PAID: "PACKED",
+            PACKED: "SHIPPED",
+            SHIPPED: "DELIVERED",
+          };
+          const formatMinor = (minor: string) => {
+            try {
+              const n = BigInt(minor);
+              return `৳${(n / 100n).toString()}.${(n % 100n).toString().padStart(2, "0")}`;
+            } catch {
+              return `${minor} poisha`;
+            }
+          };
+          cards = [
+            ...orders.items.map((order) => {
+              const target = nextStage[order.status];
+              return {
+                id: order.id,
+                title: `অর্ডার · Order #${order.id.slice(-8)} · ${order.status} · ${formatMinor(order.totalMinor)}`,
+                lines: [
+                  careTime(order.createdAt),
+                  order.shippingAddress,
+                ],
+                actions: target
+                  ? [
+                      this.action(`পরবর্তী ধাপ · Mark ${target}`, async () =>
+                        this.form(
+                          `Advance order #${order.id.slice(-8)} → ${target}`,
+                          [
+                            {
+                              key: "note",
+                              label: "Fulfillment note",
+                              value: `Marked ${target.toLowerCase()} by operations`,
+                              type: "multiline",
+                              maxLength: 500,
+                            },
+                            checked(`Confirm moving order #${order.id.slice(-8)} to ${target}`),
+                          ],
+                          async (values) => {
+                            await this.write(
+                              `/orders/${order.id}/fulfillment-events`,
+                              { status: target, note: values.note!.trim() },
+                              order.version,
+                            );
+                            await this.openPage("pharmacy");
+                          },
+                        ),
+                      ),
+                    ]
+                  : [],
+              };
+            }),
+            ...products.items.map((product) => ({
+              id: product.id,
+              title: `${product.nameBn} · ${product.nameEn} (${product.sku})`,
+              lines: [
+                `${product.category} · ${formatMinor(product.unitPriceMinor)} · Stock: ${product.stockQuantity}`,
+                product.requiresPrescription
+                  ? "Prescription required"
+                  : "Over-the-counter",
+              ],
+              actions: [],
+            })),
+          ];
+          break;
+        }
         case "audit": {
           const audit = await read<CarePage<Audit>>(`/admin/audit-events${query}`);
           nextCursor = audit.nextCursor;
@@ -173,21 +270,31 @@ export class AdminWorkspace extends CareWorkspace {
       return { profile, cards, nextCursor };
     });
 
+    const visibleSections = baseSections.filter(
+      (entry) => !entry.sandboxOnly || result.profile.features?.extensionsSandbox,
+    );
+    const activeSection =
+      visibleSections.find((entry) => entry.id === section) ?? visibleSections[0]!;
+
     this.emit({
       section: "home",
       profile: result.profile,
-      title: `প্রশাসন · Administration · ${sections.find((entry) => entry.id === section)!.label}`,
+      title: `প্রশাসন · Administration · ${activeSection.label}`,
       cards: result.cards,
       notice: result.cards.length ? "" : "কোনো রেকর্ড নেই · No records to show.",
       form: null,
       actions: [
-        ...sections.map((entry) => this.action(entry.label, () => this.openPage(entry.id))),
+        ...visibleSections.map((entry) => this.action(entry.label, () => this.openPage(entry.id))),
         ...(section === "users" ? [
           this.action("সংগঠন · Staff organizations", () => this.organizations()),
           this.action("Farmer account activation", () => this.activations()),
           this.action("অ্যাকাউন্ট পুনরুদ্ধার · Recovery review", () => this.recovery()),
         ] : []),
         ...(section === "content" ? [this.action("নতুন খসড়া · New draft", async () => this.editContent())] : []),
+        ...(section === "pharmacy" && result.profile.features?.extensionsSandbox ? [
+          this.action("নতুন পণ্য যোগ · Add pharmacy product", async () => this.createProductForm()),
+          this.action("স্যান্ডবক্স ডিভাইস · Provision IoT collar", async () => this.provisionCollarForm()),
+        ] : []),
         ...(result.nextCursor ? [this.action("পরের পাতা · Next page", () => this.openPage(section, result.nextCursor!))] : []),
         ...(cursor ? [this.action("প্রথম পাতা · First page", () => this.openPage(section))] : []),
       ],
@@ -403,6 +510,88 @@ export class AdminWorkspace extends CareWorkspace {
       await this.write(content ? `/content/${content.id}` : "/content", values, content?.version, content ? "PATCH" : "POST");
       await this.home();
     });
+  }
+
+  private createProductForm() {
+    this.form(
+      "নতুন ফার্মেসি পণ্য · Add veterinary pharmacy product",
+      [
+        { key: "sku", label: "SKU (letters, numbers, hyphens)", value: "", maxLength: 60 },
+        { key: "nameBn", label: "বাংলা নাম · Bangla name", value: "", maxLength: 160 },
+        { key: "nameEn", label: "English name", value: "", maxLength: 160 },
+        {
+          key: "category",
+          label: "Category",
+          value: "SUPPLEMENT",
+          type: "select",
+          options: ["MEDICINE", "SUPPLEMENT", "FEED", "EQUIPMENT"].map((value) => ({
+            value,
+            label: value,
+          })),
+        },
+        {
+          key: "requiresPrescription",
+          label: "Requires signed vet prescription",
+          value: "false",
+          type: "check",
+          optional: true,
+        },
+        {
+          key: "matchedMedicineName",
+          label: "Matched medicine name (if Rx required)",
+          value: "",
+          maxLength: 200,
+          optional: true,
+        },
+        { key: "unitPriceMinor", label: "Unit price (poisha; 100 = BDT 1)", value: "25000", type: "number" },
+        { key: "stockQuantity", label: "Initial stock quantity", value: "25", type: "number" },
+      ],
+      async (values) => {
+        const requiresPrescription = values.requiresPrescription === "true";
+        await this.write("/admin/products", {
+          sku: values.sku!.trim(),
+          nameBn: values.nameBn!.trim(),
+          nameEn: values.nameEn!.trim(),
+          category: values.category,
+          requiresPrescription,
+          ...(requiresPrescription && values.matchedMedicineName?.trim()
+            ? { matchedMedicineName: values.matchedMedicineName.trim() }
+            : {}),
+          unitPriceMinor: values.unitPriceMinor!.trim(),
+          stockQuantity: Number(values.stockQuantity),
+        });
+        await this.openPage("pharmacy");
+      },
+    );
+  }
+
+  private provisionCollarForm() {
+    this.form(
+      "স্যান্ডবক্স আইওটি কলার · Provision sandbox IoT collar",
+      [
+        { key: "serialNumber", label: "Device serial number", value: "PALITO-COLLAR-02", maxLength: 80 },
+        checked("Provision this sandbox collar and display its one-time pairing secret"),
+      ],
+      async (values) => {
+        const device = await this.write<{
+          id: string;
+          serialNumber: string;
+          provisioningSecret?: string;
+        }>("/devices/provision", {
+          serialNumber: values.serialNumber!.trim(),
+        });
+        if (device.provisioningSecret) {
+          this.showCode(
+            `Device ${device.serialNumber} (ID: ${device.id})`,
+            device.provisioningSecret,
+            new Date(Date.now() + 3600_000).toISOString(),
+            () => this.openPage("pharmacy"),
+          );
+        } else {
+          await this.openPage("pharmacy");
+        }
+      },
+    );
   }
 
   private async exportSummary() {

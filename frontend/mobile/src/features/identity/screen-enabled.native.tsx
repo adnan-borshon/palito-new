@@ -2,14 +2,22 @@ import { pushHandle, pushRegistrationStorage } from '../care/push-registration.n
 import { randomUUID } from 'expo-crypto';
 import { Link } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, ScrollView, StyleSheet, Text, TextInput, Switch, View } from 'react-native';
+import { AppState, Image, ScrollView, StyleSheet, Text, TextInput, Switch, View } from 'react-native';
 import { getAuth, onAuthStateChanged, signInWithPhoneNumber, signOut } from '@react-native-firebase/auth';
 import { asciiDigits, CODE_RESEND_WAIT_MS, farmerPhone, invalidFarmerCode, invalidFarmerPhone, phoneVerificationMessage } from '@palito/shared/farmer-auth';
+import {
+  formatLiveRoleLabel,
+  resolveLiveRoleMeta,
+} from '@palito/shared/workspace-presentation';
 
-import { colors } from '@/theme';
+import { colors, radii, spacing } from '@/theme';
 import { IdentityAction } from './identity-action';
 import { ProfileSettings } from './profile-settings.native';
 import type { Profile } from '@palito/shared/profile';
+
+const mark = require('@/assets/palito/images/palito-mark.png');
+const farmerAvatar = require('@/assets/palito/images/farmer-avatar.png');
+const vetAvatar = require('@/assets/palito/images/vet-avatar-1.png');
 
 class IdentityRequestError extends Error {
   constructor(readonly status: number) {
@@ -202,18 +210,36 @@ export default function IdentityScreen() {
   const roles = profile?.memberships.map((membership) => membership.role) ?? [];
   const financeStaff = roles.includes('BANK_STAFF') || roles.includes('INSURER_STAFF');
   const waitForCode = !!resendAt;
+  const roleMeta = resolveLiveRoleMeta(profile);
+  const roleLabel = formatLiveRoleLabel(roleMeta, profile?.locale);
+  const avatar = roleMeta.key === 'vet' ? vetAvatar : roleMeta.key === 'farmer' ? farmerAvatar : null;
   return (
     <ScrollView contentContainerStyle={styles.page} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
-      <Text accessibilityRole="header" style={styles.title}>পালিতো · {profile ? "My account" : "Palito sign-in"}</Text>
+      <View style={styles.heroCard}>
+        <View style={styles.brandRow}>
+          <View style={styles.markWrap}>
+            <Image source={mark} style={styles.mark} resizeMode="contain" accessible={false} />
+          </View>
+          <View style={styles.flex}>
+            <Text accessibilityRole="header" style={styles.heroTitle}>পালিতো · {profile ? "My account" : "Palito sign-in"}</Text>
+            <Text style={styles.heroSub}>{profile ? roleLabel : 'প্রাণী স্বাস্থ্য, চিকিৎসা ও কৃষি আর্থিক প্ল্যাটফর্ম'}</Text>
+          </View>
+          {profile && avatar && <Image source={avatar} style={styles.avatar} resizeMode="cover" accessible={false} />}
+        </View>
+      </View>
+
+      <View style={styles.surfaceCard}>
       {checking ? <Text accessibilityRole="alert" style={styles.copy}>অপেক্ষা করুন · Checking sign-in…</Text> : profile ? <>
-        <Text style={styles.copy}>{profile.locale === 'en' ? 'Welcome' : 'স্বাগতম'} · {profile.displayName}</Text>
-        <Link style={styles.link} href="/inbox">{profile.locale === 'en' ? 'Inbox & support' : 'বিজ্ঞপ্তি ও সহায়তা · Inbox & support'}</Link>
-        {roles.includes('ADMIN') && <Link style={styles.link} href="/operations">প্রশাসন · Administration dashboard</Link>}
-        {(!roles.length || roles.includes('VET') || profile.features?.alerts || profile.features?.partnerships) &&
-          <Link style={styles.link} href="/care">খামার ও চিকিৎসা · Farm &amp; care</Link>}
-        {profile.features?.financeSandbox &&
-          <Link style={styles.link} href="/finance">{financeStaff ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace' : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}</Link>}
-        {!roles.length && <Link style={styles.link} href="/account-security">Account security</Link>}
+        <Text style={styles.welcome}>{profile.locale === 'en' ? 'Welcome' : 'স্বাগতম'} · {profile.displayName}</Text>
+        <View style={styles.linksGroup}>
+          <Link style={styles.link} href="/inbox">{profile.locale === 'en' ? 'Inbox & support' : 'বিজ্ঞপ্তি ও সহায়তা · Inbox & support'}</Link>
+          {roles.includes('ADMIN') && <Link style={styles.link} href="/operations">প্রশাসন · Administration dashboard</Link>}
+          {(!roles.length || roles.includes('VET') || profile.features?.alerts || profile.features?.partnerships) &&
+            <Link style={styles.link} href="/care">খামার ও চিকিৎসা · Farm &amp; care</Link>}
+          {profile.features?.financeSandbox &&
+            <Link style={styles.link} href="/finance">{financeStaff ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace' : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}</Link>}
+          {!roles.length && <Link style={styles.link} href="/account-security">Account security</Link>}
+        </View>
         <ProfileSettings key={profile.userId} profile={profile} update={setProfile} busy={busy} api={api} />
         <IdentityAction title="সাইন আউট · Sign out" disabled={busy} onPress={() => void act(logout)} />
       </> : connectionError ? <>
@@ -256,20 +282,31 @@ export default function IdentityScreen() {
           (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)} onPress={() => void act(send)} />
       </>}
       {!checking && !profile && waitForCode && <Text style={styles.copy}>এক মিনিট পর আবার কোড পাঠাতে পারবেন · You can resend one minute after the last code.</Text>}
-      {(busy || !!message) && <Text accessibilityRole="alert" style={styles.copy}>{busy ? 'অপেক্ষা করুন · Please wait…' : message}</Text>}
+      {(busy || !!message) && <Text accessibilityRole="alert" style={styles.statusBox}>{busy ? 'অপেক্ষা করুন · Please wait…' : message}</Text>}
       {!checking && !busy && !sentPhone && !connectionError && <Link style={styles.link} href="/staff-identity">Staff invitation / MFA</Link>}
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 24, gap: 16, flexGrow: 1, backgroundColor: colors.background },
-  title: { fontSize: 25, color: colors.brandDark, fontWeight: '700' },
+  page: { padding: 20, gap: 16, flexGrow: 1, backgroundColor: colors.background },
+  heroCard: { backgroundColor: colors.brandDeep, borderRadius: radii.lg, padding: spacing.lg },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  markWrap: { width: 44, height: 44, borderRadius: radii.md, backgroundColor: colors.surface, padding: 6, alignItems: 'center', justifyContent: 'center' },
+  mark: { width: 32, height: 32 },
+  avatar: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: '#D8E9DE' },
+  heroTitle: { fontSize: 22, color: colors.surface, fontWeight: '700' },
+  heroSub: { fontSize: 13, color: '#D8E9DE', marginTop: 2 },
+  surfaceCard: { backgroundColor: colors.surface, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, gap: 14 },
+  welcome: { fontSize: 18, fontWeight: '700', color: colors.brandDeep },
+  linksGroup: { gap: 10 },
   group: { gap: 6 },
   choices: { gap: 8 },
   copy: { fontSize: 16, color: colors.text },
-  input: { minHeight: 48, borderWidth: 1, borderColor: '#557567', borderRadius: 10, padding: 12, color: colors.text, fontSize: 16, backgroundColor: colors.surface },
+  statusBox: { fontSize: 14, color: colors.brandDeep, backgroundColor: colors.brandPale, borderRadius: radii.md, padding: 12, borderWidth: 1, borderColor: '#D8E9DE' },
+  input: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, padding: 12, color: colors.text, fontSize: 16, backgroundColor: colors.background },
   consent: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   flex: { flex: 1 },
-  link: { minHeight: 48, padding: 12, borderRadius: 10, backgroundColor: colors.brandPale, fontSize: 16, color: colors.brandDark, fontWeight: '600' },
+  link: { minHeight: 48, padding: 14, borderRadius: radii.md, backgroundColor: colors.brandPale, borderWidth: 1, borderColor: '#D8E9DE', fontSize: 15, color: colors.brandDeep, fontWeight: '600' },
 });

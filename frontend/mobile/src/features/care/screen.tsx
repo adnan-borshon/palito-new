@@ -1,14 +1,35 @@
-import { Link } from "expo-router";
-import { Text, View } from "react-native";
-export default function Care({ operations = false, inboxOnly = false }: { operations?: boolean; inboxOnly?: boolean }) {
+import { MobileWebCompanion } from "@/features/mobile-web-companion";
+
+export default function Care({
+  operations = false,
+  inboxOnly = false,
+}: {
+  operations?: boolean;
+  inboxOnly?: boolean;
+}) {
   return (
-    <View style={{ padding: 24, gap: 16 }}>
-      <Text>
-        {inboxOnly ? "Sign in on the Palito website to open your inbox." :
-          operations ? "Sign in on the Palito website to open administration." :
-          "Sign in on the Palito website to manage your farm and animal care."}
-      </Text>
-      <Link href="/identity">Sign-in help</Link>
-    </View>
+    <MobileWebCompanion
+      badge={
+        inboxOnly
+          ? "Inbox & Support"
+          : operations
+            ? "Platform Administration"
+            : "Farm & Clinical Care"
+      }
+      title={
+        inboxOnly
+          ? "বিজ্ঞপ্তি ও সহায়তা · Inbox & Support"
+          : operations
+            ? "প্রশাসন · Administration Console"
+            : "খামার ও চিকিৎসা · Farm & Care"
+      }
+      description={
+        inboxOnly
+          ? "Sign in on the Palito website or mobile app to view notifications, support threads, and delivery preferences."
+          : operations
+            ? "Sign in on the Palito website or mobile app to manage users, content, pharmacy fulfillment, and system health."
+            : "Sign in on the Palito website or mobile app to manage your farms, animal passports, veterinary consultations, pharmacy orders, and voice guidance."
+      }
+    />
   );
 }

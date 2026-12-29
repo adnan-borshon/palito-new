@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useRouter } from "expo-router";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { IdentityAction } from "./identity-action";
-import { colors } from "@/theme";
+import { colors, radii, spacing } from "@/theme";
 
 import {
   createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification,
@@ -12,6 +12,8 @@ import {
 import {
   StaffJourney, initialStaffView, staffFields, staffLayout, staffSteps, type StaffProvider,
 } from "@palito/shared/staff-access";
+
+const mark = require("@/assets/palito/images/palito-mark.png");
 
 function staffProvider(opened: () => void): StaffProvider {
   const auth = getAuth;
@@ -102,14 +104,42 @@ export default function StaffScreen() {
   const { step, busy, form, message } = view;
   const { fields, primary, choices, help } = staffLayout[step];
   if (process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED !== "true") return <Text>Native Firebase is not configured.</Text>;
+  const stageIndex =
+    step === "login" || step === "create" || step === "recover"
+      ? 0
+      : step === "enroll"
+        ? 1
+        : step === "code"
+          ? 2
+          : 3;
   return (
     <ScrollView key={step} contentContainerStyle={styles.page} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
+      <View style={styles.heroCard}>
+        <View style={styles.brandRow}>
+          <View style={styles.markWrap}>
+            <Image source={mark} style={styles.mark} resizeMode="contain" accessible={false} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroTitle}>পালিতো · Staff Portal</Text>
+            <Text style={styles.heroSub}>Vet · Bank · Insurer · Administrator MFA</Text>
+          </View>
+        </View>
+        <View style={styles.stepper}>
+          {["1. Auth", "2. Email", "3. MFA", "4. Access"].map((label, idx) => (
+            <View key={label} style={[styles.stepPill, idx === stageIndex && styles.stepPillActive]}>
+              <Text style={[styles.stepText, idx === stageIndex && styles.stepTextActive]}>{label}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.surfaceCard}>
       {step === "login" && <IdentityAction title="পালিতো · Back to account" disabled={busy}
         onPress={() => router.replace("/identity")} />}
       <Text accessibilityRole="header" style={styles.heading}>{staffSteps[step]}</Text>
-      {step !== "login" && step !== "create" && step !== "recover" && <Text style={styles.copy}>{form.email}</Text>}
+      {step !== "login" && step !== "create" && step !== "recover" && <Text style={styles.emailLine}>{form.email}</Text>}
       <Text style={styles.copy}>{help}</Text>
-      <Text accessibilityRole="alert" style={styles.copy}>{busy ? "অপেক্ষা করুন · Please wait…" : message}</Text>
+      <Text accessibilityRole="alert" style={styles.statusBox}>{busy ? "অপেক্ষা করুন · Please wait…" : message}</Text>
       {fields.map(key => (
         <View key={key} style={styles.group}>
           <Text style={styles.copy}>{staffFields[key]}</Text>
@@ -132,14 +162,29 @@ export default function StaffScreen() {
         <IdentityAction key={choice.label} title={choice.label} disabled={busy}
           onPress={() => "next" in choice ? journey.navigate(choice.next) : void journey.run(choice.action)} />
       ))}
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 24, gap: 16, backgroundColor: colors.background, flexGrow: 1 },
-  heading: { fontSize: 24, fontWeight: "700", color: colors.brandDark },
-  copy: { fontSize: 16, color: "#182e21" },
-  input: { backgroundColor: "#fff", minHeight: 48, borderColor: "#557567", borderWidth: 1, borderRadius: 10, padding: 12, color: "#182e21", fontSize: 16 },
+  page: { padding: 20, gap: 16, backgroundColor: colors.background, flexGrow: 1 },
+  heroCard: { backgroundColor: colors.brandDeep, borderRadius: radii.lg, padding: spacing.lg, gap: spacing.md },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  markWrap: { width: 40, height: 40, borderRadius: radii.md, backgroundColor: colors.surface, padding: 5, alignItems: "center", justifyContent: "center" },
+  mark: { width: 30, height: 30 },
+  heroTitle: { fontSize: 20, fontWeight: "700", color: colors.surface },
+  heroSub: { fontSize: 12, color: "#D8E9DE", marginTop: 2 },
+  stepper: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  stepPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radii.pill, backgroundColor: "rgba(255,255,255,0.14)" },
+  stepPillActive: { backgroundColor: colors.surface },
+  stepText: { fontSize: 12, fontWeight: "600", color: "#D8E9DE" },
+  stepTextActive: { color: colors.brandDeep },
+  surfaceCard: { backgroundColor: colors.surface, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, gap: 14 },
+  heading: { fontSize: 22, fontWeight: "700", color: colors.brandDeep },
+  emailLine: { fontSize: 14, fontWeight: "600", color: colors.brandDark },
+  copy: { fontSize: 15, color: colors.text },
+  statusBox: { fontSize: 14, color: colors.brandDeep, backgroundColor: colors.brandPale, borderRadius: radii.md, padding: 10 },
+  input: { backgroundColor: colors.background, minHeight: 48, borderColor: colors.border, borderWidth: 1, borderRadius: radii.md, padding: 12, color: colors.text, fontSize: 16 },
   group: { gap: 6 },
 });

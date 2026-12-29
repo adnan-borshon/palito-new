@@ -1,13 +1,11 @@
-import { Link } from "expo-router";
-import { Text, View } from "react-native";
+import { MobileWebCompanion } from "@/features/mobile-web-companion";
 
 export default function Finance() {
   return (
-    <View style={{ padding: 24, gap: 16 }}>
-      <Text>
-        Sign in on the Palito website to check financial services.
-      </Text>
-      <Link href="/identity">Sign-in help</Link>
-    </View>
+    <MobileWebCompanion
+      badge="Financial Services"
+      title="আর্থিক সেবা · Financial Services"
+      description="Sign in on the Palito website or mobile app to check livestock credit, collateral valuations, insurance policies, and claim reviews."
+    />
   );
 }

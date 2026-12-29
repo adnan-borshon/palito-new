@@ -246,6 +246,15 @@ export class FinanceController {
     return this.finance.handleWebhook(signature, d);
   }
 
+  @Post("payment-intents/:id/sandbox-complete")
+  @HttpCode(200)
+  sandboxCompletePaymentIntent(
+    @Req() r: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return this.finance.sandboxCompletePaymentIntent(r.principal, id);
+  }
+
   @Get("admin/ledger/reconciliation")
   reconcileLedger(@Req() r: AuthRequest) {
     return this.finance.reconcileLedger(r.principal);
