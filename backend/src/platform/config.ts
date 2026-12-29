@@ -43,9 +43,22 @@ const schema = z.object({
   WORKER_BATCH_SIZE: integer(25, 1, 100),
   EXTENSIONS_SANDBOX_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
   TELEMETRY_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
-  AI_ADVISORY_PROVIDER: z.enum(['disabled', 'openai']).default('disabled'),
+  AI_ADVISORY_PROVIDER: z.enum(['disabled', 'openai', 'gemini']).default('disabled'),
   OPENAI_API_KEY: z.string().regex(/^\S{16,512}$/).optional(),
   OPENAI_ADVISORY_MODEL: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{1,59}$/).optional(),
+  GEMINI_API_KEY: z.string().regex(/^\S{16,512}$/).optional(),
+  GEMINI_MODEL: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{1,59}$/).default('gemini-helium'),
+  AI_CHAT_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
+  OTP_EMAIL_PROVIDER: z.enum(['disabled', 'console', 'smtp']).default('disabled'),
+  OTP_SECRET_PEPPER: z.string().min(16).max(256).optional(),
+  SMTP_HOST: z.string().regex(/^[A-Za-z0-9.-]{1,253}$/).optional(),
+  SMTP_PORT: integer(465, 1, 65535),
+  SMTP_SECURE: z.enum(['true', 'false']).default('true').transform(value => value === 'true'),
+  SMTP_USER: z.string().min(1).max(254).optional(),
+  SMTP_PASS: z.string().min(1).max(512).optional(),
+  SMTP_FROM: z.string().min(3).max(254).optional(),
+  TELEGRAM_BOT_TOKEN: z.string().regex(/^[0-9]{6,15}:[A-Za-z0-9_-]{20,128}$/).optional(),
+  STAFF_FREE_MFA_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
   CONSULTATION_VIDEO_PROVIDER: z.enum(['disabled', 'livekit']).default('disabled'),
   LIVEKIT_URL: z.string().url().refine(raw => {
     const url = new URL(raw);
@@ -86,6 +99,29 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   if (config.AI_ADVISORY_PROVIDER === 'openai' &&
       (!config.OPENAI_API_KEY || !config.OPENAI_ADVISORY_MODEL || config.AUTH_MODE === 'disabled')) {
     throw new ConfigurationError('OpenAI advisory requires provider credentials, an approved model and authenticated accounts');
+  }
+  if (config.AI_ADVISORY_PROVIDER === 'gemini') {
+    if (!config.GEMINI_API_KEY || config.AUTH_MODE === 'disabled') {
+      throw new ConfigurationError('Gemini AI requires GEMINI_API_KEY and authenticated accounts');
+    }
+    if (/^gemini-(?:1\.5|2\.0|2\.5)-/i.test(config.GEMINI_MODEL)) {
+      throw new ConfigurationError('Deprecated Gemini model selected; use gemini-helium, gemini-3.5-flash-lite, or gemini-4-neon');
+    }
+  }
+  if (config.AI_CHAT_ENABLED && config.NODE_ENV === 'production' && config.AI_ADVISORY_PROVIDER === 'disabled') {
+    throw new ConfigurationError('Production AI chat requires an active AI provider (gemini)');
+  }
+  if (config.OTP_EMAIL_PROVIDER === 'console' && config.NODE_ENV === 'production') {
+    throw new ConfigurationError('Production forbids console OTP delivery; configure SMTP');
+  }
+  if (config.OTP_EMAIL_PROVIDER === 'smtp' &&
+      (!config.SMTP_HOST || !config.SMTP_USER || !config.SMTP_PASS || !config.SMTP_FROM)) {
+    throw new ConfigurationError('SMTP OTP delivery requires SMTP_HOST, SMTP_USER, SMTP_PASS and SMTP_FROM');
+  }
+  if (config.NODE_ENV === 'production' &&
+      (config.OTP_EMAIL_PROVIDER === 'smtp' || config.STAFF_FREE_MFA_ENABLED || !!config.TELEGRAM_BOT_TOKEN) &&
+      (!config.OTP_SECRET_PEPPER || config.OTP_SECRET_PEPPER.length < 32)) {
+    throw new ConfigurationError('Production OTP/TOTP requires OTP_SECRET_PEPPER of at least 32 characters');
   }
   if (config.CONSULTATION_VIDEO_PROVIDER === 'livekit' &&
       (!config.LIVEKIT_URL || !config.LIVEKIT_API_KEY || !config.LIVEKIT_API_SECRET || config.AUTH_MODE === 'disabled')) {

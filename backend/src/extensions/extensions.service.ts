@@ -42,7 +42,15 @@ import {
   sanitizeAiPrompt,
   validateTelemetryWindow,
 } from "./extensions-math.js";
-import { ADVISORY_CONSENT_VERSION, ADVISORY_TOPIC, advisoryView, advisoryViewSelect } from "./vet-advisory.js";
+import {
+  ADVISORY_CONSENT_VERSION,
+  GEMINI_ADVISORY_CONSENT_VERSION,
+  ADVISORY_TOPIC,
+  activeAdvisoryModel,
+  advisoryView,
+  advisoryViewSelect,
+  isLiveAdvisoryProvider,
+} from "./vet-advisory.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -183,7 +191,7 @@ export class ExtensionsService {
   ): Promise<T> {
     if (gate === "telemetry") this.telemetryProtocol();
     else if (gate === "sandbox") this.requireExtensionsEnabled();
-    else if (gate === "advisory" && this.config.AI_ADVISORY_PROVIDER !== "openai") throw new ServiceUnavailableException();
+    else if (gate === "advisory" && !isLiveAdvisoryProvider(this.config.AI_ADVISORY_PROVIDER)) throw new ServiceUnavailableException();
     if (!key || !/^[A-Za-z0-9_-]{8,100}$/.test(key)) {
       throw new BadRequestException("Valid Idempotency-Key header is required");
     }
@@ -922,7 +930,7 @@ export class ExtensionsService {
     key: string | undefined,
     d: AiRequestDto,
   ) {
-    if (this.config.AI_ADVISORY_PROVIDER === "openai") {
+    if (isLiveAdvisoryProvider(this.config.AI_ADVISORY_PROVIDER)) {
       return this.queueVetAdvisory(p, key, d);
     }
     return this.command(p, key, "ai.request", d, async (tx) => {
@@ -996,7 +1004,7 @@ export class ExtensionsService {
   }
 
   async listAiRequests(p: AccountPrincipal) {
-    if (this.config.AI_ADVISORY_PROVIDER === "openai") {
+    if (isLiveAdvisoryProvider(this.config.AI_ADVISORY_PROVIDER)) {
       const items = await this.db.prisma.vetAdvisoryRequest.findMany({
         where: { farmerId: p.userId, animal: { ownerId: p.userId } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -1015,9 +1023,12 @@ export class ExtensionsService {
   }
 
   private async queueVetAdvisory(p: AccountPrincipal, key: string | undefined, d: AiRequestDto) {
-    if (d.providerConsentVersion !== ADVISORY_CONSENT_VERSION || d.simulateOutage !== undefined) {
-      throw new BadRequestException("Review and accept the current OpenAI disclosure before submitting.");
+    const validConsents = [ADVISORY_CONSENT_VERSION, GEMINI_ADVISORY_CONSENT_VERSION];
+    if (!d.providerConsentVersion || !validConsents.includes(d.providerConsentVersion) || d.simulateOutage !== undefined) {
+      throw new BadRequestException("Review and accept the current AI advisory disclosure before submitting.");
     }
+    const modelId = activeAdvisoryModel(this.config);
+    if (!modelId) throw new ServiceUnavailableException();
     if (d.modality === "VOICE" && (!d.transcriptConfirmed || !d.transcriptText?.trim())) {
       throw new BadRequestException("Confirm the transcript before submitting.");
     }
@@ -1044,7 +1055,7 @@ export class ExtensionsService {
         data: {
           farmerId: p.userId, animalId: animal.id, observations, modality: d.modality,
           mediaFileId: d.mediaFileId, locale: d.locale ?? "bn",
-          consentVersion: ADVISORY_CONSENT_VERSION, modelId: this.config.OPENAI_ADVISORY_MODEL!,
+          consentVersion: d.providerConsentVersion!, modelId,
         },
         select: { id: true },
       });

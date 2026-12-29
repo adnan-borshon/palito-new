@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { DatabaseService } from '../platform/database.js';
 import { APP_CONFIG, type AppConfig } from '../platform/config.js';
 export const SESSION_COOKIE = '__Host-palito-session';
+export const SERVER_OTP_PREFIX = 'palito_otp.';
 const CSRF_COOKIE = '__Host-palito-csrf';
 export const fingerprint = (token: string) => createHash('sha256').update(token).digest('hex');
 export function cookieValue(request: Request, name: string): string | undefined {
@@ -25,16 +26,38 @@ export class Sessions {
     if (request.headers.origin !== this.config.WEB_ORIGIN || typeof header !== 'string' || !cookie || !/^[a-f0-9]{64}$/.test(cookie) || header.length !== cookie.length || !timingSafeEqual(Buffer.from(header), Buffer.from(cookie))) throw new ForbiddenException();
   }
   options() { return { httpOnly: true, secure: true, sameSite: 'strict' as const, path: '/' }; }
-  async save(firebaseCookie: string, uid: string, response: Response) {
+  async save(firebaseCookie: string, uid: string, response: Response, opts?: { mfaVerifiedAt?: Date }) {
     // Firebase can mint identical JWTs in one second. A per-exchange nonce makes
     // current-session revocation independent and prevents cookie reuse on login.
     const cookie = `${firebaseCookie}~${randomBytes(32).toString('hex')}`;
-    await this.db.prisma.webSession.create({ data: { tokenHash: fingerprint(cookie), firebaseUid: uid, expiresAt: new Date(Date.now() + 8 * 3600000) } });
+    await this.db.prisma.webSession.create({
+      data: {
+        tokenHash: fingerprint(cookie),
+        firebaseUid: uid,
+        sessionMode: 'FIREBASE',
+        mfaVerifiedAt: opts?.mfaVerifiedAt ?? null,
+        expiresAt: new Date(Date.now() + 8 * 3600000),
+      },
+    });
     response.cookie(SESSION_COOKIE, cookie, { ...this.options(), maxAge: 8 * 3600000 });
   }
-  async check(cookie: string, uid: string) {
+  async saveServerSession(uid: string, response: Response, opts?: { mfaVerifiedAt?: Date }) {
+    const cookie = `${SERVER_OTP_PREFIX}${randomBytes(32).toString('hex')}~${randomBytes(32).toString('hex')}`;
+    await this.db.prisma.webSession.create({
+      data: {
+        tokenHash: fingerprint(cookie),
+        firebaseUid: uid,
+        sessionMode: 'SERVER_OTP',
+        mfaVerifiedAt: opts?.mfaVerifiedAt ?? null,
+        expiresAt: new Date(Date.now() + 8 * 3600000),
+      },
+    });
+    response.cookie(SESSION_COOKIE, cookie, { ...this.options(), maxAge: 8 * 3600000 });
+  }
+  async check(cookie: string, uid?: string) {
     const record = await this.db.prisma.webSession.findUnique({ where: { tokenHash: fingerprint(cookie) } });
-    if (!record || record.firebaseUid !== uid || record.revokedAt || record.expiresAt.getTime() <= Date.now()) throw new UnauthorizedException();
+    if (!record || (uid !== undefined && record.firebaseUid !== uid) || record.revokedAt || record.expiresAt.getTime() <= Date.now()) throw new UnauthorizedException();
+    return record;
   }
   async clear(request: Request, response: Response) {
     const cookie = cookieValue(request, SESSION_COOKIE);

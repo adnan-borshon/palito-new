@@ -60,54 +60,50 @@ function FinanceSelectionModalInner({
   useEffect(() => {
     let active = true;
 
-    void fetch('/api/v1/animals?limit=50', {
-      credentials: 'same-origin',
-      cache: 'no-store',
-    })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
-      .then(async (page: { items?: CareAnimal[] }) => {
+    const load = async () => {
+      if (mode === 'policy') {
+        const res = await fetch('/api/v1/animals?limit=50', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        const page = (await res.json()) as { items?: CareAnimal[] };
         const activeAnimals = (page.items ?? []).filter(
           (a) => a.status === 'ACTIVE',
         );
-        if (mode === 'policy') {
-          if (active) {
-            setRows(activeAnimals.map((animal) => ({ animal, eligibility: null })));
-            setLoading(false);
-          }
-          return;
-        }
-        const enriched = await Promise.all(
-          activeAnimals.map(async (animal) => {
-            try {
-              const elRes = await fetch(
-                `/api/v1/animals/${animal.id}/collateral-eligibility`,
-                { credentials: 'same-origin', cache: 'no-store' },
-              );
-              const eligibility = elRes.ok
-                ? ((await elRes.json()) as FinanceEligibility)
-                : null;
-              return { animal, eligibility };
-            } catch {
-              return { animal, eligibility: null };
-            }
-          }),
-        );
         if (active) {
-          setRows(enriched);
+          setRows(activeAnimals.map((animal) => ({ animal, eligibility: null })));
           setLoading(false);
         }
-      })
-      .catch(() => {
-        if (!active) return;
-        setLoading(false);
-        setError(
-          t(
-            locale,
-            'পশুর তালিকা লোড করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
-            'Could not load your active animals. Please try again.',
-          ),
-        );
+        return;
+      }
+
+      // Single batch request replaces N+1 per-animal collateral-eligibility calls.
+      const res = await fetch('/api/v1/animals/collateral-eligibility?limit=50', {
+        credentials: 'same-origin',
+        cache: 'no-store',
       });
+      if (!res.ok) throw new Error(String(res.status));
+      const batch = (await res.json()) as {
+        items?: Array<{ animal: CareAnimal; eligibility: FinanceEligibility }>;
+      };
+      if (active) {
+        setRows(batch.items ?? []);
+        setLoading(false);
+      }
+    };
+
+    void load().catch(() => {
+      if (!active) return;
+      setLoading(false);
+      setError(
+        t(
+          locale,
+          'পশুর তালিকা লোড করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+          'Could not load your active animals. Please try again.',
+        ),
+      );
+    });
 
     return () => {
       active = false;

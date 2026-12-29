@@ -68,6 +68,7 @@ export const EXPECTED_MIGRATION_MANIFEST: readonly MigrationManifestEntry[] = Ob
   { id: '20261228002200_valuation_requests', sha256: '616dc2fe9ad5ad262b3a396ccfd502ca872150bd890e44ab8a7713656ff21862' },
   { id: '20261228002300_urgent_visits', sha256: 'c4dc90b95bcfc9d1dc1ae00fee73c7512134edc0a4cb87ff563cc21bb9e4e8f4' },
   { id: '20261228002400_support_requests', sha256: '47dbf4c893371bb7d132bc0f7e0ae9495d181e35974a8bbe9316206bcc4a9ce4' },
+  { id: '20261229002500_free_otp_and_gemini_chat', sha256: 'e48ebad486cab84d5fa08c36f427d9a784a6be9e2aca96e108625580f8104ea4' },
 ]);
 
 export const PILOT_OWNERS = Object.freeze({
@@ -169,7 +170,7 @@ export interface DeploymentPreflightReport {
     readonly financeSandboxEnabled: boolean;
     readonly paymentProvider: 'disabled' | 'sandbox';
     readonly extensionsSandboxEnabled: boolean;
-    readonly aiAdvisoryProvider: 'disabled' | 'openai';
+    readonly aiAdvisoryProvider: 'disabled' | 'openai' | 'gemini';
     readonly consultationVideoProvider: 'disabled' | 'livekit';
     readonly privateFileStorage: 'postgresql' | 's3';
     readonly telemetryEnabled: boolean;

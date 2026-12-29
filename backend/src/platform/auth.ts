@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { FirebaseIdentity } from '../identity/firebase.js';
 import { Accounts, type AccountPrincipal } from '../identity/accounts.js';
-import { Sessions, SESSION_COOKIE, cookieValue } from '../identity/sessions.js';
+import { Sessions, SESSION_COOKIE, SERVER_OTP_PREFIX, cookieValue } from '../identity/sessions.js';
 export const PUBLIC_ROUTE = Symbol('PUBLIC_ROUTE');
 export const Public = () => SetMetadata(PUBLIC_ROUTE, true);
 export interface Principal { userId: string; }
@@ -28,12 +28,23 @@ export class IdentityGuard implements CanActivate {
     if (hasCookie && !cookie) throw new UnauthorizedException();
     if (hasCookie && request.headers.authorization) throw new UnauthorizedException();
     if (cookie) {
-      if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) this.sessions.checkCsrf(request);
+      const isReadMethod = ['GET', 'HEAD', 'OPTIONS'].includes(request.method);
+      if (!isReadMethod) this.sessions.checkCsrf(request);
       const parts = cookie.split('~');
       if (parts.length !== 2 || !/^[a-f0-9]{64}$/.test(parts[1]!)) throw new UnauthorizedException();
-      const identity = await this.firebase.verify(parts[0]!, true);
-      await this.sessions.check(cookie, identity.uid);
-      request.principal = await this.accounts.principal(identity);
+      if (cookie.startsWith(SERVER_OTP_PREFIX)) {
+        const session = await this.sessions.check(cookie);
+        if (session.sessionMode !== 'SERVER_OTP') throw new UnauthorizedException();
+        request.principal = await this.accounts.principalFromServerSession(
+          session.firebaseUid,
+          session.createdAt,
+        );
+        return true;
+      }
+      const identity = await this.firebase.verify(parts[0]!, true, !isReadMethod);
+      const session = await this.sessions.check(cookie, identity.uid);
+      if (session.sessionMode !== 'FIREBASE') throw new UnauthorizedException();
+      request.principal = await this.accounts.principal(identity, session.mfaVerifiedAt);
       return true;
     }
     const match = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '');

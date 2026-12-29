@@ -824,6 +824,119 @@ export class FinanceService {
     });
   }
 
+  async batchCollateralEligibility(p: AccountPrincipal, q: PageDto) {
+    this.requireSandboxEnabled();
+    const limit = Math.min(Math.max(q.limit ?? 25, 1), 50);
+    return this.db.prisma.$transaction(async (tx) => {
+      const animals = await tx.animal.findMany({
+        where: { ownerId: p.userId, status: "ACTIVE" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: limit + 1,
+        ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+      });
+      const hasMore = animals.length > limit;
+      const page = hasMore ? animals.slice(0, limit) : animals;
+      const animalIds = page.map((a) => a.id);
+      if (!animalIds.length) {
+        return json({ items: [], nextCursor: null });
+      }
+      const now = new Date();
+      const [liveCollaterals, approvedValuations, projectReservations] =
+        await Promise.all([
+          tx.collateralReservation.findMany({
+            where: {
+              animalId: { in: animalIds },
+              status: { in: ["HELD", "ACTIVE"] },
+            },
+            select: { animalId: true },
+          }),
+          tx.valuation.findMany({
+            where: {
+              animalId: { in: animalIds },
+              ownerAtAssessmentId: p.userId,
+              status: "APPROVED",
+              expiresAt: { gt: now },
+            },
+            orderBy: [{ approvedAt: "desc" }, { version: "desc" }],
+          }),
+          tx.projectAnimal.findMany({
+            where: { animalId: { in: animalIds }, released: false },
+            select: { animalId: true },
+          }),
+        ]);
+      const collateralSet = new Set(liveCollaterals.map((c) => c.animalId));
+      const projectSet = new Set(projectReservations.map((r) => r.animalId));
+      const latestValuationByAnimal = new Map<
+        string,
+        (typeof approvedValuations)[number]
+      >();
+      for (const v of approvedValuations) {
+        if (!latestValuationByAnimal.has(v.animalId)) {
+          latestValuationByAnimal.set(v.animalId, v);
+        }
+      }
+      const items = page.map((animal) => {
+        const hasLiveCollateral = collateralSet.has(animal.id);
+        const reservedForProject = projectSet.has(animal.id);
+        const latestApproved = latestValuationByAnimal.get(animal.id) ?? null;
+        const eligible =
+          animal.status === "ACTIVE" &&
+          !hasLiveCollateral &&
+          !reservedForProject &&
+          !!latestApproved;
+        const reason =
+          animal.status !== "ACTIVE"
+            ? "ANIMAL_NOT_ACTIVE"
+            : reservedForProject
+              ? "ANIMAL_ALREADY_COMMITTED"
+              : hasLiveCollateral
+                ? "COLLATERAL_ALREADY_RESERVED"
+                : !latestApproved
+                  ? "NO_ACTIVE_APPROVED_VALUATION"
+                  : "ELIGIBLE";
+        return {
+          animal: {
+            id: animal.id,
+            farmId: animal.farmId,
+            name: animal.name,
+            tag: animal.tag,
+            species: animal.species,
+            breed: animal.breed,
+            status: animal.status,
+            weightKg: animal.weightKg.toString(),
+            estimateMinor: animal.estimateMinor.toString(),
+          },
+          eligibility: {
+            animalId: animal.id,
+            animalStatus: animal.status,
+            farmerEstimatedValueMinor: animal.estimateMinor.toString(),
+            eligible,
+            reason,
+            hasLiveCollateralReservation: hasLiveCollateral,
+            latestApprovedValuation: latestApproved
+              ? {
+                  id: latestApproved.id,
+                  version: latestApproved.version,
+                  organizationId: latestApproved.organizationId,
+                  assessedValueMinor: latestApproved.amountMinor.toString(),
+                  approvedValueMinor: latestApproved.amountMinor.toString(),
+                  maxLoanCap70Minor: maxLoanCap70(
+                    latestApproved.amountMinor,
+                  ).toString(),
+                  currency: latestApproved.currency,
+                  expiresAt: latestApproved.expiresAt,
+                }
+              : null,
+          },
+        };
+      });
+      return json({
+        items,
+        nextCursor: hasMore ? page[page.length - 1]!.id : null,
+      });
+    });
+  }
+
   async collateralEligibility(p: AccountPrincipal, animalId: string) {
     this.requireSandboxEnabled();
     return this.db.prisma.$transaction(async (tx) => {

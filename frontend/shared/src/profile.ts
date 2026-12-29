@@ -19,6 +19,11 @@ export interface Profile {
     extensionsSandbox?: boolean;
     educationalContent?: boolean;
     vetAdvisory?: boolean;
+    aiChat?: boolean;
+    aiProvider?: string;
+    emailOtp?: boolean;
+    telegramOtp?: boolean;
+    staffFreeMfa?: boolean;
     consultationVideo?: boolean;
     telemetry?: boolean;
   };

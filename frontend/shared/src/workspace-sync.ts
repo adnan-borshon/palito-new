@@ -1,6 +1,7 @@
 import type { CareTransport } from "./care.ts";
 
 export const WORKSPACE_SYNC_MS = 3_000;
+export const WORKSPACE_SYNC_IDLE_MS = 12_000;
 export const SYNC_PAUSED = "সংযোগ যাচাই হচ্ছে · Sync paused. Editing will resume when Palito reconnects.";
 const FULL_REFRESH_MS = 30_000;
 type Workspace = "care" | "finance" | "operations";
@@ -28,6 +29,7 @@ export class WorkspaceSync {
   private lastRefresh = 0;
   private retryAt = 0;
   private failures = 0;
+  private unchangedPolls = 0;
 
   private readonly transport: CareTransport;
 
@@ -35,10 +37,19 @@ export class WorkspaceSync {
     this.transport = transport;
   }
 
+  /** Adaptive delay: fast 3s polling while changes are active, 12s when idle. */
+  pollIntervalMs(activeTask = false): number {
+    if (activeTask || this.failures > 0 || this.unchangedPolls < 2) {
+      return WORKSPACE_SYNC_MS;
+    }
+    return WORKSPACE_SYNC_IDLE_MS;
+  }
+
   disconnect() {
     this.pending?.abort();
     this.pending = undefined;
     this.revision = undefined;
+    this.unchangedPolls = 0;
   }
 
   reset() {
@@ -47,6 +58,7 @@ export class WorkspaceSync {
     this.lastRefresh = 0;
     this.retryAt = 0;
     this.failures = 0;
+    this.unchangedPolls = 0;
   }
 
   async poll({ workspace, userId, refresh, clear, connection, force }: PollOptions) {
@@ -71,13 +83,17 @@ export class WorkspaceSync {
       this.retryAt = 0;
       // Read the revision before reloading. A commit while loading must still
       // be seen by the next poll. The first poll always establishes a baseline.
-      if (force || result.revision !== this.revision || Date.now() - this.lastRefresh >= FULL_REFRESH_MS) {
+      const revisionChanged = result.revision !== this.revision;
+      if (force || revisionChanged || Date.now() - this.lastRefresh >= FULL_REFRESH_MS) {
+        this.unchangedPolls = 0;
         clearTimeout(timeout);
         const refreshed = await refresh();
         if (refreshed && this.pending === pending) {
           this.revision = result.revision;
           this.lastRefresh = Date.now();
         }
+      } else {
+        this.unchangedPolls = Math.min(10, this.unchangedPolls + 1);
       }
     } catch (error) {
       if (this.pending !== pending) return;
@@ -87,6 +103,7 @@ export class WorkspaceSync {
         return;
       }
       this.revision = undefined;
+      this.unchangedPolls = 0;
       connection?.(true);
       this.failures++;
       const delay = status === 429 ? 30_000 : Math.min(15_000, WORKSPACE_SYNC_MS * 2 ** (this.failures - 1));

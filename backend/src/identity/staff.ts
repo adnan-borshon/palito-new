@@ -8,7 +8,8 @@ import { recent } from './firebase.js';
 
 export function staffIdentity(identity: DecodedIdToken) {
   recent(identity);
-  if (!identity.email_verified || !identity.email || identity.firebase.sign_in_provider !== 'password' || identity.firebase.sign_in_second_factor !== 'phone') throw new ForbiddenException();
+  const validMfa = identity.firebase.sign_in_second_factor === 'phone' || identity.firebase.sign_in_second_factor === 'totp';
+  if (!identity.email_verified || !identity.email || identity.firebase.sign_in_provider !== 'password' || !validMfa) throw new ForbiddenException();
 }
 export function administrator(principal: AccountPrincipal) {
   if (!principal.memberships.some(m => m.role === 'ADMIN')) throw new ForbiddenException();

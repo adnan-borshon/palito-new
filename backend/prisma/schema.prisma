@@ -134,6 +134,10 @@ model User {
   educationalContentsPublished EducationalContent[] @relation("ContentPublisher")
   exportJobs ExportJob[]
   extensionCommands ExtensionCommand[]
+  otpChallenges OtpChallenge[]
+  staffTotpFactor StaffTotpFactor?
+  aiChatThreads AiChatThread[]
+  aiChatMessages AiChatMessage[]
 
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tokensRevokedAfter DateTime? @map("tokens_revoked_after") @db.Timestamptz(3)
@@ -261,6 +265,7 @@ model FarmMembership {
 }
 
 model Animal {
+  aiChatThreads AiChatThread[]
   valuationRequests ValuationRequest[]
   calf Calf? @relation("CalfAnimal")
   offspring Calf[] @relation("CalfMother")
@@ -487,6 +492,8 @@ model WebSession {
   tokenHash String @id @map("token_hash") @db.Char(64)
   firebaseUid String @map("firebase_uid") @db.VarChar(128)
   user User @relation(fields: [firebaseUid], references: [firebaseUid], onDelete: Restrict, onUpdate: NoAction)
+  sessionMode String @default("FIREBASE") @map("session_mode") @db.VarChar(20)
+  mfaVerifiedAt DateTime? @map("mfa_verified_at") @db.Timestamptz(3)
   expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
   revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -578,6 +585,7 @@ model CareGrant {
   @@schema("palito")
 }
 model PrivateFile {
+  aiChatMessages AiChatMessage[]
   projects Project[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   animalId String @map("animal_id") @db.Uuid
@@ -1712,5 +1720,72 @@ model FarmerActivation {
   approver User? @relation("ActivationApprover", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
   @@index([createdAt(sort: Desc), id(sort: Desc)], map: "farmer_activations_history")
   @@map("farmer_activations")
+  @@schema("palito")
+}
+
+model OtpChallenge {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channel String @db.VarChar(16)
+  purpose String @db.VarChar(32)
+  target String @db.VarChar(254)
+  userId String? @map("user_id") @db.Uuid
+  codeHash String @map("code_hash") @db.Char(64)
+  attemptCount Int @default(0) @map("attempt_count")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user User? @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@index([channel, purpose, target, createdAt(sort: Desc)], map: "otp_challenges_lookup_idx")
+  @@map("otp_challenges")
+  @@schema("palito")
+}
+
+model StaffTotpFactor {
+  userId String @id @map("user_id") @db.Uuid
+  secretEncrypted String @map("secret_encrypted")
+  status String @default("PENDING") @db.VarChar(16)
+  lastUsedStep BigInt? @map("last_used_step")
+  verifiedAt DateTime? @map("verified_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@map("staff_totp_factors")
+  @@schema("palito")
+}
+
+model AiChatThread {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  animalId String? @map("animal_id") @db.Uuid
+  roleContext String @map("role_context") @db.VarChar(24)
+  locale String @default("bn") @db.VarChar(2)
+  title String @db.VarChar(160)
+  lastInteractionId String? @map("last_interaction_id") @db.VarChar(256)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  animal Animal? @relation(fields: [animalId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  messages AiChatMessage[]
+  @@index([ownerId, updatedAt(sort: Desc), id(sort: Desc)], map: "ai_chat_threads_owner_idx")
+  @@map("ai_chat_threads")
+  @@schema("palito")
+}
+
+model AiChatMessage {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  threadId String @map("thread_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  sender String @db.VarChar(16)
+  content String @db.VarChar(4000)
+  urgency String? @db.VarChar(24)
+  mediaFileId String? @map("media_file_id") @db.Uuid
+  model String? @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  thread AiChatThread @relation(fields: [threadId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  mediaFile PrivateFile? @relation(fields: [mediaFileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@index([threadId, createdAt(sort: Asc), id(sort: Asc)], map: "ai_chat_messages_thread_idx")
+  @@index([ownerId, sender, createdAt(sort: Desc)], map: "ai_chat_messages_quota_idx")
+  @@map("ai_chat_messages")
   @@schema("palito")
 }

@@ -5,7 +5,15 @@ import { APP_CONFIG, pushEnabled, type AppConfig } from "../platform/config.js";
 import { DatabaseService } from "../platform/database.js";
 import { APP_LOGGER } from "../platform/logger.js";
 import { PRIVATE_FILE_STORE_TOPIC, PrivateFileStorage } from "../platform/private-file-storage.js";
-import { ADVISORY_QUEUE_MS, ADVISORY_TIMEOUT_MS, ADVISORY_TOPIC, finishAdvisory, requestAdvisory } from "../extensions/vet-advisory.js";
+import {
+  ADVISORY_QUEUE_MS,
+  ADVISORY_TIMEOUT_MS,
+  ADVISORY_TOPIC,
+  activeAdvisoryModel,
+  finishAdvisory,
+  isLiveAdvisoryProvider,
+  requestAdvisory,
+} from "../extensions/vet-advisory.js";
 import { closeIneligibleVideoRooms, revokeVideoRoom, VIDEO_ROOM_CLOSED } from "../care/consultation-video.js";
 import { ExpoPushDelivery } from "./expo-push.js";
 import {
@@ -548,7 +556,8 @@ export class OutboxWorkerService implements OnApplicationShutdown {
   }
 
   private async deliverAdvisory(item: { id: string; aggregateId: string }, workerId: string) {
-    if (this.config.AI_ADVISORY_PROVIDER !== "openai") return null;
+    if (!isLiveAdvisoryProvider(this.config.AI_ADVISORY_PROVIDER)) return null;
+    const expectedModel = activeAdvisoryModel(this.config);
     const request = await this.db.prisma.vetAdvisoryRequest.findUnique({
       where: { id: item.aggregateId },
       include: {
@@ -560,7 +569,8 @@ export class OutboxWorkerService implements OnApplicationShutdown {
     if (!request?.observations || request.status !== "QUEUED" ||
       request.farmer.status !== "ACTIVE" || request.animal.status !== "ACTIVE" ||
       request.farmerId !== request.animal.ownerId ||
-      request.modelId !== this.config.OPENAI_ADVISORY_MODEL ||
+      !expectedModel ||
+      request.modelId !== expectedModel ||
       Date.now() - request.createdAt.getTime() >= ADVISORY_QUEUE_MS) return null;
     const file = request.mediaFile;
     let photo: { bytes: Uint8Array; contentType: string } | undefined;

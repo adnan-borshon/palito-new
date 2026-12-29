@@ -53,7 +53,12 @@ export class IdentityController {
       appointmentBooking: c.HEALTHCARE_NO_CHARGE_PILOT,
       extensionsSandbox: c.EXTENSIONS_SANDBOX_ENABLED,
       educationalContent: true,
-      vetAdvisory: c.AI_ADVISORY_PROVIDER === 'openai',
+      vetAdvisory: c.AI_ADVISORY_PROVIDER === 'openai' || c.AI_ADVISORY_PROVIDER === 'gemini',
+      aiChat: c.AI_CHAT_ENABLED,
+      aiProvider: c.AI_ADVISORY_PROVIDER,
+      emailOtp: c.OTP_EMAIL_PROVIDER !== 'disabled',
+      telegramOtp: !!c.TELEGRAM_BOT_TOKEN,
+      staffFreeMfa: c.STAFF_FREE_MFA_ENABLED,
       consultationVideo: c.CONSULTATION_VIDEO_PROVIDER === 'livekit',
       telemetry: c.TELEMETRY_ENABLED,
     } }; }

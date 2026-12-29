@@ -13,20 +13,58 @@ export function profileTag(row: { id: string; displayName: string; locale: strin
 @Injectable()
 export class Accounts {
   constructor(private readonly db: DatabaseService) {}
-  async principal(identity: DecodedIdToken) {
+  async principal(identity: DecodedIdToken, sessionMfaVerifiedAt?: Date | null) {
     const user = await this.db.prisma.user.findUnique({ where: { firebaseUid: identity.uid }, include: { memberships: { where: { status: 'ACTIVE', organization: { status: 'ACTIVE' } }, orderBy: { id: 'asc' }, take: 100 }, vetCredential: true, _count: { select: { memberships: true } } } });
     if (!user || user.status !== 'ACTIVE') throw new ForbiddenException();
     if(user.tokensRevokedAfter && identity.auth_time*1000<=user.tokensRevokedAfter.getTime())throw new UnauthorizedException();
     // Memberships are read from PostgreSQL every time; custom claims never grant a role.
-    const privileged = identity.firebase.sign_in_provider === 'password' && identity.email_verified === true && identity.firebase.sign_in_second_factor === 'phone' && Date.now() / 1000 - identity.auth_time <= 300;
+    const firebaseMfa =
+      (identity.firebase.sign_in_second_factor === 'phone' || identity.firebase.sign_in_second_factor === 'totp') &&
+      Date.now() / 1000 - identity.auth_time <= 300;
+    const serverMfa =
+      !!sessionMfaVerifiedAt &&
+      Date.now() - sessionMfaVerifiedAt.getTime() <= 8 * 3600_000;
+    const privileged =
+      identity.firebase.sign_in_provider === 'password' &&
+      identity.email_verified === true &&
+      (firebaseMfa || serverMfa);
     const memberships = privileged ? user.memberships.filter(m => m.role !== 'VET' || user.vetCredential?.status === 'VERIFIED').map(m => ({ id: m.id, organizationId: m.organizationId, role: m.role })) : [];
-    const canRename = !!user.phoneE164 && !user.emailNormalized && !user.vetCredential && user._count.memberships === 0;
+    const membershipCount = user._count?.memberships ?? user.memberships.length;
+    const canRename = (!!user.phoneE164 || !!user.emailNormalized) && !user.vetCredential && membershipCount === 0;
     return {
       userId: user.id, displayName: user.displayName, locale: user.locale,
       profileTag: profileTag(user), status: user.status, memberships,
       capabilities: ['profile:read', ...(canRename ? ['profile:rename'] : []),
         ...(memberships.some(m => m.role === 'ADMIN') ? ['identity:admin'] : [])],
       firebaseUid: identity.uid,
+    };
+  }
+  async principalFromServerSession(firebaseUid: string, sessionCreatedAt: Date) {
+    const user = await this.db.prisma.user.findUnique({
+      where: { firebaseUid },
+      include: {
+        memberships: { where: { status: 'ACTIVE', organization: { status: 'ACTIVE' } }, orderBy: { id: 'asc' }, take: 100 },
+        vetCredential: true,
+        _count: { select: { memberships: true } },
+      },
+    });
+    if (!user || user.status !== 'ACTIVE') throw new ForbiddenException();
+    if (user.tokensRevokedAfter && sessionCreatedAt.getTime() <= user.tokensRevokedAfter.getTime()) {
+      throw new UnauthorizedException();
+    }
+    // Server OTP sessions are strictly non-privileged farmer sessions (staff must use password + MFA).
+    const membershipCount = user._count?.memberships ?? user.memberships.length;
+    if (membershipCount > 0 || user.vetCredential) throw new ForbiddenException();
+    const canRename = !!user.phoneE164 || !!user.emailNormalized;
+    return {
+      userId: user.id,
+      displayName: user.displayName,
+      locale: user.locale,
+      profileTag: profileTag(user),
+      status: user.status,
+      memberships: [] as { id: string; organizationId: string; role: 'ADMIN' | 'BANK_STAFF' | 'INSURER_STAFF' | 'VET' }[],
+      capabilities: ['profile:read', ...(canRename ? ['profile:rename'] : [])],
+      firebaseUid,
     };
   }
   async stepUp(identity: DecodedIdToken) {

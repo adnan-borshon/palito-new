@@ -402,6 +402,7 @@ export class CareWorkspace {
   protected get syncWorkspace(): "care" | "operations" { return "care"; }
   private keys = new Map<string, string>();
   private identity: string | null = null;
+  private inFlightMe: { epoch: number; promise: Promise<CareProfile> } | null = null;
   private section: CareSection = "home";
   private returnTo: () => Promise<void> = () => this.home();
   private readonly transport: CareTransport;
@@ -430,9 +431,20 @@ export class CareWorkspace {
     this.revisions.reset();
     this.liveList = null;
     this.identity = null;
+    this.inFlightMe = null;
     this.keys.clear();
     this.returnTo = () => this.home();
     this.emit(careInitialView(this.inboxOnly));
+  }
+  private fetchProfile(epoch: number): Promise<CareProfile> {
+    if (this.inFlightMe && this.inFlightMe.epoch === epoch) {
+      return this.inFlightMe.promise;
+    }
+    const promise = this.transport<CareProfile>("/me").finally(() => {
+      if (this.inFlightMe?.promise === promise) this.inFlightMe = null;
+    });
+    this.inFlightMe = { epoch, promise };
+    return promise;
   }
   protected async authenticated<T>(
     work: (send: CareTransport, profile: CareProfile) => Promise<T>,
@@ -449,12 +461,14 @@ export class CareWorkspace {
       if (epoch !== this.generation) throw new CareFailure(401);
       return result;
     };
-    const before = await send<CareProfile>("/me");
+    const before = await this.fetchProfile(epoch);
+    if (epoch !== this.generation) throw new CareFailure(401);
     if (expected && before.userId !== expected) throw new CareFailure(401);
     this.identity = before.userId;
     const result = await work(send, before);
-    const after = await send<CareProfile>("/me");
-    if (after.userId !== before.userId) throw new CareFailure(401);
+    if (epoch !== this.generation) throw new CareFailure(401);
+    const after = await this.fetchProfile(epoch);
+    if (epoch !== this.generation || after.userId !== before.userId) throw new CareFailure(401);
     if (
       before.memberships.some(
         (member) =>
@@ -582,6 +596,9 @@ export class CareWorkspace {
     if (!this.view.profile || this.view.videoCall) return;
     this.revisions.disconnect();
     this.emit({ paused: true });
+  }
+  syncIntervalMs(): number {
+    return this.revisions.pollIntervalMs(this.liveList?.timeSensitive === true);
   }
   sync(force = false) {
     const userId = this.view.profile?.userId;

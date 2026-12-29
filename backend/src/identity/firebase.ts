@@ -13,6 +13,9 @@ export function recent(token: DecodedIdToken): void {
 @Injectable()
 export class FirebaseIdentity {
   private readonly auth?: Auth;
+  private readonly revocationVerifiedAt = new Map<string, number>();
+  private static readonly REVOCATION_CACHE_MS = 60_000;
+
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {
     if (config.AUTH_MODE === 'disabled') return;
     const name = `palito-${config.FIREBASE_PROJECT_ID}`;
@@ -20,11 +23,18 @@ export class FirebaseIdentity {
     this.auth = getAuth(app);
   }
   private enabled(): Auth { if (!this.auth) throw new UnauthorizedException(); return this.auth; }
-  async verify(token: string, session = false): Promise<DecodedIdToken> {
+  async verify(token: string, session = false, checkRevoked = true): Promise<DecodedIdToken> {
     if (token.length > 12000) throw new UnauthorizedException();
     try {
       const auth = this.enabled();
-      const decoded = session ? await auth.verifySessionCookie(token, true) : await auth.verifyIdToken(token, true);
+      let decoded = session ? await auth.verifySessionCookie(token, checkRevoked) : await auth.verifyIdToken(token, checkRevoked);
+      if (!checkRevoked && this.config.AUTH_MODE === 'firebase') {
+        const lastChecked = this.revocationVerifiedAt.get(decoded.uid) ?? 0;
+        if (Date.now() - lastChecked >= FirebaseIdentity.REVOCATION_CACHE_MS) {
+          decoded = session ? await auth.verifySessionCookie(token, true) : await auth.verifyIdToken(token, true);
+          this.revocationVerifiedAt.set(decoded.uid, Date.now());
+        }
+      }
       // Firebase session cookies use a different issuer; Admin SDK checks their signature/audience.
       if (session) {
         if (decoded.aud !== this.config.FIREBASE_PROJECT_ID || decoded.iss !== `https://session.firebase.google.com/${this.config.FIREBASE_PROJECT_ID}`) throw new UnauthorizedException();
@@ -34,5 +44,29 @@ export class FirebaseIdentity {
     } catch { throw new UnauthorizedException(); }
   }
   async cookie(token: string): Promise<string> { return this.enabled().createSessionCookie(token, { expiresIn: 8 * 60 * 60 * 1000 }); }
-  async revoke(uid: string): Promise<void> { await this.enabled().revokeRefreshTokens(uid); }
+  async revoke(uid: string): Promise<void> {
+    this.revocationVerifiedAt.delete(uid);
+    await this.enabled().revokeRefreshTokens(uid);
+  }
+  isEnabled(): boolean { return !!this.auth; }
+  async getOrCreateEmailUser(email: string, displayName?: string): Promise<{ uid: string; email: string }> {
+    const auth = this.enabled();
+    const normalized = email.trim().toLowerCase();
+    try {
+      const existing = await auth.getUserByEmail(normalized);
+      if (!existing.emailVerified) {
+        await auth.updateUser(existing.uid, { emailVerified: true });
+      }
+      return { uid: existing.uid, email: existing.email ?? normalized };
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code !== 'auth/user-not-found') throw new UnauthorizedException();
+      const created = await auth.createUser({
+        email: normalized,
+        emailVerified: true,
+        ...(displayName ? { displayName: displayName.trim().slice(0, 120) } : {}),
+      });
+      return { uid: created.uid, email: created.email ?? normalized };
+    }
+  }
 }

@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   resolveDefaultWorkspaceHref,
   workspaceLinks,
@@ -17,6 +17,7 @@ import {
 } from '@palito/shared/workspace-presentation';
 import { normalizeLocale, t } from '@palito/shared/i18n';
 import { Badge, WebIcon, type IconName } from '@/components/ui';
+import { AiAssistantDrawer } from './ai-assistant-drawer';
 import {
   PersistentShellProvider,
   useWorkspaceSession,
@@ -42,6 +43,8 @@ export function PersistentWorkspaceShell({
   const locale = profile ? normalizeLocale(profile.locale) : session.locale;
   const paused = session.paused;
   const shellBusy = session.shellBusy;
+  const [aiOpen, setAiOpen] = useState(false);
+  const aiEnabled = !!session.profile?.features?.aiChat;
 
   const links = workspaceLinks(profile);
   const admin = profile?.memberships.some((member) => member.role === 'ADMIN');
@@ -102,9 +105,20 @@ export function PersistentWorkspaceShell({
                 </div>
               </Link>
 
-              {/* Mobile Quick Controls: Profile + Language + Sign Out */}
+              {/* Mobile Quick Controls: AI + Profile + Language + Sign Out */}
               {profile && (
                 <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+                  {aiEnabled && (
+                    <button
+                      type="button"
+                      aria-label={t(locale, 'এআই সহায়ক', 'AI Assistant')}
+                      disabled={shellBusy || paused}
+                      onClick={() => setAiOpen(true)}
+                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] border border-[#15803D] bg-[#EBF4EE] px-2 text-xs font-bold text-[#0F602D] cursor-pointer disabled:opacity-50"
+                    >
+                      <WebIcon name="stethoscope" className="h-4 w-4 shrink-0" />
+                    </button>
+                  )}
                   <Link
                     href="/profile"
                     aria-label={t(locale, 'আমার প্রোফাইল', 'My profile')}
@@ -319,6 +333,17 @@ export function PersistentWorkspaceShell({
               </div>
             </div>
             <div className="flex items-center gap-2.5 shrink-0">
+              {profile && aiEnabled && (
+                <button
+                  type="button"
+                  disabled={shellBusy || paused}
+                  onClick={() => setAiOpen(true)}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#15803D] bg-[#EBF4EE] px-3.5 text-xs font-bold text-[#0F602D] hover:bg-[#DCFCE7] cursor-pointer transition-colors disabled:opacity-50"
+                >
+                  <WebIcon name="stethoscope" className="w-4 h-4 shrink-0 text-[#15803D]" />
+                  <span>{t(locale, 'এআই সহায়ক', 'AI Assistant')}</span>
+                </button>
+              )}
               <Badge tone={paused ? 'warning' : 'success'}>
                 <WebIcon
                   name={paused ? 'alert' : 'activity'}
@@ -384,6 +409,13 @@ export function PersistentWorkspaceShell({
           </main>
         </div>
       </div>
+
+      <AiAssistantDrawer
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+        profile={session.profile}
+        locale={locale}
+      />
     </PersistentShellProvider>
   );
 }

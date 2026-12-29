@@ -4,7 +4,6 @@ import Image from 'next/image';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   CareWorkspace,
-  WORKSPACE_SYNC_MS,
   SYNC_PAUSED,
   careDisplayGroups,
   careInitialView,
@@ -118,17 +117,33 @@ export function CareDashboard({
   const [vetTab, setVetTab] = useState<VetActiveTab>('home');
 
   useEffect(() => {
+    let active = true;
+    let timer: number | undefined;
+    const schedule = () => {
+      if (!active) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!active) return;
+        if (document.visibilityState === 'visible') {
+          void Promise.resolve(workspace.sync()).finally(schedule);
+        } else {
+          schedule();
+        }
+      }, workspace.syncIntervalMs());
+    };
     const load = () => {
       if (document.visibilityState === 'visible' && !workspace.view.videoCall)
         void workspace.act(() => workspace.home());
     };
     const refresh = () => {
-      if (document.visibilityState === 'visible') void workspace.sync();
+      if (document.visibilityState === 'visible') {
+        void Promise.resolve(workspace.sync()).finally(schedule);
+      }
     };
     const offline = () => workspace.disconnect();
     const reconnect = () => {
       if (document.visibilityState !== 'visible') return;
-      if (workspace.view.profile) void workspace.sync(true);
+      if (workspace.view.profile) void Promise.resolve(workspace.sync(true)).finally(schedule);
       else load();
     };
     const clear = () => workspace.clear();
@@ -142,16 +157,17 @@ export function CareDashboard({
     window.addEventListener('focus', refresh);
     window.addEventListener('offline', offline);
     window.addEventListener('online', reconnect);
-    const interval = window.setInterval(refresh, WORKSPACE_SYNC_MS);
     load();
+    schedule();
     return () => {
+      active = false;
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', clear);
       window.removeEventListener('pageshow', load);
       window.removeEventListener('focus', refresh);
       window.removeEventListener('offline', offline);
       window.removeEventListener('online', reconnect);
-      window.clearInterval(interval);
+      window.clearTimeout(timer);
       clear();
     };
   }, [workspace]);

@@ -30,6 +30,16 @@ export default function IdentityPage() {
   const session = useWorkspaceSession();
   const locale = session.locale;
 
+  const [authChannel, setAuthChannel] = useState<'phone' | 'email'>('phone');
+  const [authMethods, setAuthMethods] = useState<{
+    phoneOtp: boolean;
+    emailOtp: boolean;
+    emailOtpConsoleDev?: boolean;
+  }>({ phoneOtp: true, emailOtp: false });
+  const [email, setEmail] = useState('');
+  const [emailChallengeId, setEmailChallengeId] = useState('');
+  const [emailNeedsName, setEmailNeedsName] = useState(false);
+
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [mode, setMode] = useState<'login' | 'signup' | 'activate'>('login');
@@ -51,8 +61,26 @@ export default function IdentityPage() {
   const verificationInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (sentPhone && !busy) verificationInput.current?.focus();
-  }, [sentPhone, busy]);
+    let active = true;
+    void fetch('/api/v1/auth/methods', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setAuthMethods({
+          phoneOtp: data.phoneOtp !== false,
+          emailOtp: data.emailOtp === true,
+          emailOtpConsoleDev: data.emailOtpConsoleDev === true,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if ((sentPhone || emailChallengeId) && !busy) verificationInput.current?.focus();
+  }, [sentPhone, emailChallengeId, busy]);
 
   useEffect(() => {
     if (!resendAt) return;
@@ -235,6 +263,93 @@ export default function IdentityPage() {
     }
   }
 
+  async function sendEmailOtp() {
+    if (resendAt > Date.now()) return;
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setMessage(
+        t(
+          locale,
+          'সঠিক ইমেইল ঠিকানা লিখুন।',
+          'Enter a valid email address.',
+        ),
+      );
+      return;
+    }
+    const token = await csrf();
+    const res = (await api('/auth/email-otp/request', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': token,
+      },
+      body: JSON.stringify({ email: cleanEmail, locale }),
+    })) as {
+      challengeId: string;
+      requiresRegistration: boolean;
+      cooldownSeconds: number;
+    };
+    setEmail(cleanEmail);
+    setEmailChallengeId(res.challengeId);
+    setEmailNeedsName(res.requiresRegistration || mode === 'signup');
+    setResendAt(Date.now() + (res.cooldownSeconds || 60) * 1000);
+    setCode('');
+    setMessage(
+      t(
+        locale,
+        `${cleanEmail} ঠিকানায় ৬-অঙ্কের যাচাইকরণ কোড পাঠানো হয়েছে।`,
+        `A 6-digit verification code was sent to ${cleanEmail}.`,
+      ),
+    );
+  }
+
+  async function verifyEmailOtp() {
+    if (!emailChallengeId) return;
+    if (!/^\d{6}$/.test(code)) {
+      setMessage(localizeText(invalidFarmerCode, locale));
+      return;
+    }
+    if (emailNeedsName && !name.trim()) {
+      setMessage(
+        t(locale, 'আপনার পূর্ণ নাম লিখুন।', 'Please enter your display name.'),
+      );
+      return;
+    }
+    const token = await csrf();
+    await api('/auth/email-otp/verify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': token,
+      },
+      body: JSON.stringify({
+        challengeId: emailChallengeId,
+        email: email.trim().toLowerCase(),
+        code,
+        ...(name.trim() ? { displayName: name.trim() } : {}),
+        locale,
+      }),
+    });
+    const me = (await api('/me')) as Profile;
+    session.setProfile(me);
+    setEmailChallengeId('');
+    setCode('');
+    setResendAt(0);
+    router.replace(resolveDefaultWorkspaceHref(me));
+  }
+
+  function selectChannel(next: 'phone' | 'email') {
+    captcha.current?.clear();
+    captcha.current = null;
+    setConfirmation(null);
+    setSentPhone('');
+    setEmailChallengeId('');
+    setEmailNeedsName(false);
+    setCode('');
+    setMessage('');
+    setAuthChannel(next);
+  }
+
   function selectMode(next: typeof mode) {
     captcha.current?.clear();
     captcha.current = null;
@@ -242,6 +357,8 @@ export default function IdentityPage() {
     if (next !== mode) setActivationCode('');
     setMode(next);
     setSentPhone('');
+    setEmailChallengeId('');
+    setEmailNeedsName(next === 'signup');
     setCode('');
     setMessage('');
   }
@@ -332,6 +449,179 @@ export default function IdentityPage() {
             </button>
           )}
 
+          {authMethods.emailOtp && !sentPhone && !emailChallengeId && (
+            <div
+              className="grid grid-cols-2 gap-1.5 rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-1.5"
+              role="group"
+              aria-label={t(locale, 'যাচাইকরণ মাধ্যম', 'Verification channel')}
+            >
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={authChannel === 'phone'}
+                onClick={() => selectChannel('phone')}
+                className={
+                  authChannel === 'phone'
+                    ? '!bg-[#15803D] !text-white !border-[#15803D]'
+                    : '!bg-white !text-[#1F2937]'
+                }
+              >
+                {t(locale, 'মোবাইল ওটিপি (+৮৮০)', 'Phone OTP (+880)')}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={authChannel === 'email'}
+                onClick={() => selectChannel('email')}
+                className={
+                  authChannel === 'email'
+                    ? '!bg-[#15803D] !text-white !border-[#15803D]'
+                    : '!bg-white !text-[#1F2937]'
+                }
+              >
+                {t(locale, 'ইমেইল ওটিপি (বিনামূল্যে)', 'Email OTP (Free)')}
+              </button>
+            </div>
+          )}
+
+          {authChannel === 'email' ? (
+            <form
+              method="POST"
+              className="space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void act(emailChallengeId ? verifyEmailOtp : sendEmailOtp);
+              }}
+            >
+              {!emailChallengeId ? (
+                <>
+                  <label className="block">
+                    {t(locale, 'ইমেইল ঠিকানা', 'Email address')}
+                    <input
+                      name="email"
+                      type="email"
+                      disabled={busy}
+                      required
+                      maxLength={254}
+                      placeholder="farmer@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="email"
+                    />
+                  </label>
+                  <p className="text-xs text-[#64748B]">
+                    {authMethods.emailOtpConsoleDev
+                      ? t(
+                          locale,
+                          'ডেভেলপমেন্ট কনসোল মোড: ৬-অঙ্কের কোড ব্যাকএন্ড টার্মিনালে দেখা যাবে।',
+                          'Local console mode: your 6-digit OTP prints in the backend terminal.',
+                        )
+                      : t(
+                          locale,
+                          'আপনার ইমেইলে একটি ৬-অঙ্কের বিনামূল্যে যাচাইকরণ কোড পাঠানো হবে (৫ মিনিট মেয়াদ)।',
+                          'A free 6-digit verification code will be emailed to you (valid for 5 minutes).',
+                        )}
+                  </p>
+                  <button
+                    type="submit"
+                    className="identity-primary"
+                    disabled={busy || !!resendAt || !email.trim()}
+                  >
+                    {t(locale, 'ইমেইলে কোড পাঠান', 'Send Email OTP')}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/60 px-4 py-3 text-sm font-semibold text-[#0F602D]">
+                    {t(
+                      locale,
+                      `${email} ঠিকানায় ৬-অঙ্কের কোড পাঠানো হয়েছে`,
+                      `6-digit code sent to ${email}`,
+                    )}
+                  </div>
+                  {emailNeedsName && (
+                    <label className="block">
+                      {t(locale, 'আপনার নাম (নতুন অ্যাকাউন্ট)', 'Your full name (new account)')}
+                      <input
+                        name="displayName"
+                        disabled={busy}
+                        required
+                        maxLength={120}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        autoComplete="name"
+                      />
+                    </label>
+                  )}
+                  <div className="space-y-1">
+                    <label htmlFor="email-otp-code" className="block">
+                      {t(locale, '৬-অঙ্কের যাচাইকরণ কোড', '6-digit verification code')}
+                    </label>
+                    <p id="email-otp-hint" className="text-xs text-[#64748B]">
+                      {t(
+                        locale,
+                        'ইমেইলে প্রাপ্ত ৬ সংখ্যার কোডটি নিচে লিখুন।',
+                        'Enter the 6-digit numeric code from your email.',
+                      )}
+                    </p>
+                    <input
+                      id="email-otp-code"
+                      ref={verificationInput}
+                      name="verificationCode"
+                      type="text"
+                      disabled={busy}
+                      inputMode="numeric"
+                      pattern="\d{6}"
+                      maxLength={6}
+                      required
+                      aria-describedby="email-otp-hint"
+                      className="font-mono text-base tracking-[0.25em]"
+                      value={code}
+                      onChange={(e) => setCode(asciiDigits(e.target.value))}
+                      autoComplete="one-time-code"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2.5">
+                    <button
+                      type="submit"
+                      className="identity-primary"
+                      disabled={busy || code.length !== 6}
+                    >
+                      {t(locale, 'যাচাই করে প্রবেশ করুন', 'Verify & Sign In')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || !!resendAt}
+                      onClick={() => void act(sendEmailOtp)}
+                    >
+                      {t(locale, 'আবার কোড পাঠান', 'Resend code')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setEmailChallengeId('');
+                        setCode('');
+                        setMessage('');
+                      }}
+                    >
+                      {t(locale, 'ইমেইল বদলান', 'Change email')}
+                    </button>
+                  </div>
+                </>
+              )}
+              {!!resendAt && (
+                <p className="text-xs text-[#64748B]">
+                  {t(
+                    locale,
+                    'নতুন কোড পাঠাতে ১ মিনিট অপেক্ষা করুন।',
+                    'Wait one minute before requesting another code.',
+                  )}
+                </p>
+              )}
+            </form>
+          ) : (
+            <>
           {!sentPhone && (
             <div
               className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-[12px] bg-[#F8FAFC] p-1.5 border border-[#E2E8F0]"
@@ -534,6 +824,8 @@ export default function IdentityPage() {
               </p>
             )}
           </form>
+            </>
+          )}
 
           {(busy || message) && (
             <p

@@ -18,6 +18,9 @@ import { Staff } from './identity/staff.js';
 import { StaffController } from './identity/staff.controller.js';
 import { IdentityController } from './identity/identity.controller.js';
 import { FarmerActivation, FarmerActivationController } from './identity/farmer-activation.js';
+import { OtpDeliveryService } from './identity/otp-delivery.js';
+import { FreeOtpService } from './identity/free-otp.service.js';
+import { FreeOtpController } from './identity/free-otp.controller.js';
 import { OutboxWorkerService } from './ops/outbox.worker.js';
 import { OpsService } from './ops/ops.service.js';
 import { OpsController } from './ops/ops.controller.js';
@@ -25,6 +28,8 @@ import { FinanceService } from './finance/finance.service.js';
 import { FinanceController } from './finance/finance.controller.js';
 import { ExtensionsService } from './extensions/extensions.service.js';
 import { ExtensionsController } from './extensions/extensions.controller.js';
+import { AiChatService } from './extensions/ai-chat.service.js';
+import { AiChatController } from './extensions/ai-chat.controller.js';
 
 @Module({})
 export class AppModule {
@@ -34,6 +39,7 @@ export class AppModule {
       controllers: [
         HealthController,
         IdentityController,
+        FreeOtpController,
         FarmerActivationController,
         WorkspaceSyncController,
         StaffController,
@@ -42,6 +48,7 @@ export class AppModule {
         OpsController,
         FinanceController,
         ExtensionsController,
+        AiChatController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },
@@ -49,6 +56,8 @@ export class AppModule {
         DatabaseService,
         FirebaseIdentity,
         Accounts,
+        OtpDeliveryService,
+        FreeOtpService,
         FarmerActivation,
         Sessions,
         Staff,
@@ -58,6 +67,7 @@ export class AppModule {
         OpsService,
         FinanceService,
         ExtensionsService,
+        AiChatService,
         {
           provide: IDENTITY_VERIFIER,
           useClass:

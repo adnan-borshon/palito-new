@@ -101,6 +101,14 @@ export class FinanceController {
     return this.finance.approveValuation(r.principal, id, key, revision(match));
   }
 
+  @Get("animals/collateral-eligibility")
+  batchCollateralEligibility(
+    @Req() r: AuthRequest,
+    @Query() q: PageDto,
+  ) {
+    return this.finance.batchCollateralEligibility(r.principal, q);
+  }
+
   @Get("animals/:id/valuations")
   listValuations(
     @Req() r: AuthRequest,

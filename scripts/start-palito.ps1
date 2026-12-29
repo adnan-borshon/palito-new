@@ -7,6 +7,8 @@
 param(
   [switch]$WithMobile,
   [switch]$NoBrowser,
+  [switch]$Fast,
+  [switch]$Rebuild,
   [Parameter(ValueFromRemainingArguments = $true)]
   [string[]]$ExtraArgs
 )
@@ -18,6 +20,12 @@ if ($ExtraArgs -contains '--mobile' -or $ExtraArgs -contains '-mobile') {
 }
 if ($ExtraArgs -contains '--no-browser') {
   $NoBrowser = $true
+}
+if ($ExtraArgs -contains '--fast' -or $ExtraArgs -contains '-fast') {
+  $Fast = $true
+}
+if ($ExtraArgs -contains '--rebuild') {
+  $Rebuild = $true
 }
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -294,7 +302,18 @@ Write-Step 'Starting Next.js Web Frontend (http://localhost:3000)'
 if (Test-PortListening 3000) {
   Write-Info 'Next.js Web Frontend is already listening on port 3000.'
 } else {
-  Start-ServiceWindow 'Palito - Web Frontend' $RepoRoot 'npm run dev:web'
+  $webStartCmd = 'npm run dev:web'
+  if ($Fast) {
+    $buildIdPath = Join-Path $RepoRoot 'frontend\web\.next\BUILD_ID'
+    if ($Rebuild -or -not (Test-Path $buildIdPath)) {
+      Write-Info 'Building Next.js production bundle for fast local navigation (--fast)...'
+      & npm run build:web
+      if ($LASTEXITCODE -ne 0) { throw 'npm run build:web failed.' }
+    }
+    $webStartCmd = 'npm run start --workspace @palito/web'
+    Write-Info 'Launching Next.js in fast precompiled mode (next start).'
+  }
+  Start-ServiceWindow 'Palito - Web Frontend' $RepoRoot $webStartCmd
   if (-not (Wait-Http200 'http://localhost:3000/identity' 60)) {
     throw 'Next.js Web Frontend did not respond on http://localhost:3000/identity in time.'
   }

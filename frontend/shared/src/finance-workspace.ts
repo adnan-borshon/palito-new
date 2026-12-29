@@ -349,6 +349,7 @@ export class FinanceWorkspace {
     this.generation++;
     this.revisions.reset();
     this.identity = null;
+    this.inFlightMe = null;
     this.keys.clear();
     this.reload = null;
     this.loanQueue = "all";
@@ -359,21 +360,42 @@ export class FinanceWorkspace {
     });
   }
 
-  private async request<T>(path: string, request?: CareRequest): Promise<T> {
+  private inFlightMe: { epoch: number; promise: Promise<CareProfile> } | null = null;
+
+  private fetchProfile(epoch: number): Promise<CareProfile> {
+    if (this.inFlightMe && this.inFlightMe.epoch === epoch) {
+      return this.inFlightMe.promise;
+    }
+    const promise = this.transport<CareProfile>("/me").finally(() => {
+      if (this.inFlightMe?.promise === promise) this.inFlightMe = null;
+    });
+    this.inFlightMe = { epoch, promise };
+    return promise;
+  }
+
+  private async authenticated<T>(
+    work: (send: CareTransport, profile: CareProfile) => Promise<T>,
+  ): Promise<T> {
     const epoch = this.generation;
-    const before = await this.transport<CareProfile>("/me");
+    const before = await this.fetchProfile(epoch);
     if (epoch !== this.generation || (this.identity && this.identity !== before.userId))
       throw new CareFailure(401);
     if (before.features?.financeSandbox !== true) {
       throw new CareFailure(503);
     }
     this.identity = before.userId;
-    if (path === "/me" && !request) return before as T;
 
-    if (this.view.paused && request?.method) throw new Error("Wait for Palito to reconnect.");
-    const result = await this.transport<T>(path, request);
+    const send: CareTransport = async <R>(path: string, request?: CareRequest) => {
+      if (epoch !== this.generation) throw new CareFailure(401);
+      if (this.view.paused && request?.method) throw new Error("Wait for Palito to reconnect.");
+      const result = await this.transport<R>(path, request);
+      if (epoch !== this.generation) throw new CareFailure(401);
+      return result;
+    };
+
+    const result = await work(send, before);
     if (epoch !== this.generation) throw new CareFailure(401);
-    const after = await this.transport<CareProfile>("/me");
+    const after = await this.fetchProfile(epoch);
     if (epoch !== this.generation || after.userId !== before.userId)
       throw new CareFailure(401);
     if (after.features?.financeSandbox !== true) throw new CareFailure(503);
@@ -383,16 +405,34 @@ export class FinanceWorkspace {
     return result;
   }
 
+  private async request<T>(path: string, request?: CareRequest): Promise<T> {
+    if (path === "/me" && !request) {
+      const epoch = this.generation;
+      const before = await this.fetchProfile(epoch);
+      if (epoch !== this.generation || (this.identity && this.identity !== before.userId))
+        throw new CareFailure(401);
+      if (before.features?.financeSandbox !== true) {
+        throw new CareFailure(503);
+      }
+      this.identity = before.userId;
+      return before as T;
+    }
+    return this.authenticated((send) => send<T>(path, request));
+  }
+
   async open() {
-    const profile = await this.request<CareProfile>("/me");
-    const isInsurer = profile.memberships.some((member) => member.role === "INSURER_STAFF");
-    const isVet = profile.memberships.some((member) => member.role === "VET");
-    const isBankOrAdmin = profile.memberships.some((member) =>
-      ["BANK_STAFF", "ADMIN"].includes(member.role),
-    );
-    if (isInsurer) await this.insuranceHome();
-    else if (isVet && !isBankOrAdmin) await this.insuranceHome("claims");
-    else await this.home();
+    const result = await this.authenticated(async (send, profile) => {
+      const isInsurer = profile.memberships.some((member) => member.role === "INSURER_STAFF");
+      const isVet = profile.memberships.some((member) => member.role === "VET");
+      const isBankOrAdmin = profile.memberships.some((member) =>
+        ["BANK_STAFF", "ADMIN"].includes(member.role),
+      );
+      if (isInsurer) return { kind: "insurance" as const, data: await this.fetchInsuranceHome(send, profile, this.insuranceQueue) };
+      if (isVet && !isBankOrAdmin) return { kind: "insurance" as const, data: await this.fetchInsuranceHome(send, profile, "claims") };
+      return { kind: "home" as const, data: await this.fetchHome(send, profile, this.loanQueue) };
+    });
+    if (result.kind === "insurance") this.renderInsuranceHome(result.data);
+    else this.renderHome(result.data);
   }
 
   refresh() {
@@ -404,6 +444,13 @@ export class FinanceWorkspace {
     if (!this.view.profile) return;
     this.revisions.disconnect();
     this.emit({ paused: true });
+  }
+
+  syncIntervalMs(): number {
+    const hasPendingIntent = this.view.cards.some(
+      (c) => c.id.startsWith("intent-") || c.id.startsWith("premium-intent-"),
+    );
+    return this.revisions.pollIntervalMs(hasPendingIntent);
   }
 
   sync(force = false) {
@@ -551,9 +598,8 @@ export class FinanceWorkspace {
     });
   }
 
-  async home(queue = this.loanQueue, cursor?: string) {
+  private async fetchHome(send: CareTransport, profile: CareProfile, queue: LoanQueue, cursor?: string) {
     this.loanQueue = queue;
-    const profile = await this.request<CareProfile>("/me");
     const isBankStaff = profile.memberships.some((m) => m.role === "BANK_STAFF");
     const isInstitution = profile.memberships.some((m) =>
       ["BANK_STAFF", "INSURER_STAFF", "ADMIN", "VET"].includes(m.role),
@@ -563,10 +609,22 @@ export class FinanceWorkspace {
     if (queue !== "all") query.set("status", queue);
     if (cursor) query.set("cursor", cursor);
     const [wallet, loansPage, animalsPage] = await Promise.all([
-      isInstitution ? null : this.request<FinanceWallet>("/me/wallet"),
-      this.request<CarePage<FinanceLoan>>(`/loans?${query}`),
-      isInstitution ? null : this.request<CarePage<CareAnimal>>("/animals?limit=25"),
+      isInstitution ? null : send<FinanceWallet>("/me/wallet"),
+      send<CarePage<FinanceLoan>>(`/loans?${query}`),
+      isInstitution ? null : send<CarePage<CareAnimal>>("/animals?limit=25"),
     ]);
+    return { profile, isBankStaff, isInstitution, isAdmin, queue, cursor, wallet, loansPage, animalsPage };
+  }
+
+  async home(queue = this.loanQueue, cursor?: string) {
+    const data = await this.authenticated((send, profile) =>
+      this.fetchHome(send, profile, queue, cursor),
+    );
+    this.renderHome(data);
+  }
+
+  private renderHome(data: Awaited<ReturnType<FinanceWorkspace["fetchHome"]>>) {
+    const { profile, isBankStaff, isInstitution, isAdmin, queue, cursor, wallet, loansPage, animalsPage } = data;
     this.list(() => this.home(queue, cursor));
 
     this.emit({
@@ -768,15 +826,20 @@ export class FinanceWorkspace {
   }
 
   private async eligibilityList(cursor?: string) {
-    const page = await this.request<CarePage<CareAnimal>>(`/animals?limit=10${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
-    const results = await Promise.all(
-      page.items.map(async (animal) => ({
-        animal,
-        eligibility: await this.request<FinanceEligibility>(
-          `/animals/${animal.id}/collateral-eligibility`,
-        ),
-      })),
-    );
+    const { page, results } = await this.authenticated(async (send) => {
+      const animalPage = await send<CarePage<CareAnimal>>(
+        `/animals?limit=10${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      );
+      const enriched = await Promise.all(
+        animalPage.items.map(async (animal) => ({
+          animal,
+          eligibility: await send<FinanceEligibility>(
+            `/animals/${animal.id}/collateral-eligibility`,
+          ),
+        })),
+      );
+      return { page: animalPage, results: enriched };
+    });
     this.list(() => this.eligibilityList(cursor));
     this.emit({
       title: "জামানত যোগ্যতা · Collateral eligibility (70% LTV cap)",
@@ -1165,9 +1228,14 @@ export class FinanceWorkspace {
     });
   }
 
-  async insuranceHome(queue = this.insuranceQueue, cursor?: string, claimCursor?: string) {
+  private async fetchInsuranceHome(
+    send: CareTransport,
+    profile: CareProfile,
+    queue: InsuranceQueue,
+    cursor?: string,
+    claimCursor?: string,
+  ) {
     this.insuranceQueue = queue;
-    const profile = await this.request<CareProfile>("/me");
     const query = new URLSearchParams({ limit: "25" });
     if (queue === "SUBMITTED" || queue === "ACTIVE") query.set("status", queue);
     if (cursor) query.set("cursor", cursor);
@@ -1175,14 +1243,26 @@ export class FinanceWorkspace {
     const isVet = profile.memberships.some((m) => m.role === "VET");
     const isFarmer = !isInsurerStaff && !isVet && !profile.memberships.length;
     const [policiesPage, claimsPage, farmerWallet] = await Promise.all([
-      queue === "claims" ? null : this.request<CarePage<FinancePolicy>>(`/policies?${query}`),
+      queue === "claims" ? null : send<CarePage<FinancePolicy>>(`/policies?${query}`),
       queue === "all" || queue === "claims"
-        ? this.request<CarePage<FinanceClaim>>(`/claims?limit=25${claimCursor ? `&cursor=${encodeURIComponent(claimCursor)}` : ""}`)
+        ? send<CarePage<FinanceClaim>>(`/claims?limit=25${claimCursor ? `&cursor=${encodeURIComponent(claimCursor)}` : ""}`)
         : null,
       isFarmer
-        ? this.request<FinanceWallet>("/me/wallet").catch(() => null)
+        ? send<FinanceWallet>("/me/wallet").catch(() => null)
         : null,
     ]);
+    return { profile, queue, cursor, claimCursor, isInsurerStaff, isVet, isFarmer, policiesPage, claimsPage, farmerWallet };
+  }
+
+  async insuranceHome(queue = this.insuranceQueue, cursor?: string, claimCursor?: string) {
+    const data = await this.authenticated((send, profile) =>
+      this.fetchInsuranceHome(send, profile, queue, cursor, claimCursor),
+    );
+    this.renderInsuranceHome(data);
+  }
+
+  private renderInsuranceHome(data: Awaited<ReturnType<FinanceWorkspace["fetchInsuranceHome"]>>) {
+    const { profile, queue, cursor, claimCursor, isInsurerStaff, isVet, isFarmer, policiesPage, claimsPage, farmerWallet } = data;
     const pendingPremiumIntents = (farmerWallet?.paymentIntents ?? []).filter(
       (intent) =>
         intent.kind === "POLICY_PREMIUM" &&
