@@ -50,17 +50,20 @@ export class IdentityGuard implements CanActivate {
     const match = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '');
     if (match) {
       const token = match[1]!;
-      if (token.startsWith(SERVER_OTP_PREFIX)) {
+      if (token.startsWith(SERVER_OTP_PREFIX) || token.startsWith(MOBILE_STAFF_PREFIX)) {
+        const parts = token.split('~');
+        if (parts.length !== 2 || !/^[a-f0-9]{64}$/.test(parts[1]!)) {
+          throw new UnauthorizedException();
+        }
         const session = await this.sessions.check(token);
-        if (session.sessionMode !== 'SERVER_OTP') throw new UnauthorizedException();
-        request.principal = await this.accounts.principalFromServerSession(
-          session.firebaseUid,
-          session.createdAt,
-        );
-        return true;
-      }
-      if (token.startsWith(MOBILE_STAFF_PREFIX)) {
-        const session = await this.sessions.check(token);
+        if (token.startsWith(SERVER_OTP_PREFIX)) {
+          if (session.sessionMode !== 'SERVER_OTP') throw new UnauthorizedException();
+          request.principal = await this.accounts.principalFromServerSession(
+            session.firebaseUid,
+            session.createdAt,
+          );
+          return true;
+        }
         if (session.sessionMode !== 'MOBILE_STAFF_MFA') throw new UnauthorizedException();
         request.principal = await this.accounts.principalFromStaffMobileSession(
           session.firebaseUid,

@@ -1,4 +1,4 @@
-import { Link, useRouter, type Href } from "expo-router";
+import { Link, router, type Href } from "expo-router";
 import { useState } from "react";
 import {
   Image,
@@ -197,7 +197,6 @@ export function WorkspaceHeader({
   refresh: CareAction;
   busy: boolean;
 }) {
-  const router = useRouter();
   const session = useMobileSession();
   const locale = profile?.locale ? normalizeLocale(profile.locale) : session.locale;
   const roleMeta = resolveLiveRoleMeta(profile);
@@ -270,7 +269,7 @@ export function WorkspaceHeader({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t(locale, "আমার প্রোফাইল", "My profile")}
-              onPress={() => router.push("/profile" as Href)}
+              onPress={() => router?.push("/profile" as Href)}
             >
               <Image
                 source={avatar}

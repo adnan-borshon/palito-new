@@ -11,20 +11,23 @@ import StaffIdentity from '../staff-enabled.native';
 import { AiAssistantModal } from '../../ai/ai-assistant-modal.native';
 import { FinanceSelectionModal } from '../../finance/finance-selection-modal.native';
 
-const secureBag = new Map<string, string>();
+const mockSecureBag = new Map<string, string>();
 jest.mock('expo-secure-store', () => ({
-  getItemAsync: jest.fn(async (key: string) => secureBag.get(key) ?? null),
+  getItemAsync: jest.fn(async (key: string) => mockSecureBag.get(key) ?? null),
   setItemAsync: jest.fn(async (key: string, value: string) => {
-    secureBag.set(key, value);
+    mockSecureBag.set(key, value);
   }),
   deleteItemAsync: jest.fn(async (key: string) => {
-    secureBag.delete(key);
+    mockSecureBag.delete(key);
   }),
 }));
 
+const mockRouterReplace = jest.fn();
+const mockRouterPush = jest.fn();
 jest.mock('expo-router', () => ({
   Link: 'Text',
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+  router: { push: (...args: unknown[]) => mockRouterPush(...args), replace: (...args: unknown[]) => mockRouterReplace(...args) },
+  useRouter: () => ({ push: mockRouterPush, replace: mockRouterReplace }),
   useFocusEffect: (effect: () => void) =>
     jest.requireActual<typeof import('react')>('react').useEffect(effect, [effect]),
 }));
@@ -35,7 +38,7 @@ const originalFetch = globalThis.fetch;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  secureBag.clear();
+  mockSecureBag.clear();
   resetMobileSessionMemoryForTests();
   process.env.EXPO_PUBLIC_MOBILE_AUTH_ENABLED = 'true';
   process.env.EXPO_PUBLIC_PALITO_API_ORIGIN = 'https://api.palito.test';
@@ -118,16 +121,16 @@ test('mobile farmer Free Email OTP saves palito_otp token to expo-secure-store a
   await render(<Identity />);
 
   await fireEvent.changeText(
-    await screen.findByLabelText(/Email address/),
+    await screen.findByLabelText('Email'),
     'rahim@palito.test',
   );
-  await fireEvent.press(screen.getByText(/Send 6-digit email code/));
+  await fireEvent.press(screen.getByText(/ইমেইলে কোড পাঠান|Send Email OTP/));
 
   await fireEvent.changeText(
-    await screen.findByLabelText(/6-digit OTP code/),
+    await screen.findByLabelText('Email OTP code'),
     '১২৩৪৫৬',
   );
-  await fireEvent.press(screen.getByText(/Verify & sign in/));
+  await fireEvent.press(screen.getByText(/যাচাই করে প্রবেশ করুন|Verify & Sign In/));
 
   await screen.findByText('স্বাগতম · Rahim Mia');
   expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
@@ -137,6 +140,15 @@ test('mobile farmer Free Email OTP saves palito_otp token to expo-secure-store a
 });
 
 test('mobile staff Free TOTP MFA exchanges Firebase REST token for palito_staff session in SecureStore', async () => {
+  const staffProfile = {
+    userId: 'staff-1',
+    displayName: 'Bank Officer',
+    locale: 'en',
+    memberships: [{ role: 'BANK_STAFF' }],
+    capabilities: [],
+    profileTag: 'st-1',
+    features: { financeSandbox: true },
+  };
   Object.defineProperty(globalThis, 'fetch', {
     configurable: true,
     writable: true,
@@ -157,43 +169,45 @@ test('mobile staff Free TOTP MFA exchanges Firebase REST token for palito_staff 
         return {
           ok: true,
           json: async () => ({
-            enrolledTotp: true,
+            totpEnrolled: true,
             emailOtpAvailable: true,
-            staffRole: 'BANK_STAFF',
           }),
         };
       }
-      if (u.endsWith('/api/v1/auth/staff-mfa/verify')) {
+      if (u.endsWith('/api/v1/auth/staff-mfa/totp/verify')) {
         return {
           ok: true,
           json: async () => ({
             sessionToken: 'palito_staff.mobile-mfa-token-999',
-            userId: 'staff-1',
-            displayName: 'Bank Officer',
-            memberships: [{ role: 'BANK_STAFF' }],
+            ...staffProfile,
           }),
         };
+      }
+      if (u.endsWith('/api/v1/me')) {
+        return { ok: true, json: async () => staffProfile };
       }
       return { ok: false, status: 404, json: async () => ({ message: 'Not found' }) };
     }),
   });
 
   await render(<StaffIdentity />);
-  await fireEvent.changeText(screen.getByLabelText('Work email'), 'bank@palito.example');
-  await fireEvent.changeText(screen.getByLabelText('Password'), 'PalitoLocalStaff#2026');
+  await fireEvent.changeText(screen.getByLabelText('Staff Email'), 'bank@palito.example');
+  await fireEvent.changeText(screen.getByLabelText('Staff Password'), 'PalitoLocalStaff#2026');
   await fireEvent.press(screen.getByText('Continue to Free MFA'));
 
   await fireEvent.changeText(
-    await screen.findByLabelText('6-digit Authenticator code'),
+    await screen.findByLabelText('Staff Free MFA code'),
     '654321',
   );
-  await fireEvent.press(screen.getByText('Verify & enter workspace'));
+  await fireEvent.press(screen.getByText('Verify MFA & Open Workspace'));
 
-  await screen.findByText(/Staff MFA verified/);
-  expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
-    'palito_mobile_session_token_v1',
-    'palito_staff.mobile-mfa-token-999',
+  await waitFor(() =>
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+      'palito_mobile_session_token_v1',
+      'palito_staff.mobile-mfa-token-999',
+    ),
   );
+  await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith('/finance'));
 });
 
 test('FinanceSelectionModal uses single batch /animals/collateral-eligibility without N+1 calls', async () => {
@@ -341,10 +355,10 @@ test('AiAssistantModal loads shared threads and sends a message via Mobile Beare
 
   await screen.findByText('Palito AI Assistant');
   await fireEvent.changeText(
-    screen.getByLabelText('Ask Palito AI'),
+    screen.getByLabelText('Type your question'),
     'My cow has mild fever',
   );
-  await fireEvent.press(screen.getByLabelText('Send'));
+  await fireEvent.press(screen.getByLabelText('Ask'));
 
   await waitFor(() =>
     expect(
