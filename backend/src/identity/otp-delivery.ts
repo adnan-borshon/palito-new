@@ -230,8 +230,10 @@ export class OtpDeliveryService {
         event: 'dev_email_otp_dispatched',
         target: maskEmail(input.to),
         purpose: input.purpose,
-        devOtpCode: input.code,
       });
+      process.stdout.write(
+        `\n[Palito Local Dev OTP] ${input.purpose} -> ${maskEmail(input.to)} : ${input.code}\n`,
+      );
       return;
     }
 

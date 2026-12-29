@@ -234,11 +234,21 @@ export default function StaffIdentity() {
 
   async function startFreeStaffLogin() {
     const auth = firebaseAuth();
-    const credential = await signInWithEmailAndPassword(
-      auth,
-      freeEmail.trim(),
-      freePassword,
-    );
+    let credential;
+    try {
+      credential = await signInWithEmailAndPassword(
+        auth,
+        freeEmail.trim(),
+        freePassword,
+      );
+    } catch (err) {
+      if ((err as { code?: string } | null)?.code === "auth/multi-factor-auth-required") {
+        throw new Error(
+          "This account has Firebase SMS MFA enrolled. Switch to 'SMS MFA (Firebase)' above to sign in.",
+        );
+      }
+      throw err;
+    }
     const idToken = await credential.user.getIdToken(true);
     await signOut(auth);
     const status = (await api("/auth/staff-mfa/status", {
@@ -375,11 +385,6 @@ export default function StaffIdentity() {
             disabled={busy || freeBusy}
             aria-pressed={mfaMode === "sms"}
             onClick={() => setMfaMode("sms")}
-            className={
-              mfaMode === "sms"
-                ? "!bg-[#15803D] !text-white !border-[#15803D]"
-                : "!bg-white !text-[#1F2937]"
-            }
           >
             SMS MFA (Firebase)
           </button>
@@ -388,11 +393,6 @@ export default function StaffIdentity() {
             disabled={busy || freeBusy}
             aria-pressed={mfaMode === "free"}
             onClick={() => setMfaMode("free")}
-            className={
-              mfaMode === "free"
-                ? "!bg-[#15803D] !text-white !border-[#15803D]"
-                : "!bg-white !text-[#1F2937]"
-            }
           >
             Free Email / Authenticator MFA
           </button>

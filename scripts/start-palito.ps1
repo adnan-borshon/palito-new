@@ -304,11 +304,31 @@ if (Test-PortListening 3000) {
 } else {
   $webStartCmd = 'npm run dev:web'
   if ($Fast) {
+    $envRaw = Get-Content $webEnvPath -Raw
+    if ($envRaw -match 'NEXT_PUBLIC_AUTH_EMULATOR=true') {
+      Write-Info 'Note: --fast (next start) works with Free Email OTP and live Firebase; Firebase Auth Emulator requires dev mode.'
+    }
     $buildIdPath = Join-Path $RepoRoot 'frontend\web\.next\BUILD_ID'
-    if ($Rebuild -or -not (Test-Path $buildIdPath)) {
+    $routesManifestPath = Join-Path $RepoRoot 'frontend\web\.next\routes-manifest.json'
+    $hasApiRewrite = (Test-Path $routesManifestPath) -and ((Get-Content $routesManifestPath -Raw) -match '/api/v1/')
+    if ($Rebuild -or -not (Test-Path $buildIdPath) -or -not $hasApiRewrite) {
       Write-Info 'Building Next.js production bundle for fast local navigation (--fast)...'
-      & npm run build:web
-      if ($LASTEXITCODE -ne 0) { throw 'npm run build:web failed.' }
+      $savedEnv = @{}
+      foreach ($line in (Get-Content $webEnvPath)) {
+        if ($line -match '^([A-Z0-9_]+)=(.*)$') {
+          $k = $Matches[1]
+          $savedEnv[$k] = [Environment]::GetEnvironmentVariable($k, 'Process')
+          [Environment]::SetEnvironmentVariable($k, $Matches[2], 'Process')
+        }
+      }
+      try {
+        & npm run build:web
+        if ($LASTEXITCODE -ne 0) { throw 'npm run build:web failed.' }
+      } finally {
+        foreach ($k in $savedEnv.Keys) {
+          [Environment]::SetEnvironmentVariable($k, $savedEnv[$k], 'Process')
+        }
+      }
     }
     $webStartCmd = 'npm run start --workspace @palito/web'
     Write-Info 'Launching Next.js in fast precompiled mode (next start).'
@@ -316,6 +336,12 @@ if (Test-PortListening 3000) {
   Start-ServiceWindow 'Palito - Web Frontend' $RepoRoot $webStartCmd
   if (-not (Wait-Http200 'http://localhost:3000/identity' 60)) {
     throw 'Next.js Web Frontend did not respond on http://localhost:3000/identity in time.'
+  }
+  if (-not $Fast) {
+    Write-Info 'Pre-warming core web routes so tab switches are instant...'
+    foreach ($route in @('/care', '/finance', '/inbox', '/operations', '/profile', '/identity/staff')) {
+      try { Invoke-WebRequest -Uri "http://localhost:3000$route" -UseBasicParsing -TimeoutSec 20 | Out-Null } catch { }
+    }
   }
   Write-Info 'Next.js Web Frontend is ready.'
 }

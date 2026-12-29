@@ -61,6 +61,7 @@ export default function IdentityPage() {
   const verificationInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (checking) return;
     let active = true;
     void fetch('/api/v1/auth/methods', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
@@ -76,7 +77,7 @@ export default function IdentityPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [checking]);
 
   useEffect(() => {
     if ((sentPhone || emailChallengeId) && !busy) verificationInput.current?.focus();
@@ -460,11 +461,6 @@ export default function IdentityPage() {
                 disabled={busy}
                 aria-pressed={authChannel === 'phone'}
                 onClick={() => selectChannel('phone')}
-                className={
-                  authChannel === 'phone'
-                    ? '!bg-[#15803D] !text-white !border-[#15803D]'
-                    : '!bg-white !text-[#1F2937]'
-                }
               >
                 {t(locale, 'মোবাইল ওটিপি (+৮৮০)', 'Phone OTP (+880)')}
               </button>
@@ -473,11 +469,6 @@ export default function IdentityPage() {
                 disabled={busy}
                 aria-pressed={authChannel === 'email'}
                 onClick={() => selectChannel('email')}
-                className={
-                  authChannel === 'email'
-                    ? '!bg-[#15803D] !text-white !border-[#15803D]'
-                    : '!bg-white !text-[#1F2937]'
-                }
               >
                 {t(locale, 'ইমেইল ওটিপি (বিনামূল্যে)', 'Email OTP (Free)')}
               </button>
