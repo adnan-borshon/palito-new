@@ -75,8 +75,9 @@ body {
 .identity-admin :is(form, section) {
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-lg);
-  padding: 1rem;
+  padding: 1.25rem;
   background: var(--bg-surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
 }
 
 .palito-workspace :is(button, a[href], select, textarea, input:not([type="checkbox"])) {
@@ -90,37 +91,57 @@ body {
 
 .identity-controls label {
   font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--text-main);
 }
 
 .identity-controls :is(input:not([type="checkbox"]), select, textarea) {
   display: block;
   width: 100%;
   min-height: 44px;
-  margin-top: 0.25rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--text-muted);
-  border-radius: var(--radius-sm);
+  margin-top: 0.375rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
   background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 0.9375rem;
+}
+
+.identity-controls :is(input:not([type="checkbox"]), select, textarea):focus {
+  border-color: var(--brand-primary);
 }
 
 .identity-controls :is(button, nav a) {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
   min-height: 44px;
-  padding: 0.5rem 0.875rem;
-  border: 1px solid var(--brand-hover);
-  border-radius: var(--radius-sm);
+  padding: 0.55rem 0.95rem;
+  border: 1px solid #d8e9de;
+  border-radius: 10px;
+  background: var(--bg-surface);
   color: var(--brand-hover);
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
 .identity-controls nav a {
   border-color: transparent;
+  background: transparent;
 }
 
-.identity-controls :is(button:hover:enabled, button[aria-pressed="true"], nav a:hover) {
+.identity-controls :is(button:hover:enabled, nav a:hover) {
   background: var(--bg-subtle);
+}
+
+.identity-controls button[aria-pressed="true"] {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #ffffff;
 }
 
 .identity-controls button:disabled {
@@ -133,6 +154,11 @@ body {
   justify-content: center;
   width: 100%;
   color: #fff;
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+}
+
+.identity-controls button.identity-primary:hover:enabled {
   background: var(--brand-hover);
 }
 

@@ -1,0 +1,342 @@
+<#
+.SYNOPSIS
+  Starts the full live local Palito stack (PostgreSQL 18.7, Firebase Auth Emulator,
+  NestJS Backend API, Outbox Worker, and Next.js Web Frontend).
+  Optional: pass --mobile (or -WithMobile) to also launch Expo Metro on port 8081.
+#>
+param(
+  [switch]$WithMobile,
+  [switch]$NoBrowser,
+  [Parameter(ValueFromRemainingArguments = $true)]
+  [string[]]$ExtraArgs
+)
+
+$ErrorActionPreference = 'Stop'
+
+if ($ExtraArgs -contains '--mobile' -or $ExtraArgs -contains '-mobile') {
+  $WithMobile = $true
+}
+if ($ExtraArgs -contains '--no-browser') {
+  $NoBrowser = $true
+}
+
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+Set-Location $RepoRoot
+
+function Write-Step([string]$Msg) {
+  Write-Host "`n==> $Msg" -ForegroundColor Green
+}
+
+function Write-Info([string]$Msg) {
+  Write-Host "    $Msg" -ForegroundColor Gray
+}
+
+function Test-PortListening([int]$Port) {
+  $conn = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue
+  return ($null -ne $conn)
+}
+
+function Wait-Http200([string]$Url, [int]$TimeoutSeconds = 45) {
+  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+  while ((Get-Date) -lt $deadline) {
+    try {
+      $resp = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 3
+      if ($resp.StatusCode -eq 200) { return $true }
+    } catch { }
+    Start-Sleep -Seconds 1
+  }
+  return $false
+}
+
+function Find-Node24Dir {
+  $candidates = @()
+  if ($env:NVM_HOME -and (Test-Path $env:NVM_HOME)) {
+    $candidates += Get-ChildItem -Path $env:NVM_HOME -Directory -Filter 'v24.*' -ErrorAction SilentlyContinue |
+      Sort-Object Name -Descending | Select-Object -ExpandProperty FullName
+  }
+  $defaultNvm = Join-Path $env:LOCALAPPDATA 'nvm'
+  if (Test-Path $defaultNvm) {
+    $candidates += Get-ChildItem -Path $defaultNvm -Directory -Filter 'v24.*' -ErrorAction SilentlyContinue |
+      Sort-Object Name -Descending | Select-Object -ExpandProperty FullName
+  }
+  foreach ($dir in ($candidates | Select-Object -Unique)) {
+    if (Test-Path (Join-Path $dir 'node.exe')) { return $dir }
+  }
+  return $null
+}
+
+function Find-PostgresBinDir {
+  $pgCmd = Get-Command 'postgres.exe' -ErrorAction SilentlyContinue
+  if ($pgCmd) { return (Split-Path $pgCmd.Source -Parent) }
+
+  $programFiles = @(
+    'C:\Program Files\PostgreSQL',
+    'C:\Program Files (x86)\PostgreSQL'
+  )
+  foreach ($base in $programFiles) {
+    if (Test-Path $base) {
+      $verDir = Get-ChildItem $base -Directory -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending | Select-Object -First 1
+      if ($verDir -and (Test-Path (Join-Path $verDir.FullName 'bin\postgres.exe'))) {
+        return (Join-Path $verDir.FullName 'bin')
+      }
+    }
+  }
+
+  $tempEmbedded = Join-Path $env:LOCALAPPDATA 'Temp\palito-sensor-pg18-1228\node_modules\@embedded-postgres\windows-x64\native\bin'
+  if (Test-Path (Join-Path $tempEmbedded 'postgres.exe')) {
+    return $tempEmbedded
+  }
+
+  $tempRoot = Join-Path $env:LOCALAPPDATA 'Temp'
+  if (Test-Path $tempRoot) {
+    $found = Get-ChildItem -Path $tempRoot -Directory -Filter 'palito-*' -ErrorAction SilentlyContinue |
+      ForEach-Object { Join-Path $_.FullName 'node_modules\@embedded-postgres\windows-x64\native\bin' } |
+      Where-Object { Test-Path (Join-Path $_ 'postgres.exe') } |
+      Select-Object -First 1
+    if ($found) { return $found }
+  }
+
+  return $null
+}
+
+function Start-ServiceWindow([string]$Title, [string]$WorkingDir, [string]$InnerCommand) {
+  $escapedDir = $WorkingDir.Replace("'", "''")
+  $escapedPath = $env:PATH.Replace("'", "''")
+  $escapedTitle = $Title.Replace("'", "''")
+  $cmd = "`$Host.UI.RawUI.WindowTitle = '$escapedTitle'; `$env:PATH = '$escapedPath'; Set-Location '$escapedDir'; $InnerCommand"
+  Start-Process -FilePath 'powershell.exe' `
+    -ArgumentList @('-NoExit', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $cmd) `
+    -WorkingDirectory $WorkingDir | Out-Null
+}
+
+Write-Host '============================================================' -ForegroundColor Cyan
+Write-Host '   Palito Live Local Stack Launcher (No Demo Mode)' -ForegroundColor Cyan
+Write-Host '============================================================' -ForegroundColor Cyan
+
+# 1. Ensure Node 24 is first on PATH
+Write-Step 'Checking Node.js runtime'
+$node24Dir = Find-Node24Dir
+if ($node24Dir) {
+  $env:PATH = "$node24Dir;$env:PATH"
+}
+$nodeVersion = (& node -v 2>&1).Trim()
+Write-Info "Using Node.js $nodeVersion"
+if (-not ($nodeVersion -match '^v2[4-9]\.')) {
+  throw "Palito requires Node.js >= 24.3.0 (found $nodeVersion). Install Node 24 via nvm."
+}
+
+# 2. Check Java (needed for Firebase Auth Emulator)
+if (-not (Get-Command 'java.exe' -ErrorAction SilentlyContinue)) {
+  throw 'Java is required for the Firebase Auth Emulator but was not found on PATH.'
+}
+
+# 3. Ensure backend/.env and frontend/web/.env.development.local exist
+$backendEnvPath = Join-Path $RepoRoot 'backend\.env'
+if (-not (Test-Path $backendEnvPath)) {
+  Write-Step 'Generating backend/.env via setup:backend'
+  & npm run setup:backend
+  if ($LASTEXITCODE -ne 0) { throw 'npm run setup:backend failed.' }
+}
+
+$webEnvPath = Join-Path $RepoRoot 'frontend\web\.env.development.local'
+if (-not (Test-Path $webEnvPath)) {
+  Write-Step 'Creating frontend/web/.env.development.local for local emulator'
+  @(
+    'PALITO_API_ORIGIN=http://127.0.0.1:4000'
+    'NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-palito'
+    'NEXT_PUBLIC_FIREBASE_API_KEY=synthetic-emulator-key'
+    'NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=demo-palito.firebaseapp.com'
+    'NEXT_PUBLIC_AUTH_EMULATOR=true'
+  ) | Set-Content -Path $webEnvPath -Encoding UTF8
+}
+
+# 4. Start PostgreSQL 18.7 on 127.0.0.1:5432
+Write-Step 'Starting PostgreSQL 18.7 (127.0.0.1:5432)'
+$pgRoot = Join-Path $env:LOCALAPPDATA 'Temp\palito-local-dev-pg18'
+$pgData = Join-Path $pgRoot 'data'
+
+if (Test-PortListening 5432) {
+  Write-Info 'PostgreSQL is already listening on port 5432.'
+} else {
+  $pgBin = Find-PostgresBinDir
+  if (-not $pgBin) {
+    throw 'Could not find PostgreSQL binaries (postgres.exe). Install PostgreSQL 18 or keep the local embedded-postgres cache.'
+  }
+  Write-Info "Found PostgreSQL binaries: $pgBin"
+  New-Item -ItemType Directory -Force -Path $pgRoot | Out-Null
+
+  if (-not (Test-Path (Join-Path $pgData 'PG_VERSION'))) {
+    Write-Info 'Initializing local PostgreSQL cluster...'
+    $envLines = Get-Content $backendEnvPath
+    $pgUser = ($envLines | Where-Object { $_ -match '^POSTGRES_USER=' } | Select-Object -First 1) -replace '^POSTGRES_USER=', ''
+    $pgPass = ($envLines | Where-Object { $_ -match '^POSTGRES_PASSWORD=' } | Select-Object -First 1) -replace '^POSTGRES_PASSWORD=', ''
+    if (-not $pgUser -or -not $pgPass) {
+      throw 'Missing POSTGRES_USER or POSTGRES_PASSWORD in backend/.env'
+    }
+    $pwFile = Join-Path $pgRoot 'pw.tmp'
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    try {
+      [System.IO.File]::WriteAllText($pwFile, $pgPass, $utf8NoBom)
+      & (Join-Path $pgBin 'initdb.exe') -D $pgData -U $pgUser --pwfile=$pwFile -A scram-sha-256 -E UTF8 --no-locale
+      if ($LASTEXITCODE -ne 0) { throw 'initdb.exe failed.' }
+    } finally {
+      if (Test-Path $pwFile) { Remove-Item -Force $pwFile }
+    }
+  }
+
+  $pgExe = Join-Path $pgBin 'postgres.exe'
+  Start-ServiceWindow 'Palito - PostgreSQL 18.7' $RepoRoot "& '$pgExe' -D '$pgData' -h 127.0.0.1 -p 5432"
+
+  $pgDeadline = (Get-Date).AddSeconds(25)
+  while (-not (Test-PortListening 5432)) {
+    if ((Get-Date) -gt $pgDeadline) { throw 'PostgreSQL did not start on port 5432 in time.' }
+    Start-Sleep -Milliseconds 500
+  }
+  Write-Info 'PostgreSQL is listening on 127.0.0.1:5432.'
+}
+
+# 5. Ensure palito_dev DB exists, roles are bootstrapped, and migrations are applied
+Write-Step 'Ensuring database, roles, and Prisma migrations are up to date'
+$ensureDbScript = @'
+import pg from 'pg';
+const adminUrl = new URL(process.env.DATABASE_ADMIN_URL);
+const dbName = process.env.POSTGRES_DB;
+if (!dbName || !/^[a-zA-Z0-9_]+$/.test(dbName)) throw new Error('Invalid POSTGRES_DB');
+adminUrl.pathname = '/postgres';
+const client = new pg.Client({ connectionString: adminUrl.toString(), connectionTimeoutMillis: 3000 });
+await client.connect();
+try {
+  const res = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [dbName]);
+  if (!res.rowCount) {
+    await client.query(`CREATE DATABASE ${pg.escapeIdentifier(dbName)}`);
+    console.log(`Created database ${dbName}`);
+  } else {
+    console.log(`Database ${dbName} ready`);
+  }
+} finally {
+  await client.end();
+}
+'@
+& node --env-file=backend/.env --input-type=module -e $ensureDbScript
+if ($LASTEXITCODE -ne 0) { throw 'Database check/creation failed.' }
+
+& npm run db:bootstrap
+if ($LASTEXITCODE -ne 0) { throw 'npm run db:bootstrap failed.' }
+
+& npm run db:migrate
+if ($LASTEXITCODE -ne 0) { throw 'npm run db:migrate failed.' }
+
+# 6. Ensure backend is compiled
+if (-not (Test-Path (Join-Path $RepoRoot 'backend\dist\main.js')) -or -not (Test-Path (Join-Path $RepoRoot 'backend\dist\worker.js'))) {
+  Write-Step 'Building backend (dist/main.js & dist/worker.js)'
+  & npm run build:backend
+  if ($LASTEXITCODE -ne 0) { throw 'npm run build:backend failed.' }
+}
+
+# 7. Start Firebase Auth Emulator on 127.0.0.1:9099
+Write-Step 'Starting Firebase Auth Emulator (127.0.0.1:9099)'
+if (Test-PortListening 9099) {
+  Write-Info 'Firebase Auth Emulator is already running on port 9099.'
+} else {
+  $importFlag = ''
+  if (Test-Path (Join-Path $RepoRoot 'backend\.firebase-local')) {
+    $importFlag = '--import=backend/.firebase-local'
+  }
+  $fbCmd = "npm exec --yes --ignore-scripts --package firebase-tools@15.36.0 -- firebase emulators:start --config backend/firebase.json --project demo-palito --only auth $importFlag --export-on-exit=backend/.firebase-local"
+  Start-ServiceWindow 'Palito - Firebase Auth Emulator' $RepoRoot $fbCmd
+
+  if (-not (Wait-Http200 'http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes' 60)) {
+    throw 'Firebase Auth Emulator did not become ready on port 9099.'
+  }
+  Write-Info 'Firebase Auth Emulator is ready.'
+}
+
+# 8. Seed local sample accounts (idempotent; does not modify backend/.env)
+Write-Step 'Ensuring local sample accounts exist in PostgreSQL & Auth Emulator'
+$env:SEED_SYNTHETIC = 'true'
+$env:LOCAL_SAMPLE_STAFF_PASSWORD = 'PalitoLocalStaff#2026'
+try {
+  Push-Location (Join-Path $RepoRoot 'backend')
+  & node --env-file=.env dist/seed.js --local-sample
+  if ($LASTEXITCODE -ne 0) { throw 'Local sample seed failed.' }
+} finally {
+  Pop-Location
+  Remove-Item Env:SEED_SYNTHETIC -ErrorAction SilentlyContinue
+  Remove-Item Env:LOCAL_SAMPLE_STAFF_PASSWORD -ErrorAction SilentlyContinue
+}
+
+# 9. Start Backend API (127.0.0.1:4000)
+Write-Step 'Starting Palito Backend API (http://127.0.0.1:4000)'
+if (Test-PortListening 4000) {
+  Write-Info 'Backend API is already listening on port 4000.'
+} else {
+  Start-ServiceWindow 'Palito - Backend API' (Join-Path $RepoRoot 'backend') 'node --env-file-if-exists=.env dist/main.js'
+  if (-not (Wait-Http200 'http://127.0.0.1:4000/api/v1/health/ready' 45)) {
+    throw 'Backend API did not pass /api/v1/health/ready in time.'
+  }
+  Write-Info 'Backend API is healthy and connected to PostgreSQL.'
+}
+
+# 10. Start Outbox Worker
+Write-Step 'Starting Palito Outbox Worker'
+$existingWorker = Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+  Where-Object { $_.CommandLine -match 'dist[\\/]worker\.js' }
+if ($existingWorker) {
+  Write-Info 'Outbox Worker is already running.'
+} else {
+  Start-ServiceWindow 'Palito - Outbox Worker' (Join-Path $RepoRoot 'backend') 'node --env-file-if-exists=.env dist/worker.js'
+  Write-Info 'Outbox Worker started (5s poll).'
+}
+
+# 11. Start Next.js Web Frontend (http://localhost:3000)
+Write-Step 'Starting Next.js Web Frontend (http://localhost:3000)'
+if (Test-PortListening 3000) {
+  Write-Info 'Next.js Web Frontend is already listening on port 3000.'
+} else {
+  Start-ServiceWindow 'Palito - Web Frontend' $RepoRoot 'npm run dev:web'
+  if (-not (Wait-Http200 'http://localhost:3000/identity' 60)) {
+    throw 'Next.js Web Frontend did not respond on http://localhost:3000/identity in time.'
+  }
+  Write-Info 'Next.js Web Frontend is ready.'
+}
+
+# 12. Optional: Expo Mobile Metro (port 8081)
+if ($WithMobile) {
+  Write-Step 'Starting Expo Mobile Metro (http://localhost:8081)'
+  if (Test-PortListening 8081) {
+    Write-Info 'Expo Metro is already listening on port 8081.'
+  } else {
+    Start-ServiceWindow 'Palito - Expo Mobile' (Join-Path $RepoRoot 'frontend\mobile') '$env:BROWSER = "none"; npx expo start --port 8081'
+    Write-Info 'Expo Metro launched in its own window.'
+  }
+}
+
+Write-Host ''
+Write-Host '============================================================' -ForegroundColor Green
+Write-Host '   ALL PALITO LIVE SERVICES ARE RUNNING!' -ForegroundColor Green
+Write-Host '============================================================' -ForegroundColor Green
+Write-Host '  Web App         : http://localhost:3000'
+Write-Host '  Staff Sign-In   : http://localhost:3000/identity/staff'
+Write-Host '  Backend API     : http://127.0.0.1:4000/api/v1/health/ready'
+Write-Host '  OpenAPI JSON    : http://127.0.0.1:4000/api/openapi.json'
+Write-Host '  OTP Codes URL   : http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes'
+Write-Host '  PostgreSQL 18.7 : 127.0.0.1:5432 (db: palito_dev)'
+if ($WithMobile) {
+  Write-Host '  Expo Mobile     : http://localhost:8081'
+}
+Write-Host ''
+Write-Host '  Seeded Sample Logins (Staff password: PalitoLocalStaff#2026):' -ForegroundColor Yellow
+Write-Host '    Farmer 1      : +8801700000101  (Shapla Farm)'
+Write-Host '    Farmer 2      : +8801700000102  (Doyel Farm)'
+Write-Host '    Veterinarian  : vet@palito.example      (MFA: +8801700000111)'
+Write-Host '    Bank Staff    : bank@palito.example     (MFA: +8801700000112)'
+Write-Host '    Insurer Staff : insurer@palito.example  (MFA: +8801700000113)'
+Write-Host '    Administrator : admin@palito.example    (MFA: +8801700000114)'
+Write-Host ''
+Write-Host '  To stop everything cleanly, double-click: stop-palito.bat' -ForegroundColor Cyan
+Write-Host ''
+
+if (-not $NoBrowser) {
+  Start-Process 'http://localhost:3000/identity' | Out-Null
+}

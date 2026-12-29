@@ -1,22 +1,44 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { initialProfileView, ProfileEditor, profileLabels as labels, type Profile } from '@palito/shared/profile';
+import {
+  initialProfileView,
+  ProfileEditor,
+  profileLabels as labels,
+  type Profile,
+} from '@palito/shared/profile';
 import { api, csrf } from '@/lib/firebase';
+import { WebIcon } from '@/components/ui';
 
-export function ProfileSettings({ profile, update, busy }: {
+export function ProfileSettings({
+  profile,
+  update,
+  busy,
+}: {
   profile: Profile;
   update: (value: Profile | null) => void;
   busy: boolean;
 }) {
   const [view, setView] = useState(initialProfileView);
-  const [editor] = useState(() => new ProfileEditor(profile, async (path, init) => {
-    if (init.method === 'PATCH') {
-      const token = await csrf();
-      return api(path, { ...init, headers: { ...init.headers, 'X-CSRF-Token': token } });
-    }
-    return api(path, init);
-  }, () => crypto.randomUUID(), update, setView));
+  const [editor] = useState(
+    () =>
+      new ProfileEditor(
+        profile,
+        async (path, init) => {
+          if (init.method === 'PATCH') {
+            const token = await csrf();
+            return api(path, {
+              ...init,
+              headers: { ...init.headers, 'X-CSRF-Token': token },
+            });
+          }
+          return api(path, init);
+        },
+        () => crypto.randomUUID(),
+        update,
+        setView,
+      ),
+  );
   const heading = useRef<HTMLHeadingElement>(null);
   const edit = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
@@ -28,7 +50,9 @@ export function ProfileSettings({ profile, update, busy }: {
   }, [editing]);
   useEffect(() => {
     if (busy) return;
-    const stop = editor.watch(() => document.visibilityState === "visible" && navigator.onLine);
+    const stop = editor.watch(
+      () => document.visibilityState === 'visible' && navigator.onLine,
+    );
     const pause = () => editor.disconnect();
     const refresh = () => {
       if (document.visibilityState === 'hidden' || !navigator.onLine) pause();
@@ -51,30 +75,125 @@ export function ProfileSettings({ profile, update, busy }: {
   }, [editor, busy]);
 
   const disabled = busy || view.paused || view.saving || view.conflict;
-  return <section className="space-y-3">
-    {view.paused && <p role="alert">{labels.paused}</p>}
-    {view.notice && <p role="status">{view.notice}</p>}
-    {view.draft ? <form className="space-y-4 rounded-xl border border-emerald-200 bg-white p-4"
-      onSubmit={e => { e.preventDefault(); void editor.save(); }}>
-      <h2 className="text-xl font-bold" tabIndex={-1} ref={heading}>{labels.edit}</h2>
-      {profile.capabilities.includes('profile:rename') ? <label className="block">{labels.name}
-        <input className="block w-full" required autoComplete="name" disabled={disabled} maxLength={120}
-          value={view.draft.displayName} onChange={e => editor.change({ displayName: e.target.value })} />
-      </label> : <p>{labels.managed}</p>}
-      <label className="block">{labels.language}
-        <select className="block min-h-12 w-full rounded-lg border p-2" value={view.draft.locale} disabled={disabled}
-          onChange={e => editor.change({ locale: e.target.value === 'en' ? 'en' : 'bn' })}>
-          <option value="bn">বাংলা</option><option value="en">English</option>
-        </select>
-      </label>
-      {view.conflict && <p role="alert">{labels.conflict}</p>}
-      <div className="flex flex-wrap gap-3">
-        {view.conflict
-          ? <button type="button" disabled={busy || view.paused} onClick={() => void editor.reload()}>{labels.reset}</button>
-          : <button type="submit" className="identity-primary" disabled={disabled}>{view.saving ? 'Saving…' : labels.save}</button>}
-        <button type="button" disabled={busy || view.saving} onClick={() => editor.cancel()}>{labels.cancel}</button>
-      </div>
-    </form> : <button type="button" ref={edit} disabled={busy || view.paused || view.saving}
-      onClick={() => editor.edit()}>{labels.edit}</button>}
-  </section>;
+  return (
+    <section className="space-y-3">
+      {view.paused && (
+        <p
+          role="alert"
+          className="rounded-[12px] border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-sm font-medium text-[#92400E]"
+        >
+          {labels.paused}
+        </p>
+      )}
+      {view.notice && (
+        <p
+          role="status"
+          className="rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/60 px-4 py-3 text-sm font-medium text-[#0F602D]"
+        >
+          {view.notice}
+        </p>
+      )}
+      {view.draft ? (
+        <form
+          className="space-y-4 rounded-[16px] border border-[#D8E9DE] bg-[#F8FAFC]/60 p-4 sm:p-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void editor.save();
+          }}
+        >
+          <div className="flex items-center gap-2.5">
+            <WebIcon name="user" className="h-5 w-5 text-[#15803D]" />
+            <h2 className="text-lg sm:text-xl font-bold text-[#0A401E]" tabIndex={-1} ref={heading}>
+              {labels.edit}
+            </h2>
+          </div>
+          {profile.capabilities.includes('profile:rename') ? (
+            <label className="block">
+              {labels.name}
+              <input
+                className="block w-full"
+                required
+                autoComplete="name"
+                disabled={disabled}
+                maxLength={120}
+                value={view.draft.displayName}
+                onChange={(e) => editor.change({ displayName: e.target.value })}
+              />
+            </label>
+          ) : (
+            <p className="rounded-[10px] border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#475569]">
+              {labels.managed}
+            </p>
+          )}
+          <label className="block">
+            {labels.language}
+            <select
+              className="block min-h-12 w-full rounded-[10px] border p-2"
+              value={view.draft.locale}
+              disabled={disabled}
+              onChange={(e) =>
+                editor.change({ locale: e.target.value === 'en' ? 'en' : 'bn' })
+              }
+            >
+              <option value="bn">বাংলা</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+          {view.conflict && (
+            <p
+              role="alert"
+              className="rounded-[12px] border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-sm font-medium text-[#BE123C]"
+            >
+              {labels.conflict}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-3">
+            {view.conflict ? (
+              <button
+                type="button"
+                disabled={busy || view.paused}
+                onClick={() => void editor.reload()}
+              >
+                <WebIcon name="refresh" className="h-4 w-4 shrink-0" />
+                {labels.reset}
+              </button>
+            ) : (
+              <button type="submit" className="identity-primary" disabled={disabled}>
+                {view.saving ? 'Saving…' : labels.save}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy || view.saving}
+              onClick={() => editor.cancel()}
+            >
+              {labels.cancel}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[#1F2937]">
+              {profile.locale === 'en' ? 'Profile & language' : 'প্রোফাইল ও ভাষা সেটিংস'}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#64748B]">
+              {profile.locale === 'en'
+                ? 'Manage your display name and preferred interface language.'
+                : 'আপনার নাম ও পছন্দের ভাষা (বাংলা / English) পরিবর্তন করুন।'}
+            </p>
+          </div>
+          <button
+            type="button"
+            ref={edit}
+            disabled={busy || view.paused || view.saving}
+            onClick={() => editor.edit()}
+          >
+            <WebIcon name="user" className="h-4 w-4 shrink-0" />
+            {labels.edit}
+          </button>
+        </div>
+      )}
+    </section>
+  );
 }

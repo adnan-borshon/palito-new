@@ -7,6 +7,7 @@ import {
   narrate,
   parseVoiceCommand,
 } from "@palito/shared/bangla-voice";
+import { WebIcon } from "@/components/ui";
 
 interface Recognition {
   lang: string;
@@ -23,8 +24,8 @@ type SpeechWindow = Window & {
   webkitSpeechRecognition?: new () => Recognition;
 };
 const missing = "বাংলা কণ্ঠ পাওয়া যায়নি। ডিভাইসের ভাষা সেটিংস দেখুন।";
-const button =
-  "rounded-lg border border-emerald-700 px-3 py-2 text-emerald-900 disabled:opacity-50";
+const pillButton =
+  "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#D8E9DE] bg-[#EBF4EE]/60 px-3 py-2 text-xs sm:text-sm font-semibold text-[#0F602D] transition-colors hover:bg-[#D8E9DE] cursor-pointer disabled:opacity-50";
 
 function useMic(onText: (text: string) => void) {
   const active = useRef<Recognition | null>(null);
@@ -103,16 +104,17 @@ export function Dictate({
     if (value) onValue(value);
   });
   return (
-    <span>
+    <span className="inline-flex flex-wrap items-center gap-2">
       <button
         aria-label={`বলুন — ${label}`}
-        className={button}
+        className={pillButton}
         type="button"
         onClick={listen}
       >
-        বলুন
-      </button>{" "}
-      <span role="status">
+        <WebIcon name="radio" className="h-3.5 w-3.5 shrink-0" />
+        <span>বলুন</span>
+      </button>
+      <span role="status" className="text-xs text-[#475569]">
         {status} {error}
       </span>
     </span>
@@ -225,12 +227,16 @@ export function BanglaVoice({
   return (
     <section
       aria-label="বাংলা সহায়তা"
-      className="rounded-2xl bg-white p-4 border border-emerald-200 space-y-3"
+      className="rounded-[16px] border border-[#D8E9DE] bg-white p-3.5 sm:p-4 shadow-2xs space-y-2.5"
     >
-      <div className="flex flex-wrap gap-2 items-center">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EBF4EE] px-2.5 py-1 text-xs font-bold text-[#0F602D]">
+          <WebIcon name="radio" className="h-3.5 w-3.5 shrink-0" />
+          বাংলা কণ্ঠ
+        </span>
         <button
           type="button"
-          className={button}
+          className={pillButton}
           onClick={() =>
             void new Audio("/voice/help.wav")
               .play()
@@ -241,14 +247,14 @@ export function BanglaVoice({
         </button>
         <button
           type="button"
-          className={button}
+          className={pillButton}
           onClick={() => speak(text, rate)}
         >
           শুনুন / আবার শুনুন
         </button>
         <button
           type="button"
-          className={button}
+          className={pillButton}
           onClick={() => {
             setAuto(false);
             stop();
@@ -259,17 +265,18 @@ export function BanglaVoice({
         {!operations && !view.form && (
           <button
             type="button"
-            className={button}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#15803D] bg-[#15803D] px-3 py-2 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#0F602D] cursor-pointer disabled:opacity-50"
             onClick={listen}
             disabled={view.busy}
           >
-            নির্দেশ বলুন
+            <WebIcon name="radio" className="h-3.5 w-3.5 shrink-0" />
+            <span>নির্দেশ বলুন</span>
           </button>
         )}
-        <label className="inline-flex min-h-11 items-center gap-2">
+        <label className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs sm:text-sm font-semibold text-[#475569]">
           গতি{" "}
           <select
-            className="rounded-lg border border-emerald-700 bg-white px-2"
+            className="rounded-md border border-[#CBD5E1] bg-white px-2 py-1 text-xs sm:text-sm font-semibold text-[#1F2937]"
             value={rate}
             onChange={(e) => setRate(Number(e.target.value))}
           >
@@ -278,19 +285,21 @@ export function BanglaVoice({
             ))}
           </select>
         </label>
-        <label className="inline-flex min-h-11 items-center gap-2">
+        <label className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs sm:text-sm font-semibold text-[#1F2937] cursor-pointer">
           <input
             type="checkbox"
-            className="size-6 shrink-0 accent-emerald-800"
+            className="size-5 shrink-0 accent-[#15803D]"
             checked={auto}
             onChange={(e) => setAuto(e.target.checked)}
           />{" "}
           নিজে পড়ুন (স্থানীয় কণ্ঠ)
         </label>
       </div>
-      <p role="status">
-        {status} {message}
-      </p>
+      {(status || message) && (
+        <p role="status" className="text-xs sm:text-sm text-[#475569]">
+          {status} {message}
+        </p>
+      )}
     </section>
   );
 }

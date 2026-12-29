@@ -93,13 +93,32 @@ export function AdminAccess({ children }: { children: (readers: AdminReaders) =>
     };
   }, [readers]);
 
-  if (denied) return <main className="identity-controls p-4">
-    <p role="alert">Administrator access has changed or expired.</p>
-    <Link href="/identity/staff">Sign in again with MFA</Link>
-  </main>;
+  if (denied) return (
+    <main className="identity-controls min-h-dvh bg-[#F8FAFC] flex items-center justify-center p-4">
+      <div className="w-full max-w-md rounded-[20px] border border-[#FECDD3] bg-white p-6 space-y-4 shadow-xs">
+        <p role="alert" className="text-sm font-semibold text-[#BE123C]">
+          Administrator access has changed or expired.
+        </p>
+        <Link href="/identity/staff" className="rounded-[10px] border border-[#D8E9DE] bg-[#EBF4EE]">
+          Sign in again with MFA
+        </Link>
+      </div>
+    </main>
+  );
   return <>
-    {paused && <p className="sticky top-0 z-10 bg-white p-4" role="alert">{SYNC_PAUSED}</p>}
-    {ready ? <fieldset disabled={paused} className="min-w-0">{children(readers)}</fieldset>
-      : !paused && <p role="status" className="p-4">Checking administrator access…</p>}
+    {paused && (
+      <p className="sticky top-0 z-10 border-b border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm font-semibold text-[#92400E]" role="alert">
+        {SYNC_PAUSED}
+      </p>
+    )}
+    {ready ? (
+      <fieldset disabled={paused} className="min-w-0">
+        {children(readers)}
+      </fieldset>
+    ) : !paused && (
+      <p role="status" className="p-6 text-sm font-medium text-[#475569]">
+        Checking administrator access…
+      </p>
+    )}
   </>;
 }

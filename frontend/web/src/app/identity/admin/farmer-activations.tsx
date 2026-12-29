@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { farmerPhone } from '@palito/shared/farmer-auth';
 import { api, csrf, IdentityRequestError } from '@/lib/firebase';
+import { Badge, WebIcon, toneForStatus } from '@/components/ui';
 import { useAdminReader, type AdminReaders } from './access';
 
 type Activation = {
@@ -23,19 +24,28 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
   const [caseReference, setCaseReference] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
-  const [pending, setPending] = useState<{ id: string; displayName: string; phoneEnding: string }[]>([]);
+  const [pending, setPending] = useState<
+    { id: string; displayName: string; phoneEnding: string }[]
+  >([]);
   const [rows, setRows] = useState<Activation[] | null>(null);
-  const [issued, setIssued] = useState<{ activationCode: string; expiresAt: string } | null>(null);
+  const [issued, setIssued] = useState<{
+    activationCode: string;
+    expiresAt: string;
+  } | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const normalizedPhone = farmerPhone(phone);
   const generation = useRef(0);
-  useAdminReader(readers, async signal => {
+
+  useAdminReader(readers, async (signal) => {
     if (inFlight.current) return false;
     if (!rows) return true;
     const version = generation.current;
-    const [requests, accounts] = await Promise.all([api(endpoint, { signal }), api(pendingEndpoint, { signal })]);
+    const [requests, accounts] = await Promise.all([
+      api(endpoint, { signal }),
+      api(pendingEndpoint, { signal }),
+    ]);
     if (signal.aborted || version !== generation.current) return false;
     setRows(requests);
     setPending(accounts);
@@ -43,8 +53,12 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
   });
 
   useEffect(() => {
-    function hide() { setIssued(null); }
-    function visibility() { if (document.hidden) hide(); }
+    function hide() {
+      setIssued(null);
+    }
+    function visibility() {
+      if (document.hidden) hide();
+    }
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pagehide', hide);
     return () => {
@@ -52,6 +66,7 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
       window.removeEventListener('pagehide', hide);
     };
   }, []);
+
   useEffect(() => {
     if (!issued) return;
     const timeout = window.setTimeout(() => setIssued(null), 120_000);
@@ -59,14 +74,20 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
   }, [issued]);
 
   async function refresh() {
-    const [requests, accounts] = await Promise.all([api(endpoint), api(pendingEndpoint)]);
+    const [requests, accounts] = await Promise.all([
+      api(endpoint),
+      api(pendingEndpoint),
+    ]);
     setRows(requests);
     setPending(accounts);
   }
   async function post(path: string, body: object = {}) {
     return api(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrf() },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': await csrf(),
+      },
       body: JSON.stringify(body),
     });
   }
@@ -80,12 +101,19 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
     try {
       await work();
     } catch (error) {
-      if (error instanceof IdentityRequestError && [401, 403].includes(error.status)) {
+      if (
+        error instanceof IdentityRequestError &&
+        [401, 403].includes(error.status)
+      ) {
         setRows(null);
         setPending([]);
-        setMessage('Check your MFA session and the account’s eligibility. Requests need a different reviewer.');
+        setMessage(
+          'Check your MFA session and the account’s eligibility. Requests need a different reviewer.',
+        );
       } else if (error instanceof IdentityRequestError && error.status === 409) {
-        setMessage('An account already uses this phone, or this activation was already processed. Refresh before trying again.');
+        setMessage(
+          'An account already uses this phone, or this activation was already processed. Refresh before trying again.',
+        );
       } else {
         setMessage('Check the entered details and try again.');
       }
@@ -96,82 +124,275 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
   }
 
   return (
-    <section className="space-y-4" aria-labelledby="farmer-activation-title">
-      <h2 id="farmer-activation-title">Farmer account activation</h2>
-      <p>Verify ownership and the registered phone through the approved support process. A second administrator must review the request.</p>
-      <fieldset className="space-y-2" disabled={busy}>
-        <legend>Reserve an account for a verified farmer</legend>
-        <label className="block">Farmer name <input value={displayName} maxLength={120} onChange={e => setDisplayName(e.target.value)} /></label>
-        <label className="block">Registered phone (+880) <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} /></label>
-        <button type="button" disabled={!displayName.trim() || !normalizedPhone}
-          onClick={() => void act(async () => {
-            if (!normalizedPhone || !window.confirm(`Reserve account for ${displayName.trim()} · ${normalizedPhone}?`)) return;
-            const account = await post(pendingEndpoint, { displayName: displayName.trim(), phone: normalizedPhone, locale: 'bn' });
-            setFarmerId(account.id);
-            setDisplayName('');
-            setPhone('');
-            setMessage('Pending account created. Use the account ID below to request activation.');
-          })}>
-          Reserve farmer account
-        </button>
-      </fieldset>
+    <section className="space-y-5" aria-labelledby="farmer-activation-title">
+      <div className="flex items-center gap-2.5 border-b border-[#E2E8F0] pb-3">
+        <WebIcon name="user" className="h-5 w-5 text-[#15803D]" />
+        <h2 id="farmer-activation-title" className="text-lg font-bold text-[#1F2937]">
+          Farmer account activation
+        </h2>
+      </div>
+      <p className="text-sm text-[#475569]">
+        Verify ownership and the registered phone through the approved support
+        process. A second administrator must review the request.
+      </p>
 
-      <fieldset className="space-y-2" disabled={busy}>
-        <legend>Request activation for a pending account</legend>
-        {pending.length > 0 && <label className="block">Select pending farmer
-          <select value={pending.some(account => account.id === farmerId) ? farmerId : ''} onChange={e => setFarmerId(e.target.value)}>
-            <option value="">Choose a pending account</option>
-            {pending.map(account => <option key={account.id} value={account.id}>
-              {account.displayName} · Phone ending {account.phoneEnding}
-            </option>)}
-          </select>
-        </label>}
-        <label className="block">Farmer account ID <input value={farmerId} maxLength={36} onChange={e => setFarmerId(e.target.value)} /></label>
-        <label className="block">Support case reference <input value={caseReference} maxLength={64} onChange={e => setCaseReference(e.target.value)} /></label>
-        <button type="button" disabled={!farmerId.trim() || !/^[A-Za-z0-9._-]{3,64}$/.test(caseReference.trim())} onClick={() => void act(async () => {
-          const selected = pending.find(account => account.id === farmerId.trim());
-          const target = selected ? `${selected.displayName} · Phone ending ${selected.phoneEnding}` : farmerId.trim();
-          if (!window.confirm(`Request activation for ${target} · Case ${caseReference.trim()}?`)) return;
-          await post(endpoint, { userId: farmerId.trim(), caseReference: caseReference.trim() });
-          setCaseReference('');
-          await refresh();
-          setMessage('Activation requested. A different administrator can now review it.');
-        })}>Request farmer activation</button>
-      </fieldset>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <fieldset
+          className="space-y-3 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4"
+          disabled={busy}
+        >
+          <legend className="px-1 text-sm font-bold text-[#0F602D]">
+            Reserve an account for a verified farmer
+          </legend>
+          <label className="block">
+            Farmer name{' '}
+            <input
+              value={displayName}
+              maxLength={120}
+              onChange={(e) => setDisplayName(e.target.value)}
+            />
+          </label>
+          <label className="block">
+            Registered phone (+880){' '}
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={!displayName.trim() || !normalizedPhone}
+            onClick={() =>
+              void act(async () => {
+                if (
+                  !normalizedPhone ||
+                  !window.confirm(
+                    `Reserve account for ${displayName.trim()} · ${normalizedPhone}?`,
+                  )
+                )
+                  return;
+                const account = await post(pendingEndpoint, {
+                  displayName: displayName.trim(),
+                  phone: normalizedPhone,
+                  locale: 'bn',
+                });
+                setFarmerId(account.id);
+                setDisplayName('');
+                setPhone('');
+                setMessage(
+                  'Pending account created. Use the account ID below to request activation.',
+                );
+              })
+            }
+          >
+            Reserve farmer account
+          </button>
+        </fieldset>
 
-      <button type="button" disabled={busy} onClick={() => void act(refresh)}>Load farmer activations</button>
-      {rows?.length === 0 && <p>No activation requests.</p>}
-      {rows?.map(row => (
-        <article key={row.id} className="space-y-2">
-          <h3>{row.displayName}</h3>
-          <p>{row.caseReference} · Phone ending {row.phoneEnding} · {row.status}</p>
-          {row.status === 'PENDING' && !row.requestedByYou && (
-            <button type="button" disabled={busy} onClick={() => void act(async () => {
-              if (!window.confirm(`Approve activation for ${row.displayName} · Phone ending ${row.phoneEnding} · Case ${row.caseReference}?`)) return;
-              const result = await post(endpoint + '/' + row.id + '/approve');
-              if (!document.hidden) setIssued(result);
-              setRows(previous => previous?.map(entry => entry.id === row.id
-                ? { ...entry, status: 'APPROVED', expiresAt: result.expiresAt } : entry) ?? null);
-              setMessage(document.hidden ? 'Code hidden. Cancel and reissue if required.' : 'Activation approved. Share the code privately with the verified farmer.');
-            })}>Approve farmer activation</button>
+        <fieldset
+          className="space-y-3 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4"
+          disabled={busy}
+        >
+          <legend className="px-1 text-sm font-bold text-[#0F602D]">
+            Request activation for a pending account
+          </legend>
+          {pending.length > 0 && (
+            <label className="block">
+              Select pending farmer
+              <select
+                value={
+                  pending.some((account) => account.id === farmerId)
+                    ? farmerId
+                    : ''
+                }
+                onChange={(e) => setFarmerId(e.target.value)}
+              >
+                <option value="">Choose a pending account</option>
+                {pending.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.displayName} · Phone ending {account.phoneEnding}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
-          {(row.status === 'PENDING' || row.status === 'APPROVED') && (
-            <button type="button" disabled={busy} onClick={() => void act(async () => {
-              if (!window.confirm(`Cancel activation for ${row.displayName} · Phone ending ${row.phoneEnding} · Case ${row.caseReference}?`)) return;
-              await post(endpoint + '/' + row.id + '/cancel');
-              await refresh();
-              setMessage('Activation cancelled.');
-            })}>Cancel farmer activation</button>
-          )}
-        </article>
-      ))}
-      {issued && <div>
-        <p>This code is hidden after two minutes or when you leave this tab. It expires {new Date(issued.expiresAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' })} Dhaka time.</p>
-        <label className="block" htmlFor="farmer-activation-code">One-time farmer activation code</label>
-        <textarea id="farmer-activation-code" readOnly autoComplete="off" spellCheck={false} value={issued.activationCode} />
-        <button type="button" onClick={() => setIssued(null)}>Hide activation code</button>
-      </div>}
-      <p role="status">{busy ? 'Please wait…' : message}</p>
+          <label className="block">
+            Farmer account ID{' '}
+            <input
+              value={farmerId}
+              maxLength={36}
+              onChange={(e) => setFarmerId(e.target.value)}
+            />
+          </label>
+          <label className="block">
+            Support case reference{' '}
+            <input
+              value={caseReference}
+              maxLength={64}
+              onChange={(e) => setCaseReference(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={
+              !farmerId.trim() ||
+              !/^[A-Za-z0-9._-]{3,64}$/.test(caseReference.trim())
+            }
+            onClick={() =>
+              void act(async () => {
+                const selected = pending.find(
+                  (account) => account.id === farmerId.trim(),
+                );
+                const target = selected
+                  ? `${selected.displayName} · Phone ending ${selected.phoneEnding}`
+                  : farmerId.trim();
+                if (
+                  !window.confirm(
+                    `Request activation for ${target} · Case ${caseReference.trim()}?`,
+                  )
+                )
+                  return;
+                await post(endpoint, {
+                  userId: farmerId.trim(),
+                  caseReference: caseReference.trim(),
+                });
+                setCaseReference('');
+                await refresh();
+                setMessage(
+                  'Activation requested. A different administrator can now review it.',
+                );
+              })
+            }
+          >
+            Request farmer activation
+          </button>
+        </fieldset>
+      </div>
+
+      <button type="button" disabled={busy} onClick={() => void act(refresh)}>
+        Load farmer activations
+      </button>
+
+      {rows?.length === 0 && (
+        <p className="text-sm text-[#64748B]">No activation requests.</p>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {rows?.map((row) => (
+          <article
+            key={row.id}
+            className="space-y-3 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="font-bold text-[#1F2937]">{row.displayName}</h3>
+              <span aria-hidden="true">
+                <Badge tone={toneForStatus(row.status)}>{row.status}</Badge>
+              </span>
+            </div>
+            <p className="text-sm text-[#475569]">
+              {row.caseReference} · Phone ending {row.phoneEnding} · {row.status}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {row.status === 'PENDING' && !row.requestedByYou && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      if (
+                        !window.confirm(
+                          `Approve activation for ${row.displayName} · Phone ending ${row.phoneEnding} · Case ${row.caseReference}?`,
+                        )
+                      )
+                        return;
+                      const result = await post(
+                        endpoint + '/' + row.id + '/approve',
+                      );
+                      if (!document.hidden) setIssued(result);
+                      setRows(
+                        (previous) =>
+                          previous?.map((entry) =>
+                            entry.id === row.id
+                              ? {
+                                  ...entry,
+                                  status: 'APPROVED',
+                                  expiresAt: result.expiresAt,
+                                }
+                              : entry,
+                          ) ?? null,
+                      );
+                      setMessage(
+                        document.hidden
+                          ? 'Code hidden. Cancel and reissue if required.'
+                          : 'Activation approved. Share the code privately with the verified farmer.',
+                      );
+                    })
+                  }
+                >
+                  Approve farmer activation
+                </button>
+              )}
+              {(row.status === 'PENDING' || row.status === 'APPROVED') && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      if (
+                        !window.confirm(
+                          `Cancel activation for ${row.displayName} · Phone ending ${row.phoneEnding} · Case ${row.caseReference}?`,
+                        )
+                      )
+                        return;
+                      await post(endpoint + '/' + row.id + '/cancel');
+                      await refresh();
+                      setMessage('Activation cancelled.');
+                    })
+                  }
+                >
+                  Cancel farmer activation
+                </button>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+
+      {issued && (
+        <div className="space-y-2 rounded-[14px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-4">
+          <p className="text-sm text-[#475569]">
+            This code is hidden after two minutes or when you leave this tab. It
+            expires{' '}
+            {new Date(issued.expiresAt).toLocaleString('en-GB', {
+              timeZone: 'Asia/Dhaka',
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            })}{' '}
+            Dhaka time.
+          </p>
+          <label className="block" htmlFor="farmer-activation-code">
+            One-time farmer activation code
+          </label>
+          <textarea
+            id="farmer-activation-code"
+            readOnly
+            autoComplete="off"
+            spellCheck={false}
+            className="font-mono text-xs"
+            value={issued.activationCode}
+          />
+          <button type="button" onClick={() => setIssued(null)}>
+            Hide activation code
+          </button>
+        </div>
+      )}
+
+      {(busy || message) && (
+        <p role="status" className="text-sm font-medium text-[#1F2937]">
+          {busy ? 'Please wait…' : message}
+        </p>
+      )}
     </section>
   );
 }

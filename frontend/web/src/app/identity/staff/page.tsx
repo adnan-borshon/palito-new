@@ -3,15 +3,29 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, csrf, firebaseAuth } from "@/lib/firebase";
-
 import {
-  createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification,
-  sendPasswordResetEmail, reload, multiFactor, getMultiFactorResolver, PhoneAuthProvider,
-  PhoneMultiFactorGenerator, signOut, RecaptchaVerifier,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  reload,
+  multiFactor,
+  getMultiFactorResolver,
+  PhoneAuthProvider,
+  PhoneMultiFactorGenerator,
+  signOut,
+  RecaptchaVerifier,
 } from "firebase/auth";
 import {
-  StaffJourney, initialStaffView, staffFields, staffLayout, staffSteps, type StaffProvider,
+  StaffJourney,
+  initialStaffView,
+  staffFields,
+  staffLayout,
+  staffSteps,
+  type StaffProvider,
 } from "@palito/shared/staff-access";
+import { WebIcon } from "@/components/ui";
+import { IdentityShell } from "@/components/identity-shell";
 
 function createCaptcha() {
   let active: RecaptchaVerifier | undefined;
@@ -23,13 +37,18 @@ function createCaptcha() {
     clear,
     start() {
       clear();
-      active = new RecaptchaVerifier(firebaseAuth(), "staff-recaptcha", { size: "normal" });
+      active = new RecaptchaVerifier(firebaseAuth(), "staff-recaptcha", {
+        size: "normal",
+      });
       return active;
     },
   };
 }
 
-function staffProvider(opened: () => void, verifier: () => RecaptchaVerifier): StaffProvider {
+function staffProvider(
+  opened: () => void,
+  verifier: () => RecaptchaVerifier,
+): StaffProvider {
   const auth = firebaseAuth;
   function current() {
     const user = auth().currentUser;
@@ -39,7 +58,10 @@ function staffProvider(opened: () => void, verifier: () => RecaptchaVerifier): S
   const post = async (path: string, payload: object, protect = false) => {
     return api(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(protect ? { "X-CSRF-Token": await csrf() } : {}) },
+      headers: {
+        "Content-Type": "application/json",
+        ...(protect ? { "X-CSRF-Token": await csrf() } : {}),
+      },
       body: JSON.stringify(payload),
     });
   };
@@ -50,24 +72,40 @@ function staffProvider(opened: () => void, verifier: () => RecaptchaVerifier): S
         await signInWithEmailAndPassword(client, email, password);
         return null;
       } catch (error) {
-        if ((error as { code?: string }).code !== "auth/multi-factor-auth-required") throw error;
-        const resolver = getMultiFactorResolver(client, error as Parameters<typeof getMultiFactorResolver>[1]);
-        const hint = resolver.hints.find(factor => factor.factorId === "phone");
+        if (
+          (error as { code?: string }).code !== "auth/multi-factor-auth-required"
+        )
+          throw error;
+        const resolver = getMultiFactorResolver(
+          client,
+          error as Parameters<typeof getMultiFactorResolver>[1],
+        );
+        const hint = resolver.hints.find((factor) => factor.factorId === "phone");
         if (!hint) throw new Error("No SMS factor");
-        const id = await new PhoneAuthProvider(client).verifyPhoneNumber({
-          multiFactorHint: hint, session: resolver.session,
-        }, verifier());
-        return async code => {
+        const id = await new PhoneAuthProvider(client).verifyPhoneNumber(
+          {
+            multiFactorHint: hint,
+            session: resolver.session,
+          },
+          verifier(),
+        );
+        return async (code) => {
           const credential = PhoneAuthProvider.credential(id, code);
-          await resolver.resolveSignIn(PhoneMultiFactorGenerator.assertion(credential));
+          await resolver.resolveSignIn(
+            PhoneMultiFactorGenerator.assertion(credential),
+          );
         };
       }
     },
     async create(email, password) {
-      const result = await createUserWithEmailAndPassword(auth(), email, password);
+      const result = await createUserWithEmailAndPassword(
+        auth(),
+        email,
+        password,
+      );
       await sendEmailVerification(result.user);
     },
-    reset: email => sendPasswordResetEmail(auth(), email),
+    reset: (email) => sendPasswordResetEmail(auth(), email),
     async lost(email) {
       await post("/recovery-requests", { email });
     },
@@ -76,26 +114,46 @@ function staffProvider(opened: () => void, verifier: () => RecaptchaVerifier): S
       await reload(user);
       if (!user.emailVerified) return null;
       const factor = multiFactor(user);
-      const id = await new PhoneAuthProvider(auth()).verifyPhoneNumber({
-        phoneNumber, session: await factor.getSession(),
-      }, verifier());
-      return async code => {
+      const id = await new PhoneAuthProvider(auth()).verifyPhoneNumber(
+        {
+          phoneNumber,
+          session: await factor.getSession(),
+        },
+        verifier(),
+      );
+      return async (code) => {
         if (current().uid !== user.uid) throw new Error("Session changed");
-        await factor.enroll(PhoneMultiFactorGenerator.assertion(PhoneAuthProvider.credential(id, code)), "Palito staff");
+        await factor.enroll(
+          PhoneMultiFactorGenerator.assertion(
+            PhoneAuthProvider.credential(id, code),
+          ),
+          "Palito staff",
+        );
       };
     },
     async accept(invitation) {
-      await post("/staff/invitations/accept", { ...invitation, idToken: await current().getIdToken(true) });
+      await post("/staff/invitations/accept", {
+        ...invitation,
+        idToken: await current().getIdToken(true),
+      });
     },
     async open() {
-      const profile = await post("/sessions", { idToken: await current().getIdToken(true) }, true);
+      const profile = await post(
+        "/sessions",
+        { idToken: await current().getIdToken(true) },
+        true,
+      );
       if (!profile.memberships?.length) return false;
       await signOut(auth());
       opened();
       return true;
     },
     async revoke() {
-      await post("/sessions/revoke-all", { idToken: await current().getIdToken(true) }, true);
+      await post(
+        "/sessions/revoke-all",
+        { idToken: await current().getIdToken(true) },
+        true,
+      );
     },
     clear: () => signOut(auth()),
   };
@@ -106,9 +164,13 @@ export default function StaffIdentity() {
   const [captcha] = useState(createCaptcha);
   const heading = useRef<HTMLHeadingElement>(null);
   const [view, setView] = useState(initialStaffView);
-  const [journey] = useState(() => new StaffJourney(
-    staffProvider(() => router.replace("/identity"), captcha.start), setView,
-  ));
+  const [journey] = useState(
+    () =>
+      new StaffJourney(
+        staffProvider(() => router.replace("/identity"), captcha.start),
+        setView,
+      ),
+  );
   const { step, busy, form, message } = view;
   const { fields, primary, choices, help } = staffLayout[step];
   useEffect(() => {
@@ -116,43 +178,128 @@ export default function StaffIdentity() {
     return captcha.clear;
   }, [captcha, step]);
   const credential = step === "login" || step === "create";
+
   return (
-    <main className="identity-controls mx-auto max-w-lg space-y-5 p-4 sm:p-8">
-      <nav aria-label="Account"><Link href="/identity">পালিতো · Back to account</Link></nav>
-      <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold">{staffSteps[step]}</h1>
-      {!credential && step !== "recover" && <p className="break-words font-semibold">{form.email}</p>}
-      <p>{help}</p>
-      <p role="status" aria-live="polite">{busy ? "অপেক্ষা করুন · Please wait…" : message}</p>
-      <form className="space-y-4" onSubmit={event => { event.preventDefault(); void journey.run(primary.action); }}>
-        {fields.map(key => (
+    <IdentityShell
+      badge="Staff MFA · Verified Organization Access"
+      topNav={
+        <nav aria-label="Account" className="flex flex-wrap gap-2">
+          <Link
+            href="/identity"
+            prefetch={false}
+            className="rounded-[10px] border border-[#E2E8F0] bg-white shadow-2xs"
+          >
+            <WebIcon name="user" className="h-4 w-4 shrink-0" />
+            পালিতো · Back to account
+          </Link>
+        </nav>
+      }
+    >
+      <div className="space-y-1.5">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="text-2xl font-bold text-[#0A401E]"
+        >
+          {staffSteps[step]}
+        </h1>
+        {!credential && step !== "recover" && (
+          <p className="break-words text-sm font-semibold text-[#0F602D]">
+            {form.email}
+          </p>
+        )}
+        <p className="text-sm text-[#475569]">{help}</p>
+      </div>
+
+      <p
+        role="status"
+        aria-live="polite"
+        className={
+          busy || message
+            ? "rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/50 px-4 py-3 text-sm font-medium text-[#1F2937]"
+            : "text-sm text-[#64748B]"
+        }
+      >
+        {busy ? "অপেক্ষা করুন · Please wait…" : message}
+      </p>
+
+      <form
+        method="POST"
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void journey.run(primary.action);
+        }}
+      >
+        {fields.map((key) => (
           <label key={key} className="block">
             {staffFields[key]}
             <input
               name={key}
-              type={key === "email" ? "email" : key === "phone" ? "tel" :
-                key === "password" || key === "invitationToken" ? "password" : "text"}
+              type={
+                key === "email"
+                  ? "email"
+                  : key === "phone"
+                    ? "tel"
+                    : key === "password" || key === "invitationToken"
+                      ? "password"
+                      : "text"
+              }
               inputMode={key === "code" ? "numeric" : undefined}
-              autoComplete={key === "email" ? "username" : key === "code" ? "one-time-code" :
-                key === "password" ? step === "create" ? "new-password" : "current-password" : "off"}
-              maxLength={key === "displayName" ? 120 : key === "registrationNumber" ? 80 : key === "code" ? 6 : undefined}
+              className={
+                key === "code" ? "font-mono text-base tracking-[0.25em]" : undefined
+              }
+              autoComplete={
+                key === "email"
+                  ? "username"
+                  : key === "code"
+                    ? "one-time-code"
+                    : key === "password"
+                      ? step === "create"
+                        ? "new-password"
+                        : "current-password"
+                      : "off"
+              }
+              maxLength={
+                key === "displayName"
+                  ? 120
+                  : key === "registrationNumber"
+                    ? 80
+                    : key === "code"
+                      ? 6
+                      : undefined
+              }
               required={key !== "registrationNumber"}
               value={form[key]}
               disabled={busy}
-              onChange={event => journey.input(key, event.target.value)}
+              onChange={(event) => journey.input(key, event.target.value)}
             />
           </label>
         ))}
         <div id="staff-recaptcha" className="max-w-full overflow-auto" />
-        <button type="submit" className="identity-primary" disabled={busy}>{primary.label}</button>
+        <button type="submit" className="identity-primary" disabled={busy}>
+          {primary.label}
+        </button>
       </form>
-      <div className="flex flex-wrap gap-3">
-        {choices.map(choice => (
-          <button key={choice.label} type="button" disabled={busy}
-            onClick={() => "next" in choice ? journey.navigate(choice.next) : void journey.run(choice.action)}>
-            {choice.label}
-          </button>
-        ))}
-      </div>
-    </main>
+
+      {choices.length > 0 && (
+        <div className="flex flex-wrap gap-2.5 border-t border-[#E2E8F0] pt-4">
+          {choices.map((choice) => (
+            <button
+              key={choice.label}
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                "next" in choice
+                  ? journey.navigate(choice.next)
+                  : void journey.run(choice.action)
+              }
+            >
+              {choice.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </IdentityShell>
   );
 }

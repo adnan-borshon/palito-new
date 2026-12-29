@@ -46,23 +46,13 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import type { WebNavItem } from '@/navigation.ts';
+import type { PresentationIcon } from '@palito/shared/workspace-presentation';
 
 export type IconName =
-  | WebNavItem['icon']
-  | 'activity'
-  | 'alert'
-  | 'check'
-  | 'clock'
-  | 'phone'
-  | 'plus'
+  | PresentationIcon
   | 'qr'
-  | 'refresh'
-  | 'search'
-  | 'shield-alert'
   | 'smartphone'
   | 'trash'
-  | 'close'
   | 'chevron-right'
   | 'external'
   | 'copy'
@@ -177,21 +167,28 @@ export function Badge({
 }
 
 export function toneForStatus(status: string): Tone {
-  switch (status) {
+  switch (status.toLowerCase()) {
     case 'healthy':
     case 'active':
     case 'approved':
+    case 'accepted':
     case 'completed':
+    case 'disbursed':
     case 'paid':
     case 'settled':
     case 'delivered':
     case 'published':
     case 'resolved':
+    case 'verified':
+    case 'connected':
+    case 'handed_off':
       return 'success';
     case 'attention':
     case 'requested':
     case 'submitted':
     case 'offered':
+    case 'pending':
+    case 'approved_awaiting_premium':
     case 'manual_review':
     case 'vet_review':
     case 'in_progress':
@@ -201,15 +198,25 @@ export function toneForStatus(status: string): Tone {
     case 'acknowledged':
     case 'draft':
     case 'warning':
+    case 'waiting':
+    case 'suspected':
       return 'warning';
     case 'critical':
+    case 'urgent':
+    case 'high':
     case 'deceased':
     case 'rejected':
     case 'cancelled':
     case 'suspended':
+    case 'revoked':
+    case 'expired':
     case 'escalated':
-    case 'open':
+    case 'disconnected':
+    case 'unavailable':
+    case 'failed':
       return 'danger';
+    case 'open':
+      return 'brand';
     default:
       return 'info';
   }
