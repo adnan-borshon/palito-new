@@ -7,7 +7,14 @@ export interface WorkspaceLink {
   label: string;
 }
 
-export function workspaceLinks(profile: CareProfile | null): WorkspaceLink[] {
+export type WorkspaceNavProfile = Pick<
+  CareProfile,
+  "userId" | "displayName" | "locale" | "memberships"
+> & {
+  features?: Partial<NonNullable<CareProfile["features"]>>;
+};
+
+export function workspaceLinks(profile: WorkspaceNavProfile | null): WorkspaceLink[] {
   if (!profile) return [];
   const roles = new Set(profile.memberships.map(member => member.role));
   const links: WorkspaceLink[] = [];

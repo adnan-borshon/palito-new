@@ -26,9 +26,22 @@ import {
   financeInitialView,
   type FinanceView,
 } from "@palito/shared/finance-workspace";
+import {
+  classifyActionPresentation,
+  formatDisplayBdt,
+  isMinorCurrencyField,
+  isWorkspaceTabActive,
+  partitionWorkspaceActions,
+} from "@palito/shared/workspace-presentation";
 
-import { Button as UiButton, Card } from "@/components/ui";
-import { WorkspaceActions, WorkspaceHeader, WorkspaceRecords } from "../workspace-layout.native";
+import { AppText, Button as UiButton, Card } from "@/components/ui";
+import {
+  WorkspaceActions,
+  WorkspaceBottomNav,
+  WorkspaceHeader,
+  WorkspaceRecords,
+  WorkspaceTabs,
+} from "../workspace-layout.native";
 import { colors, radii } from "@/theme";
 
 const VoicePanel = lazy(() => import("../care/voice.native"));
@@ -67,7 +80,9 @@ const transport: CareTransport = async <T,>(
 };
 
 const styles = StyleSheet.create({
-  page: { padding: 20, gap: 16, backgroundColor: colors.background },
+  shell: { flex: 1, backgroundColor: colors.background },
+  scroll: { flex: 1 },
+  page: { padding: 16, gap: 14, backgroundColor: colors.background },
   card: {
     padding: 16,
     gap: 12,
@@ -77,7 +92,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   disclosure: {
-    padding: 14,
+    padding: 12,
     backgroundColor: colors.warningPale,
     borderRadius: radii.md,
     borderWidth: 1,
@@ -95,6 +110,33 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   text: { fontSize: 15, color: colors.text },
+  helper: { fontSize: 13, fontWeight: "600", color: colors.brandDark },
+  chipGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    padding: 8,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  chip: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    justifyContent: "center",
+  },
+  chipSelected: {
+    borderColor: colors.brand,
+    backgroundColor: colors.brandPale,
+  },
+  chipText: { fontSize: 14, color: colors.text, fontWeight: "500" },
+  chipTextSelected: { color: colors.brandDeep, fontWeight: "700" },
   statusBox: {
     padding: 12,
     borderRadius: radii.md,
@@ -103,6 +145,21 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     fontSize: 14,
     color: colors.text,
+  },
+  kpiStrip: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  kpiTile: {
+    flexGrow: 1,
+    flexBasis: 130,
+    padding: 12,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    gap: 2,
   },
 });
 
@@ -123,68 +180,100 @@ function EntryForm({
       <Text accessibilityRole="header" style={styles.title}>
         {form.title}
       </Text>
-      {form.fields.map((field) => (
-        <View key={field.key} style={{ gap: 8 }}>
-          {field.type !== "check" && <Text style={styles.text}>{field.label}</Text>}
-          {!busy && workspace.view.profile?.features?.voice &&
-            ["text", "multiline", "number"].includes(field.type ?? "text") && (
-              <Suspense fallback={null}>
-                <DictationButton
-                  label={field.label}
-                  numeric={field.type === "number"}
-                  onText={(value) =>
-                    setValues((previous) => ({
-                      ...previous,
-                      [field.key]: value,
-                    }))
-                  }
-                />
-              </Suspense>
+      {form.fields.map((field) => {
+        const rawValue = values[field.key] ?? "";
+        const bdtPreview =
+          isMinorCurrencyField(field.key, field.label) && /^\d+$/.test(rawValue.trim())
+            ? formatDisplayBdt(rawValue.trim(), { symbol: "৳", comma: true })
+            : "";
+        return (
+          <View key={field.key} style={{ gap: 6 }}>
+            {field.type !== "check" && <Text style={styles.text}>{field.label}</Text>}
+            {!busy &&
+              workspace.view.profile?.features?.voice &&
+              ["text", "multiline", "number"].includes(field.type ?? "text") && (
+                <Suspense fallback={null}>
+                  <DictationButton
+                    label={field.label}
+                    numeric={field.type === "number"}
+                    onText={(value) =>
+                      setValues((previous) => ({
+                        ...previous,
+                        [field.key]: value,
+                      }))
+                    }
+                  />
+                </Suspense>
+              )}
+            {field.type === "check" ? (
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityLabel={field.label}
+                accessibilityState={{ checked: values[field.key] === "true", disabled: busy }}
+                disabled={busy}
+                style={styles.input}
+                onPress={() =>
+                  setValues({
+                    ...values,
+                    [field.key]: String(values[field.key] !== "true"),
+                  })
+                }
+              >
+                <Text style={styles.text}>
+                  {values[field.key] === "true" ? "☑ " : "☐ "}
+                  {field.label}
+                </Text>
+              </Pressable>
+            ) : field.type === "select" ? (
+              <View style={styles.chipGrid}>
+                {field.options
+                  ?.filter((option) => field.optional || option.value)
+                  .map((option) => {
+                    const selected = values[field.key] === option.value;
+                    return (
+                      <Pressable
+                        key={option.value}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: selected, disabled: busy }}
+                        style={[styles.chip, selected && styles.chipSelected]}
+                        accessibilityLabel={`${field.label}: ${option.label}`}
+                        disabled={busy}
+                        onPress={() =>
+                          setValues({ ...values, [field.key]: option.value })
+                        }
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            selected && styles.chipTextSelected,
+                          ]}
+                        >
+                          {selected ? "✓ " : ""}
+                          {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+              </View>
+            ) : (
+              <TextInput
+                style={styles.input}
+                accessibilityLabel={field.label}
+                value={rawValue}
+                onChangeText={(v) => setValues({ ...values, [field.key]: v })}
+                editable={!busy}
+                multiline={field.type === "multiline"}
+                keyboardType={field.type === "number" ? "number-pad" : "default"}
+                autoCapitalize="none"
+                maxLength={4000}
+              />
             )}
-          {field.type === "check" ? (
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityLabel={field.label}
-              accessibilityState={{ checked: values[field.key] === "true", disabled: busy }}
-              disabled={busy}
-              style={styles.input}
-              onPress={() => setValues({ ...values, [field.key]: String(values[field.key] !== "true") })}
-            >
-              <Text style={styles.text}>{values[field.key] === "true" ? "☑ " : "☐ "}{field.label}</Text>
-            </Pressable>
-          ) : field.type === "select" ? (
-            <View style={{ gap: 6 }}>
-              {field.options?.filter(option => field.optional || option.value).map((option) => (
-                <Pressable
-                  key={option.value}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: values[field.key] === option.value, disabled: busy }}
-                  style={[styles.input, values[field.key] === option.value && { backgroundColor: "#d7f3e2" }]}
-                  accessibilityLabel={`${field.label}: ${option.label}`}
-                  disabled={busy}
-                  onPress={() =>
-                    setValues({ ...values, [field.key]: option.value })
-                  }
-                >
-                  <Text style={styles.text}>{values[field.key] === option.value ? "✓ " : ""}{option.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : (
-            <TextInput
-              style={styles.input}
-              accessibilityLabel={field.label}
-              value={values[field.key] ?? ""}
-              onChangeText={(v) => setValues({ ...values, [field.key]: v })}
-              editable={!busy}
-              multiline={field.type === "multiline"}
-              keyboardType={field.type === "number" ? "number-pad" : "default"}
-              autoCapitalize="none"
-              maxLength={4000}
-            />
-          )}
-        </View>
-      ))}
+            {!!bdtPreview && (
+              <Text style={styles.helper}>= {bdtPreview} BDT (100 poisha = ৳1.00)</Text>
+            )}
+          </View>
+        );
+      })}
       <UiButton
         variant="primary"
         icon="checkmark-circle-outline"
@@ -237,50 +326,148 @@ export default function FinanceScreen() {
     }, [workspace]),
   );
 
+  const controlsDisabled =
+    view.busy || !!view.paused || !!view.form || !!view.evidence;
+  const { tabActions: queueTabs, otherActions: otherActions } =
+    partitionWorkspaceActions("finance", view.actions);
+
+  const pendingCount = view.cards.filter((card) =>
+    /\b(SUBMITTED|PENDING|UNDER_REVIEW|REFERRED_TO_VET|APPROVED_AWAITING_PREMIUM)\b/i.test(
+      `${card.title} ${card.lines.join(" ")}`,
+    ),
+  ).length;
+  const activeCount = view.cards.filter((card) =>
+    /\b(ACTIVE|APPROVED|SETTLED|PAID)\b/i.test(card.title),
+  ).length;
+
   return (
-    <ScrollView
-      ref={scroll}
-      contentContainerStyle={styles.page}
-      automaticallyAdjustKeyboardInsets
-      keyboardShouldPersistTaps="handled"
-    >
-      <WorkspaceHeader area="finance" profile={view.profile} title={view.title} busy={view.busy || !!view.paused || !!view.form || !!view.evidence}
-        refresh={{ label: "তথ্য আনুন · Refresh financial services", run: () => void workspace.refresh() }}
-      />
-      {view.disclosure ? (
-        <View style={styles.disclosure}>
-          <Text style={styles.text}>{view.disclosure}</Text>
-        </View>
-      ) : null}
-      {view.paused && <Text accessibilityRole="alert" style={styles.text}>{SYNC_PAUSED}</Text>}
-      {!view.paused && view.profile?.features?.voice && (
-        <Suspense fallback={null}>
-          <VoicePanel view={view} operations />
-        </Suspense>
-      )}
-      <Text accessibilityRole="alert" style={styles.statusBox}>
-        {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
-      </Text>
-      {view.evidence && (
-        <View style={styles.card} onLayout={e => scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false })}>
-          <Text accessibilityRole="header" style={styles.title}>{view.evidence.title}</Text>
-          <Image source={{ uri: view.evidence.image }} resizeMode="contain" style={{ height: 320, width: "100%", borderRadius: radii.md }}
-            accessibilityLabel="Private claim evidence" />
-          <UiButton variant="secondary" title="Close evidence" onPress={() => workspace.dismiss()} />
-        </View>
-      )}
-      <WorkspaceActions actions={view.actions} busy={view.busy || !!view.paused || !!view.form || !!view.evidence} />
-      {view.form && (
-        <View key={view.form.id} onLayout={e => scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false })}>
-          <EntryForm form={view.form} workspace={workspace} busy={view.busy || !!view.paused} />
-        </View>
-      )}
-      {view.profile && !view.busy && !view.cards.length && !view.form && (
-        <Card>
-          <Text style={styles.text}>কোনো রেকর্ড নেই · No records to show.</Text>
-        </Card>
-      )}
-      <WorkspaceRecords cards={view.cards} busy={view.busy || !!view.paused || !!view.form || !!view.evidence} />
-    </ScrollView>
+    <View style={styles.shell}>
+      <ScrollView
+        ref={scroll}
+        style={styles.scroll}
+        contentContainerStyle={styles.page}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+      >
+        <WorkspaceHeader
+          area="finance"
+          profile={view.profile}
+          title={view.title}
+          busy={controlsDisabled}
+          refresh={{
+            label: "তথ্য আনুন · Refresh financial services",
+            run: () => void workspace.refresh(),
+          }}
+        />
+        {view.disclosure ? (
+          <View style={styles.disclosure}>
+            <Text style={styles.text}>{view.disclosure}</Text>
+          </View>
+        ) : null}
+        {view.paused && (
+          <Text accessibilityRole="alert" style={styles.statusBox}>
+            {SYNC_PAUSED}
+          </Text>
+        )}
+        {view.profile && view.cards.length > 0 && !view.form && !view.evidence && (
+          <View style={styles.kpiStrip} accessibilityLabel="Financial summary">
+            <View style={styles.kpiTile}>
+              <AppText variant="caption" color={colors.muted}>
+                চলমান / বাকি · Pending
+              </AppText>
+              <AppText variant="title" color={colors.warning}>
+                {pendingCount}
+              </AppText>
+            </View>
+            <View style={styles.kpiTile}>
+              <AppText variant="caption" color={colors.muted}>
+                সক্রিয় / অনুমোদিত · Active
+              </AppText>
+              <AppText variant="title" color={colors.brandDeep}>
+                {activeCount}
+              </AppText>
+            </View>
+          </View>
+        )}
+        {view.profile && queueTabs.length > 0 && (
+          <WorkspaceTabs
+            label="Financial queues"
+            busy={controlsDisabled}
+            items={queueTabs.map((action) => ({
+              key: action.label,
+              label: action.label,
+              icon: classifyActionPresentation(action).icon,
+              active: isWorkspaceTabActive("finance", view.title, action.label),
+              onSelect: action.run,
+            }))}
+          />
+        )}
+        {(view.busy || !!view.notice) && (
+          <Text accessibilityRole="alert" style={styles.statusBox}>
+            {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
+          </Text>
+        )}
+        {view.evidence && (
+          <View
+            style={styles.card}
+            onLayout={(e) =>
+              scroll.current?.scrollTo({
+                y: e.nativeEvent.layout.y,
+                animated: false,
+              })
+            }
+          >
+            <Text accessibilityRole="header" style={styles.title}>
+              {view.evidence.title}
+            </Text>
+            <Image
+              source={{ uri: view.evidence.image }}
+              resizeMode="contain"
+              style={{ height: 320, width: "100%", borderRadius: radii.md }}
+              accessibilityLabel="Private claim evidence"
+            />
+            <UiButton
+              variant="secondary"
+              title="Close evidence"
+              onPress={() => workspace.dismiss()}
+            />
+          </View>
+        )}
+        {view.form && (
+          <View
+            key={view.form.id}
+            onLayout={(e) =>
+              scroll.current?.scrollTo({
+                y: e.nativeEvent.layout.y,
+                animated: false,
+              })
+            }
+          >
+            <EntryForm
+              form={view.form}
+              workspace={workspace}
+              busy={view.busy || !!view.paused}
+            />
+          </View>
+        )}
+        {!view.form && !view.evidence && (
+          <>
+            <WorkspaceActions actions={otherActions} busy={controlsDisabled} />
+            {view.profile && !view.busy && !view.cards.length && (
+              <Card>
+                <Text style={styles.text}>কোনো রেকর্ড নেই · No records to show.</Text>
+              </Card>
+            )}
+            <WorkspaceRecords cards={view.cards} busy={controlsDisabled} />
+          </>
+        )}
+        {!view.paused && view.profile?.features?.voice && (
+          <Suspense fallback={null}>
+            <VoicePanel view={view} operations />
+          </Suspense>
+        )}
+      </ScrollView>
+      <WorkspaceBottomNav area="finance" profile={view.profile} />
+    </View>
   );
 }

@@ -75,7 +75,11 @@ export default function AccountSecurity() {
         <IdentityAction title="Request assisted recovery" disabled={busy} onPress={() => journey.choose("recover")} />
       </>}
       {prompt ? <Text style={styles.copy}>{prompt}</Text> : null}
-      <Text accessibilityRole="alert" style={styles.statusBox}>{busy ? "অপেক্ষা করুন · Please wait…" : view.message}</Text>
+      {(busy || !!view.message) && (
+        <Text accessibilityRole="alert" style={styles.statusBox}>
+          {busy ? "অপেক্ষা করুন · Please wait…" : view.message}
+        </Text>
+      )}
       {field && <>
         <Text style={styles.copy}>{field}</Text>
         <TextInput key={step} style={styles.input} editable={!busy} accessibilityLabel={field}

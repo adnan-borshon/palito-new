@@ -139,7 +139,11 @@ export default function StaffScreen() {
       <Text accessibilityRole="header" style={styles.heading}>{staffSteps[step]}</Text>
       {step !== "login" && step !== "create" && step !== "recover" && <Text style={styles.emailLine}>{form.email}</Text>}
       <Text style={styles.copy}>{help}</Text>
-      <Text accessibilityRole="alert" style={styles.statusBox}>{busy ? "অপেক্ষা করুন · Please wait…" : message}</Text>
+      {(busy || !!message) && (
+        <Text accessibilityRole="alert" style={styles.statusBox}>
+          {busy ? "অপেক্ষা করুন · Please wait…" : message}
+        </Text>
+      )}
       {fields.map(key => (
         <View key={key} style={styles.group}>
           <Text style={styles.copy}>{staffFields[key]}</Text>

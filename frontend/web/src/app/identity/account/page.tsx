@@ -227,16 +227,14 @@ export default function AccountSecurity() {
 
       {prompt && <p className="text-sm text-[#475569]">{prompt}</p>}
 
-      <p
-        role="status"
-        className={
-          busy || view.message
-            ? "rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/50 px-4 py-3 text-sm font-medium text-[#1F2937]"
-            : "text-sm text-[#64748B]"
-        }
-      >
-        {busy ? "অপেক্ষা করুন · Please wait…" : view.message}
-      </p>
+      {(busy || view.message) && (
+        <p
+          role="status"
+          className="rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/50 px-4 py-3 text-sm font-medium text-[#1F2937]"
+        >
+          {busy ? "অপেক্ষা করুন · Please wait…" : view.message}
+        </p>
+      )}
 
       <form
         method="POST"

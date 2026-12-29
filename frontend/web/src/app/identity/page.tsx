@@ -32,6 +32,7 @@ export default function IdentityPage() {
   const [code, setCode] = useState('');
   const [mode, setMode] = useState<'login' | 'signup' | 'activate'>('login');
   const [activationCode, setActivationCode] = useState('');
+  const [showActivationCode, setShowActivationCode] = useState(false);
   const canActivate = /^[a-f0-9]{64}$/.test(activationCode.trim().toLowerCase());
   const [name, setName] = useState('');
   const [consent, setConsent] = useState(false);
@@ -209,7 +210,7 @@ export default function IdentityPage() {
   const roleLabel = formatLiveRoleLabel(roleMeta, profile?.locale);
   const roleSubtitle = formatLiveRoleSubtitle(roleMeta, profile?.locale);
 
-  // Signed-in My Account & Verified Workspaces Hub (rich AppShell layout, zero duplicate links)
+  // Signed-in My Account & Verified Workspaces Hub (unified AppShell styling, zero duplicate links)
   if (!checking && profile) {
     const initial = (profile.displayName.trim() || 'P').slice(0, 1).toUpperCase();
     const avatarSrc =
@@ -219,6 +220,7 @@ export default function IdentityPage() {
           ? '/images/farmer-avatar.png'
           : null;
     const activeLocale = profile.locale === 'en' ? 'en' : 'bn';
+    const isEn = activeLocale === 'en';
     const switchHubLocale = async (nextLocale: 'bn' | 'en') => {
       if (busy || activeLocale === nextLocale || !profile.profileTag) return;
       await act(async () => {
@@ -238,11 +240,12 @@ export default function IdentityPage() {
         setProfile(updated);
       });
     };
+
     return (
       <div className="palito-workspace min-h-dvh flex flex-col lg:flex-row bg-[#F8FAFC] text-[#1F2937]">
-        {/* Left Sidebar */}
-        <aside className="w-full lg:w-64 lg:shrink-0 border-b lg:border-b-0 lg:border-r border-[#E2E8F0] bg-white flex flex-col justify-between lg:min-h-dvh lg:sticky lg:top-0">
-          <div className="px-4 py-3 lg:p-5 flex flex-col gap-4">
+        {/* Left Sidebar (aligned with WorkspaceLayout; no Staff sign-in clutter for signed-in users) */}
+        <aside className="w-full lg:w-64 lg:shrink-0 border-b lg:border-b-0 lg:border-r border-[#E2E8F0] bg-white flex flex-col justify-between lg:h-dvh lg:self-start lg:sticky lg:top-0">
+          <div className="px-3 py-2.5 sm:px-4 lg:p-5 flex flex-col gap-2.5 lg:gap-5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <Image
@@ -262,12 +265,55 @@ export default function IdentityPage() {
                   </div>
                 </div>
               </div>
+
+              {/* Mobile quick language switch */}
+              <div
+                role="group"
+                aria-label="Mobile account language"
+                className="inline-flex lg:hidden rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 shrink-0"
+              >
+                <button
+                  type="button"
+                  aria-pressed={activeLocale === 'bn'}
+                  disabled={busy}
+                  onClick={() => void switchHubLocale('bn')}
+                  className={`min-h-11 rounded-[8px] px-2.5 text-xs font-bold cursor-pointer ${
+                    activeLocale === 'bn'
+                      ? 'bg-[#15803D] text-white shadow-2xs'
+                      : 'text-[#475569]'
+                  }`}
+                >
+                  বাংলা
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeLocale === 'en'}
+                  disabled={busy}
+                  onClick={() => void switchHubLocale('en')}
+                  className={`min-h-11 rounded-[8px] px-2.5 text-xs font-bold cursor-pointer ${
+                    activeLocale === 'en'
+                      ? 'bg-[#15803D] text-white shadow-2xs'
+                      : 'text-[#475569]'
+                  }`}
+                >
+                  EN
+                </button>
+              </div>
             </div>
 
             <nav
               aria-label="Account"
               className="grid grid-cols-2 gap-1.5 lg:flex lg:flex-col lg:gap-1"
             >
+              <span
+                aria-current="page"
+                className="flex min-h-11 min-w-0 items-center gap-2 rounded-[10px] border border-[#D8E9DE] bg-[#EBF4EE] px-2.5 py-2 text-xs sm:text-sm font-semibold text-[#0F602D]"
+              >
+                <WebIcon name="user" className="h-4 w-4 shrink-0 text-[#15803D]" />
+                <span className="min-w-0 wrap-anywhere">
+                  {isEn ? 'My account' : 'আমার অ্যাকাউন্ট · My account'}
+                </span>
+              </span>
               {administrator && (
                 <Link
                   href="/identity/admin"
@@ -288,14 +334,6 @@ export default function IdentityPage() {
                   <span className="min-w-0 wrap-anywhere">Account security</span>
                 </Link>
               )}
-              <Link
-                href="/identity/staff"
-                prefetch={false}
-                className="flex min-h-11 min-w-0 items-center gap-2 rounded-[10px] border border-transparent px-2.5 py-2 text-xs sm:text-sm font-semibold text-[#475569] hover:bg-[#EBF4EE] hover:text-[#0F602D]"
-              >
-                <WebIcon name="user" className="h-4 w-4 shrink-0 text-[#64748B]" />
-                <span className="min-w-0 wrap-anywhere">Staff invitation / MFA sign-in</span>
-              </Link>
             </nav>
           </div>
 
@@ -330,7 +368,6 @@ export default function IdentityPage() {
 
         {/* Main Account Hub Column */}
         <div className="flex-1 min-w-0 flex flex-col">
-          {/* Desktop Sticky Top Context Bar */}
           <header className="hidden lg:flex sticky top-0 z-20 h-16 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-xs px-8 items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-sm font-bold text-[#0F602D] truncate">{roleLabel}</div>
@@ -339,7 +376,7 @@ export default function IdentityPage() {
             <div className="flex items-center gap-2.5 shrink-0">
               <Badge tone="success">
                 <WebIcon name="activity" className="w-3.5 h-3.5" />
-                Live DB Sync
+                Live Sync
               </Badge>
               <div
                 role="group"
@@ -376,161 +413,157 @@ export default function IdentityPage() {
             </div>
           </header>
 
-          <main className="identity-controls mx-auto w-full max-w-[1200px] flex-1 px-4 py-5 sm:px-8 sm:py-8 space-y-6">
-          {/* Account Hero */}
-          <div className="rounded-[20px] border border-[#D8E9DE] bg-gradient-to-br from-[#EBF4EE] via-[#F4FAF6] to-white p-5 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              {avatarSrc ? (
-                <Image
-                  unoptimized
-                  src={avatarSrc}
-                  alt=""
-                  width={52}
-                  height={52}
-                  className="h-13 w-13 shrink-0 rounded-full object-cover border-2 border-[#15803D]/30 shadow-xs"
-                />
-              ) : (
-                <div
-                  aria-hidden="true"
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-lg font-bold text-white shadow-xs"
-                >
-                  {initial}
+          <main className="identity-controls mx-auto w-full max-w-[1200px] flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 space-y-5">
+            {/* Compact Account Hero */}
+            <div className="rounded-[18px] border border-[#D8E9DE] bg-[#EBF4EE]/75 p-4 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                {avatarSrc ? (
+                  <Image
+                    unoptimized
+                    src={avatarSrc}
+                    alt=""
+                    width={48}
+                    height={48}
+                    className="h-12 w-12 shrink-0 rounded-full object-cover border-2 border-[#15803D]/30"
+                  />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-lg font-bold text-white"
+                  >
+                    {initial}
+                  </div>
+                )}
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-xl sm:text-2xl font-bold text-[#0A401E]">
+                      পালিতো · My account
+                    </h1>
+                    <Badge tone="brand">{roleLabel}</Badge>
+                  </div>
+                  <p className="wrap-anywhere text-sm sm:text-base font-medium text-[#1F2937]">
+                    {isEn ? 'Welcome' : 'স্বাগতম · Welcome'}, {profile.displayName}
+                  </p>
                 </div>
-              )}
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl sm:text-2xl font-bold text-[#0A401E]">
-                    পালিতো · My account
-                  </h1>
-                  <Badge tone="brand">{roleLabel}</Badge>
-                </div>
-                <p className="wrap-anywhere text-sm sm:text-base font-medium text-[#1F2937]">
-                  {profile.locale === 'en' ? 'Welcome' : 'স্বাগতম · Welcome'}, {profile.displayName}
-                </p>
-                <p className="text-xs sm:text-sm text-[#475569]">{roleSubtitle}</p>
               </div>
-            </div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void act(logout)}
-            >
-              <WebIcon name="close" className="h-4 w-4 shrink-0" />
-              সাইন আউট · Sign out
-            </button>
-          </div>
-
-          {/* Verified Workspaces Grid */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[#1F2937]">
-                {profile.locale === 'en'
-                  ? 'Your verified workspaces'
-                  : 'আপনার যাচাইকৃত কর্মক্ষেত্র · Verified workspaces'}
-              </h2>
-              <Badge tone="success">PostgreSQL Live</Badge>
-            </div>
-            <nav
-              className="grid grid-cols-1 sm:grid-cols-2 gap-3"
-              aria-label="Verified dashboards"
-            >
-              <Link
-                href="/inbox"
-                prefetch={false}
-                className="!flex !min-h-[76px] !items-center !justify-between !gap-3 !rounded-[16px] !border !border-[#E2E8F0] !bg-white !p-4 !text-left shadow-2xs hover:!border-[#15803D] hover:!bg-[#EBF4EE]/40"
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void act(logout)}
               >
-                <span className="flex min-w-0 items-center gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#EFF6FF] text-[#1D4ED8]">
-                    <WebIcon name="bell" className="h-5 w-5" />
-                  </span>
-                  <span className="min-w-0 font-bold text-[#1F2937] wrap-anywhere">
-                    {profile.locale === 'en'
-                      ? 'Inbox & support'
-                      : 'বিজ্ঞপ্তি ও সহায়তা · Inbox & support'}
-                  </span>
-                </span>
-                <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#15803D]" />
-              </Link>
+                <WebIcon name="close" className="h-4 w-4 shrink-0" />
+                সাইন আউট · Sign out
+              </button>
+            </div>
 
-              {administrator && (
+            {/* Verified Workspaces Grid */}
+            <section className="space-y-3">
+              <h2 className="text-base font-bold text-[#1F2937]">
+                {isEn
+                  ? 'Your workspaces'
+                  : 'আপনার কর্মক্ষেত্রসমূহ · Your workspaces'}
+              </h2>
+              <nav
+                className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+                aria-label="Verified dashboards"
+              >
+                {(!roles.length ||
+                  roles.includes('VET') ||
+                  profile?.features?.alerts ||
+                  profile?.features?.partnerships) && (
+                  <Link
+                    href="/care"
+                    prefetch={false}
+                    className="!flex !min-h-[72px] !items-center !justify-between !gap-3 !rounded-[16px] !border !border-[#E2E8F0] !bg-white !p-4 !text-left shadow-2xs hover:!border-[#15803D] hover:!bg-[#EBF4EE]/40"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#EBF4EE] text-[#15803D]">
+                        <WebIcon name="stethoscope" className="h-5 w-5" />
+                      </span>
+                      <span className="min-w-0 font-bold text-[#1F2937] wrap-anywhere">
+                        খামার ও চিকিৎসা · Farm &amp; care
+                      </span>
+                    </span>
+                    <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#15803D]" />
+                  </Link>
+                )}
+
+                {profile.features?.financeSandbox && (
+                  <Link
+                    href="/finance"
+                    prefetch={false}
+                    className="!flex !min-h-[72px] !items-center !justify-between !gap-3 !rounded-[16px] !border !border-[#E2E8F0] !bg-white !p-4 !text-left shadow-2xs hover:!border-[#15803D] hover:!bg-[#EBF4EE]/40"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#FFFBEB] text-[#92400E]">
+                        <WebIcon name="landmark" className="h-5 w-5" />
+                      </span>
+                      <span className="min-w-0 font-bold text-[#1F2937] wrap-anywhere">
+                        {financeStaff
+                          ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace'
+                          : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}
+                      </span>
+                    </span>
+                    <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#15803D]" />
+                  </Link>
+                )}
+
+                {administrator && (
+                  <Link
+                    href="/operations"
+                    prefetch={false}
+                    className="!flex !min-h-[72px] !items-center !justify-between !gap-3 !rounded-[16px] !border !border-[#E2E8F0] !bg-white !p-4 !text-left shadow-2xs hover:!border-[#15803D] hover:!bg-[#EBF4EE]/40"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#EBF4EE] text-[#15803D]">
+                        <WebIcon name="shield-check" className="h-5 w-5" />
+                      </span>
+                      <span className="min-w-0 font-bold text-[#1F2937] wrap-anywhere">
+                        প্রশাসন · Administration dashboard
+                      </span>
+                    </span>
+                    <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#15803D]" />
+                  </Link>
+                )}
+
                 <Link
-                  href="/operations"
+                  href="/inbox"
                   prefetch={false}
-                  className="!flex !min-h-[76px] !items-center !justify-between !gap-3 !rounded-[16px] !border !border-[#E2E8F0] !bg-white !p-4 !text-left shadow-2xs hover:!border-[#15803D] hover:!bg-[#EBF4EE]/40"
+                  className="!flex !min-h-[72px] !items-center !justify-between !gap-3 !rounded-[16px] !border !border-[#E2E8F0] !bg-white !p-4 !text-left shadow-2xs hover:!border-[#15803D] hover:!bg-[#EBF4EE]/40"
                 >
                   <span className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#EBF4EE] text-[#15803D]">
-                      <WebIcon name="shield-check" className="h-5 w-5" />
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#EFF6FF] text-[#1D4ED8]">
+                      <WebIcon name="bell" className="h-5 w-5" />
                     </span>
                     <span className="min-w-0 font-bold text-[#1F2937] wrap-anywhere">
-                      প্রশাসন · Administration dashboard
+                      {isEn
+                        ? 'Inbox & support'
+                        : 'বিজ্ঞপ্তি ও সহায়তা · Inbox & support'}
                     </span>
                   </span>
                   <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#15803D]" />
                 </Link>
-              )}
+              </nav>
+            </section>
 
-              {(!roles.length ||
-                roles.includes('VET') ||
-                profile?.features?.alerts ||
-                profile?.features?.partnerships) && (
-                <Link
-                  href="/care"
-                  prefetch={false}
-                  className="!flex !min-h-[76px] !items-center !justify-between !gap-3 !rounded-[16px] !border !border-[#E2E8F0] !bg-white !p-4 !text-left shadow-2xs hover:!border-[#15803D] hover:!bg-[#EBF4EE]/40"
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#EBF4EE] text-[#15803D]">
-                      <WebIcon name="stethoscope" className="h-5 w-5" />
-                    </span>
-                    <span className="min-w-0 font-bold text-[#1F2937] wrap-anywhere">
-                      খামার ও চিকিৎসা · Farm &amp; care
-                    </span>
-                  </span>
-                  <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#15803D]" />
-                </Link>
-              )}
+            {/* Profile & Language Settings Card */}
+            <div className="rounded-[18px] border border-[#E2E8F0] bg-white p-5 sm:p-6 shadow-2xs space-y-3">
+              <ProfileSettings
+                key={profile.userId}
+                profile={profile}
+                update={setProfile}
+                busy={busy}
+              />
+            </div>
 
-              {profile.features?.financeSandbox && (
-                <Link
-                  href="/finance"
-                  prefetch={false}
-                  className="!flex !min-h-[76px] !items-center !justify-between !gap-3 !rounded-[16px] !border !border-[#E2E8F0] !bg-white !p-4 !text-left shadow-2xs hover:!border-[#15803D] hover:!bg-[#EBF4EE]/40"
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#FFFBEB] text-[#92400E]">
-                      <WebIcon name="landmark" className="h-5 w-5" />
-                    </span>
-                    <span className="min-w-0 font-bold text-[#1F2937] wrap-anywhere">
-                      {financeStaff
-                        ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace'
-                        : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}
-                    </span>
-                  </span>
-                  <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#15803D]" />
-                </Link>
-              )}
-            </nav>
-          </section>
-
-          {/* Profile & Language Settings Card */}
-          <div className="rounded-[18px] border border-[#E2E8F0] bg-white p-5 sm:p-6 shadow-2xs space-y-3">
-            <ProfileSettings
-              key={profile.userId}
-              profile={profile}
-              update={setProfile}
-              busy={busy}
-            />
-          </div>
-
-          {(busy || message) && (
-            <p
-              role="status"
-              className="rounded-[12px] border border-[#D8E9DE] bg-white px-4 py-3 text-sm font-medium text-[#1F2937]"
-            >
-              {busy ? 'অপেক্ষা করুন · Please wait…' : message}
-            </p>
-          )}
+            {(busy || message) && (
+              <p
+                role="status"
+                className="rounded-[12px] border border-[#D8E9DE] bg-white px-4 py-3 text-sm font-medium text-[#1F2937]"
+              >
+                {busy ? 'অপেক্ষা করুন · Please wait…' : message}
+              </p>
+            )}
           </main>
         </div>
       </div>
@@ -642,19 +675,34 @@ export default function IdentityPage() {
               </label>
             )}
             {!sentPhone && mode === 'activate' && (
-              <label className="block">
-                অ্যাক্টিভেশন কোড · Activation code
-                <input
-                  name="activationCode"
-                  type="password"
-                  disabled={busy}
-                  required
-                  autoComplete="off"
-                  maxLength={64}
-                  value={activationCode}
-                  onChange={(e) => setActivationCode(e.target.value)}
-                />
-              </label>
+              <div className="space-y-1.5">
+                <label className="block">
+                  অ্যাক্টিভেশন কোড · Activation code
+                  <input
+                    name="activationCode"
+                    type={showActivationCode ? 'text' : 'password'}
+                    disabled={busy}
+                    required
+                    autoComplete="off"
+                    maxLength={64}
+                    className="font-mono text-sm"
+                    value={activationCode}
+                    onChange={(e) => setActivationCode(e.target.value)}
+                  />
+                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-[#64748B]">
+                    সহায়তা টিম থেকে প্রাপ্ত ৬৪ অক্ষরের কোড · 64-character code from Palito support.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setShowActivationCode((open) => !open)}
+                  >
+                    {showActivationCode ? 'লুকান · Hide' : 'দেখান · Show'}
+                  </button>
+                </div>
+              </div>
             )}
             {sentPhone ? (
               <div className="rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/60 px-4 py-3 text-sm font-semibold text-[#0F602D]">
@@ -758,16 +806,14 @@ export default function IdentityPage() {
         </>
       )}
 
-      <p
-        role="status"
-        className={
-          busy || message
-            ? 'rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-sm font-medium text-[#1F2937]'
-            : 'text-sm text-[#64748B]'
-        }
-      >
-        {busy ? 'অপেক্ষা করুন · Please wait…' : message}
-      </p>
+      {(busy || message) && (
+        <p
+          role="status"
+          className="rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-sm font-medium text-[#1F2937]"
+        >
+          {busy ? 'অপেক্ষা করুন · Please wait…' : message}
+        </p>
+      )}
     </IdentityShell>
   );
 }

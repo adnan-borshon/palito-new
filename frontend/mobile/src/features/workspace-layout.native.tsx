@@ -1,20 +1,26 @@
 import { Link } from "expo-router";
-import { Image, StyleSheet, View, type ImageSourcePropType } from "react-native";
+import { useState } from "react";
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  View,
+  type ImageSourcePropType,
+} from "react-native";
 import type {
   CareAction,
   CareCard,
   CareMetric,
-  CareProfile,
 } from "@palito/shared/care";
 import {
   workspaceLinks,
   type WorkspaceArea,
+  type WorkspaceNavProfile,
 } from "@palito/shared/workspace-navigation";
 import {
   classifyActionPresentation,
   classifyCardPresentation,
   formatLiveRoleLabel,
-  formatLiveRoleSubtitle,
   resolveLiveRoleMeta,
   type PresentationIcon,
   type PresentationTone,
@@ -78,22 +84,119 @@ function nativeTone(tone: PresentationTone): Tone {
   return tone === "brand" ? "success" : tone;
 }
 
-export function WorkspaceHeader({
+const bottomNavIcons: Record<WorkspaceArea | "account" | "staff", IconName> = {
+  care: "medkit-outline",
+  finance: "business-outline",
+  operations: "shield-checkmark-outline",
+  inbox: "notifications-outline",
+  account: "person-outline",
+  staff: "key-outline",
+};
+
+function shortBottomLabel(area: WorkspaceArea, locale?: "bn" | "en"): string {
+  const en = locale === "en";
+  switch (area) {
+    case "care":
+      return en ? "Care" : "খামার";
+    case "finance":
+      return en ? "Finance" : "আর্থিক";
+    case "operations":
+      return en ? "Admin" : "প্রশাসন";
+    case "inbox":
+      return en ? "Inbox" : "ইনবক্স";
+  }
+}
+
+export function WorkspaceBottomNav({
   area,
+  profile,
+}: {
+  area: WorkspaceArea | "account";
+  profile: WorkspaceNavProfile | null;
+}) {
+  const links = workspaceLinks(profile);
+  const en = profile?.locale === "en";
+  return (
+    <View style={styles.bottomNav} accessibilityLabel="Workspace navigation">
+      {links.map((link) => {
+        const active = link.area === area;
+        return (
+          <View
+            key={link.area}
+            style={[styles.bottomNavItem, active && styles.bottomNavItemActive]}
+          >
+            <Icon
+              name={bottomNavIcons[link.area]}
+              size={18}
+              color={active ? colors.brandDeep : colors.muted}
+            />
+            <Link
+              href={link.href}
+              accessibilityLabel={link.label}
+              accessibilityState={{ selected: active }}
+              style={[
+                styles.bottomNavLink,
+                active && styles.bottomNavLinkActive,
+              ]}
+            >
+              {shortBottomLabel(link.area, profile?.locale)}
+            </Link>
+          </View>
+        );
+      })}
+      <View
+        style={[
+          styles.bottomNavItem,
+          area === "account" && styles.bottomNavItemActive,
+        ]}
+      >
+        <Icon
+          name={bottomNavIcons.account}
+          size={18}
+          color={area === "account" ? colors.brandDeep : colors.muted}
+        />
+        <Link
+          href="/identity"
+          accessibilityLabel="Sign-in & account"
+          accessibilityState={{ selected: area === "account" }}
+          style={[
+            styles.bottomNavLink,
+            area === "account" && styles.bottomNavLinkActive,
+          ]}
+        >
+          {en ? "Account" : "অ্যাকাউন্ট"}
+        </Link>
+      </View>
+      {!profile && (
+        <View style={styles.bottomNavItem}>
+          <Icon name={bottomNavIcons.staff} size={18} color={colors.muted} />
+          <Link
+            href="/staff-identity"
+            accessibilityLabel="Staff MFA sign-in"
+            style={styles.bottomNavLink}
+          >
+            Staff MFA
+          </Link>
+        </View>
+      )}
+    </View>
+  );
+}
+
+export function WorkspaceHeader({
   profile,
   title,
   refresh,
   busy,
 }: {
   area: WorkspaceArea;
-  profile: CareProfile | null;
+  profile: WorkspaceNavProfile | null;
   title: string;
   refresh: CareAction;
   busy: boolean;
 }) {
   const roleMeta = resolveLiveRoleMeta(profile);
   const roleLabel = formatLiveRoleLabel(roleMeta, profile?.locale);
-  const roleSubtitle = formatLiveRoleSubtitle(roleMeta, profile?.locale);
   const avatar =
     roleMeta.key === "vet"
       ? vetAvatar
@@ -113,80 +216,106 @@ export function WorkspaceHeader({
               accessible={false}
             />
           </View>
-          <View>
-            <AppText variant="heading" color={colors.brandDeep}>
+          <View style={styles.brandText}>
+            <AppText variant="label" color={colors.brandDeep}>
               পালিতো · Palito
             </AppText>
             {profile && (
-              <AppText variant="caption" color={colors.brand}>
-                {roleLabel}
-              </AppText>
+              <View style={styles.userLine}>
+                <AppText variant="caption" color={colors.text}>
+                  {profile.displayName}
+                </AppText>
+                <AppText variant="caption" color={colors.brand}>
+                  {roleLabel}
+                </AppText>
+              </View>
             )}
           </View>
         </View>
-        {profile && <Badge tone="success">Live DB</Badge>}
+        {profile && avatar && (
+          <Image
+            source={avatar}
+            style={styles.smallAvatar}
+            resizeMode="cover"
+            accessible={false}
+          />
+        )}
       </View>
 
-      {/* Pre-Nov 29 Dark-Emerald Mobile Hero Summary Card */}
+      {/* Compact Emerald Workspace Title Bar */}
       <View style={styles.emeraldHero}>
-        <View style={styles.heroTopRow}>
-          {avatar && (
-            <Image
-              source={avatar}
-              style={styles.heroAvatar}
-              resizeMode="cover"
-              accessible={false}
-            />
-          )}
-          <View style={styles.heroCopy}>
-            <AppText
-              variant="title"
-              accessibilityRole="header"
-              color={colors.surface}
-            >
-              {title}
-            </AppText>
-            {profile && (
-              <AppText variant="label" color="#EBF4EE">
-                {profile.displayName}
-              </AppText>
-            )}
-            <AppText variant="caption" color="#D8E9DE">
-              {roleSubtitle}
-            </AppText>
-          </View>
+        <View style={styles.heroCopy}>
+          <AppText
+            variant="heading"
+            accessibilityRole="header"
+            color={colors.surface}
+          >
+            {title}
+          </AppText>
         </View>
         <Button
           title={refresh.label}
           variant="secondary"
           icon="refresh-outline"
+          style={styles.compactRefresh}
           disabled={busy}
           onPress={refresh.run}
         />
       </View>
-
-      {/* Mobile Workspace Navigation Pill Strip */}
-      <View style={styles.navBar}>
-        {workspaceLinks(profile).map((link) => (
-          <Link
-            key={link.area}
-            href={link.href}
-            accessibilityState={{ selected: link.area === area }}
-            style={[styles.link, link.area === area && styles.activeLink]}
-          >
-            {link.label}
-          </Link>
-        ))}
-        <Link style={styles.link} href="/identity">
-          Sign-in &amp; account
-        </Link>
-        {!profile && (
-          <Link style={styles.link} href="/staff-identity">
-            Staff MFA sign-in
-          </Link>
-        )}
-      </View>
     </>
+  );
+}
+
+export function WorkspaceTabs({
+  label,
+  items,
+  busy,
+}: {
+  label: string;
+  items: readonly {
+    key: string;
+    label: string;
+    icon?: PresentationIcon;
+    active?: boolean;
+    onSelect: () => void;
+  }[];
+  busy: boolean;
+}) {
+  if (!items.length) return null;
+  return (
+    <View style={styles.tabStrip} accessibilityLabel={label}>
+      {items.map((item) => (
+        <Pressable
+          key={item.key}
+          accessibilityRole="button"
+          accessibilityLabel={item.label}
+          accessibilityState={{ selected: !!item.active, disabled: busy }}
+          disabled={busy}
+          onPress={item.onSelect}
+          style={({ pressed }) => [
+            styles.tabPill,
+            item.active && styles.tabPillActive,
+            busy && styles.tabDisabled,
+            pressed && styles.tabPressed,
+          ]}
+        >
+          {item.icon && (
+            <Icon
+              name={iconMap[item.icon]}
+              size={15}
+              color={item.active ? colors.surface : colors.brandDark}
+            />
+          )}
+          <AppText
+            variant="caption"
+            color={item.active ? colors.surface : colors.brandDark}
+            style={styles.tabLabel}
+          >
+            {item.label}
+          </AppText>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -262,72 +391,121 @@ export function WorkspaceRecords({
   cards: readonly CareCard[];
   busy: boolean;
 }) {
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  if (!cards.length) return null;
+
+  const sections: { label: string | null; items: CareCard[] }[] = [];
+  for (const card of cards) {
+    const label = card.group ?? null;
+    const last = sections.at(-1);
+    if (last && last.label === label) last.items.push(card);
+    else sections.push({ label, items: [card] });
+  }
+  const showGroupHeadings = sections.some((section) => section.label !== null);
+
   return (
     <>
-      {cards.map((record) => {
-        const { icon, tone, statusBadge, thumbnail } =
-          classifyCardPresentation(record);
-        const thumbAsset = thumbnail ? thumbnailAssets[thumbnail] : undefined;
-        return (
-          <Card
-            key={record.id}
-            style={[styles.record, record.urgent && styles.urgentRecord]}
-          >
-            <View style={styles.recordHeader}>
-              <View style={styles.recordTitleGroup}>
-                {thumbAsset ? (
-                  <Image
-                    source={thumbAsset}
-                    style={styles.recordThumb}
-                    resizeMode="cover"
-                    accessible={false}
-                  />
-                ) : (
-                  <View style={styles.recordIcon}>
-                    <Icon
-                      name={iconMap[icon]}
-                      size={18}
-                      color={
-                        tone === "danger"
-                          ? colors.danger
-                          : tone === "warning"
-                            ? colors.warning
-                            : colors.brand
-                      }
-                    />
+      {sections.map((section, sectionIdx) => (
+        <View
+          key={section.label ?? `group-${sectionIdx}`}
+          style={styles.groupWrap}
+        >
+          {showGroupHeadings && section.label && (
+            <View style={styles.groupHeader}>
+              <AppText variant="label" color={colors.muted}>
+                {section.label}
+              </AppText>
+              <Badge tone="neutral">{section.items.length}</Badge>
+            </View>
+          )}
+          {section.items.map((record) => {
+            const { icon, tone, statusBadge, thumbnail } =
+              classifyCardPresentation(record);
+            const thumbAsset = thumbnail ? thumbnailAssets[thumbnail] : undefined;
+            const hasOverflow = record.lines.length > 4;
+            const isExpanded = !!expanded[record.id];
+            const visibleLines =
+              hasOverflow && !isExpanded ? record.lines.slice(0, 4) : record.lines;
+            return (
+              <Card
+                key={record.id}
+                style={[styles.record, record.urgent && styles.urgentRecord]}
+              >
+                <View style={styles.recordHeader}>
+                  <View style={styles.recordTitleGroup}>
+                    {thumbAsset ? (
+                      <Image
+                        source={thumbAsset}
+                        style={styles.recordThumb}
+                        resizeMode="cover"
+                        accessible={false}
+                      />
+                    ) : (
+                      <View style={styles.recordIcon}>
+                        <Icon
+                          name={iconMap[icon]}
+                          size={18}
+                          color={
+                            tone === "danger"
+                              ? colors.danger
+                              : tone === "warning"
+                                ? colors.warning
+                                : colors.brand
+                          }
+                        />
+                      </View>
+                    )}
+                    <AppText
+                      variant="heading"
+                      accessibilityRole="header"
+                      style={styles.recordTitle}
+                    >
+                      {record.title}
+                    </AppText>
+                  </View>
+                  {statusBadge && (
+                    <Badge tone={nativeTone(statusBadge.tone)}>
+                      {statusBadge.label}
+                    </Badge>
+                  )}
+                </View>
+                {visibleLines.length > 0 && (
+                  <View style={styles.recordBody}>
+                    {visibleLines.map((line, index) => (
+                      <AppText
+                        key={index}
+                        variant={index === 0 ? "body" : "small"}
+                        color={index === 0 ? colors.text : colors.muted}
+                      >
+                        {line}
+                      </AppText>
+                    ))}
+                    {hasOverflow && (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() =>
+                          setExpanded((prev) => ({
+                            ...prev,
+                            [record.id]: !prev[record.id],
+                          }))
+                        }
+                        style={styles.moreToggle}
+                      >
+                        <AppText variant="caption" color={colors.brandDark}>
+                          {isExpanded
+                            ? "কম দেখুন · Show less"
+                            : `আরও দেখুন · Show more (+${record.lines.length - 4})`}
+                        </AppText>
+                      </Pressable>
+                    )}
                   </View>
                 )}
-                <AppText
-                  variant="heading"
-                  accessibilityRole="header"
-                  style={styles.recordTitle}
-                >
-                  {record.title}
-                </AppText>
-              </View>
-              {statusBadge && (
-                <Badge tone={nativeTone(statusBadge.tone)}>
-                  {statusBadge.label}
-                </Badge>
-              )}
-            </View>
-            {record.lines.length > 0 && (
-              <View style={styles.recordBody}>
-                {record.lines.map((line, index) => (
-                  <AppText
-                    key={index}
-                    variant={index === 0 ? "body" : "small"}
-                    color={index === 0 ? colors.text : colors.muted}
-                  >
-                    {line}
-                  </AppText>
-                ))}
-              </View>
-            )}
-            <WorkspaceActions actions={record.actions} busy={busy} />
-          </Card>
-        );
-      })}
+                <WorkspaceActions actions={record.actions} busy={busy} />
+              </Card>
+            );
+          })}
+        </View>
+      ))}
     </>
   );
 }
@@ -337,64 +515,122 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    flexWrap: "wrap",
     gap: spacing.sm,
   },
-  brand: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  brand: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  brandText: { flex: 1 },
+  userLine: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   markWrap: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     borderRadius: radii.md,
     backgroundColor: colors.brandPale,
     alignItems: "center",
     justifyContent: "center",
     padding: 4,
   },
-  mark: { width: 32, height: 32 },
+  mark: { width: 28, height: 28 },
+  smallAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#D8E9DE",
+  },
   emeraldHero: {
     backgroundColor: colors.brandDark,
     borderRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  heroTopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  heroAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 2,
-    borderColor: "#D8E9DE",
+    padding: spacing.md,
+    gap: spacing.sm,
   },
   heroCopy: {
-    flex: 1,
     gap: 2,
   },
-  navBar: {
+  compactRefresh: {
+    minHeight: 44,
+    paddingVertical: 8,
+  },
+  bottomNav: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-around",
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 6,
+    gap: 4,
+  },
+  bottomNavItem: {
+    flex: 1,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radii.md,
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+    gap: 2,
+  },
+  bottomNavItemActive: {
+    backgroundColor: colors.brandPale,
+  },
+  bottomNavLink: {
+    fontSize: 12,
+    fontFamily: fonts.semibold,
+    color: colors.muted,
+    textAlign: "center",
+  },
+  bottomNavLinkActive: {
+    color: colors.brandDeep,
+  },
+  tabStrip: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: spacing.xs,
+    gap: 6,
     backgroundColor: colors.surface,
     borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.xs,
   },
-  link: {
+  tabPill: {
     minHeight: 44,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    color: colors.brandDark,
-    fontFamily: fonts.semibold,
-    fontSize: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: "transparent",
+    backgroundColor: colors.background,
   },
-  activeLink: {
-    backgroundColor: colors.brandPale,
-    color: colors.brandDeep,
+  tabPillActive: {
+    backgroundColor: colors.brand,
+    borderColor: colors.brandDark,
+  },
+  tabLabel: {
+    fontFamily: fonts.semibold,
+  },
+  tabDisabled: {
+    opacity: 0.5,
+  },
+  tabPressed: {
+    opacity: 0.8,
+  },
+  groupWrap: {
+    gap: spacing.sm,
+  },
+  groupHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: 4,
+  },
+  moreToggle: {
+    minHeight: 36,
+    justifyContent: "center",
+    paddingTop: 4,
   },
   kpiGrid: {
     flexDirection: "row",

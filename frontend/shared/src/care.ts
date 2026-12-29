@@ -278,6 +278,7 @@ export interface CareAction {
 export interface CareCard {
   urgent?: boolean;
   privateLines?: boolean;
+  group?: string;
   id: string;
   title: string;
   lines: string[];
@@ -727,6 +728,23 @@ export class CareWorkspace {
           { kind: "animal", label: "সক্রিয় পশু · Active animals", value: animals.filter(animal => animal.status === "ACTIVE").length },
           { kind: "visit", label: "খোলা ভিজিট · Open visits", value: requests + activeVisits },
         ];
+    const regularAppointments = appointments.filter(row => !needsUrgentReview(row));
+    const visibleAnimals = showAnimals
+      ? section === "home"
+        ? animals.slice(0, 4)
+        : animals
+      : [];
+    const visibleAppointments =
+      section === "home" ? regularAppointments.slice(0, 4) : regularAppointments;
+    const moreAnimalsCount =
+      section === "home" && showAnimals && animals.length > visibleAnimals.length
+        ? animals.length - visibleAnimals.length
+        : 0;
+    const moreVisitsCount =
+      section === "home" && regularAppointments.length > visibleAppointments.length
+        ? regularAppointments.length - visibleAppointments.length
+        : 0;
+
     this.returnTo = () => this.home();
     this.emit({
       section,
@@ -745,6 +763,12 @@ export class CareWorkspace {
       actions: [
         ...(showVisits && !isVet && profile.features?.appointmentBooking && animals.some(a => a.status === "ACTIVE")
           ? [{ ...this.action("জরুরি ভিজিট · Urgent visit", () => this.urgentPatients(animals)), urgent: true }]
+          : []),
+        ...(moreAnimalsCount > 0
+          ? [this.action(`সব পশু দেখুন (${animals.length}) · View all animals`, () => this.home("animals"))]
+          : []),
+        ...(moreVisitsCount > 0
+          ? [this.action(`সব ভিজিট দেখুন (${regularAppointments.length}) · View all visits`, () => this.home("visits"))]
           : []),
         ...(showAnimals
           ? [
@@ -844,15 +868,21 @@ export class CareWorkspace {
           : []),
       ],
       cards: [
-        ...urgent.map(row => ({ ...this.appointmentCard(row, profile), urgent: true })),
+        ...urgent.map(row => ({
+          ...this.appointmentCard(row, profile),
+          urgent: true,
+          group: "জরুরি অনুরোধ · Urgent requests",
+        })),
         ...farms.map((farm) => ({
           id: farm.id,
+          group: "আমার খামার · Farms",
           title: farm.name,
           lines: [farm.district, farm.address, `${farm.areaAcres} acres`],
           actions: [this.action("Edit farm", async () => this.farmForm(farm))],
         })),
-        ...(showAnimals ? animals : []).map((animal) => ({
+        ...visibleAnimals.map((animal) => ({
           id: animal.id,
+          group: section === "home" ? "সক্রিয় পশু · Herd preview" : "খামারের পশু · Animals",
           title: `${animal.name} · ${animal.tag}`,
           lines: [
             `${animal.species} · ${animal.status}`,
@@ -883,9 +913,13 @@ export class CareWorkspace {
               : []),
           ],
         })),
-        ...appointments.filter(row => !needsUrgentReview(row)).map(row => this.appointmentCard(row, profile)),
+        ...visibleAppointments.map(row => ({
+          ...this.appointmentCard(row, profile),
+          group: section === "home" ? "সাম্প্রতিক ভিজিট · Recent visits" : "ভিজিট · Visits",
+        })),
         ...prescriptions.map((row) => ({
           id: row.id,
+          group: "স্বাক্ষরিত প্রেসক্রিপশন · Signed prescriptions",
           title: `${row.animalName} · ${row.animalTag}`,
           lines: [careTime(row.signedAt)],
           actions: [
@@ -894,7 +928,10 @@ export class CareWorkspace {
             ),
           ],
         })),
-        ...reminders.map((row) => this.reminderCard(row, animals.find(animal => animal.id === row.animalId))),
+        ...reminders.map((row) => ({
+          ...this.reminderCard(row, animals.find(animal => animal.id === row.animalId)),
+          group: "পরবর্তী চিকিৎসা · Follow-up reminders",
+        })),
       ],
     });
   }
@@ -1177,6 +1214,7 @@ export class CareWorkspace {
       cards: [
         {
           id,
+          group: "পাসপোর্ট সারাংশ · Passport summary",
           title: passport.animal.tag,
           lines: [
             `${owner.species} · ${owner.breed}`,
@@ -1257,6 +1295,7 @@ export class CareWorkspace {
           ? [
               {
                 id: "vaccine-card",
+                group: "পাসপোর্ট সারাংশ · Passport summary",
                 title: "টিকা কার্ড · Vaccinations",
                 lines: passport.vaccines.length
                   ? passport.vaccines.flatMap((v) => [
@@ -1287,6 +1326,7 @@ export class CareWorkspace {
           : []),
         ...records.items.map((row) => ({
           id: row.id,
+          group: "চিকিৎসা ইতিহাস · Clinical records",
           title: `${row.kind} · ${row.source === "VET" ? "Signed veterinary record" : "Farmer observation"}`,
           lines: [
             careTime(row.createdAt),
@@ -1322,8 +1362,16 @@ export class CareWorkspace {
         })),
         ...files.map((file) => ({
           id: file.id,
+          group: "সংযুক্ত ছবি ও প্রমাণ · Photos & evidence",
           title: file.purpose,
-          lines: [careTime(file.createdAt)],
+          lines: [
+            file.purpose === "animal-photo"
+              ? "পশুর ছবি · Animal photo"
+              : file.purpose === "clinical-evidence"
+                ? "চিকিৎসার প্রমাণ · Clinical evidence"
+                : file.purpose,
+            careTime(file.createdAt),
+          ],
           actions: [
             this.action("View private image", () => this.viewFile(file.id)),
           ],
@@ -1949,6 +1997,12 @@ export class CareWorkspace {
             days,
           });
         }
+        const rawFollowUp = v.followUpAt?.trim();
+        const followUpAt = rawFollowUp
+          ? /^\d{4}-\d{2}-\d{2}$/.test(rawFollowUp)
+            ? `${rawFollowUp}T03:00:00Z`
+            : rawFollowUp
+          : undefined;
         const result = await this.write<{ prescriptionId: string }>(
           `/consultations/${row.id}/completion`,
           {
@@ -1956,7 +2010,7 @@ export class CareWorkspace {
             diagnosis: v.diagnosis,
             advice: v.advice,
             medicines,
-            ...(v.followUpAt ? { followUpAt: v.followUpAt } : {}),
+            ...(followUpAt ? { followUpAt } : {}),
           },
           row.version,
         );
@@ -2159,11 +2213,9 @@ export class CareWorkspace {
     this.returnTo = () => this.partnerships();
     this.emit({
       section: null,
-      title:
-        "স্থানীয় অংশীদারি · " +
-        (me?.district ?? "Set area") +
-        " · " +
-        (me?.status ?? ""),
+      title: ["স্থানীয় অংশীদারি", me?.district ?? "Set area", me?.status]
+        .filter(Boolean)
+        .join(" · "),
       image: null,
       uploadAnimalId: null,
       form: null,
@@ -2254,6 +2306,7 @@ export class CareWorkspace {
       cards: [
         {
           id: "offline",
+          group: "নির্দেশিকা · Pilot notice",
           title: "পরীক্ষামূলক · Pilot",
           lines: [
             "লেনদেন বাইরে হবে। লাভ নিশ্চিত নয়। · Payments are offline. Returns are not guaranteed.",
@@ -2262,21 +2315,27 @@ export class CareWorkspace {
         },
         ...pending.map((person) => ({
           id: person.id,
+          group: "অপেক্ষমাণ বিনিয়োগকারী · Pending investors",
           title: person.name,
           lines: [person.district],
-          actions: ["approved", "declined"].map((decision) =>
-            this.action(decision, async () =>
-              this.form(person.name + " · " + decision, [confirm], async () => {
-                await this.write("/investors/" + person.id + "/review", {
-                  decision,
-                });
-                await this.partnerships();
-              }),
+          actions: (["approved", "declined"] as const).map((decision) =>
+            this.action(
+              decision === "approved"
+                ? "অনুমোদন · Approve investor"
+                : "প্রত্যাখ্যান · Decline investor",
+              async () =>
+                this.form(person.name + " · " + decision, [confirm], async () => {
+                  await this.write("/investors/" + person.id + "/review", {
+                    decision,
+                  });
+                  await this.partnerships();
+                }),
             ),
           ),
         })),
         ...items.map((row) => ({
           id: row.id,
+          group: "প্রকল্পসমূহ · Local partnerships",
           title: row.title + " · " + row.stage,
           lines: [
             row.farmer +
@@ -2768,19 +2827,23 @@ export class CareWorkspace {
             ]
           : []),
       ],
-      cards: page.items.map((item) => ({
-        id: item.id,
-        title: isEn ? item.titleEn : `${item.titleBn} · ${item.titleEn}`,
-        lines: [
-          `Category: ${item.category}`,
-          isEn ? item.bodyEn : item.bodyBn || item.bodyEn,
-        ],
-        actions: [
-          this.action("সম্পূর্ণ পড়ুন · Read full guide", () =>
-            this.contentDetail(item.id),
-          ),
-        ],
-      })),
+      cards: page.items.map((item) => {
+        const fullText = isEn ? item.bodyEn : item.bodyBn || item.bodyEn;
+        const preview =
+          fullText.length > 160
+            ? `${fullText.slice(0, 157).trimEnd()}…`
+            : fullText;
+        return {
+          id: item.id,
+          title: isEn ? item.titleEn : `${item.titleBn} · ${item.titleEn}`,
+          lines: [`Category: ${item.category}`, preview],
+          actions: [
+            this.action("সম্পূর্ণ পড়ুন · Read full guide", () =>
+              this.contentDetail(item.id),
+            ),
+          ],
+        };
+      }),
     });
     this.watchList(() => this.publishedContent());
   }
@@ -2952,11 +3015,13 @@ export class CareWorkspace {
     const formatBdt = (minor: string) => {
       try {
         const value = BigInt(minor);
-        const whole = value / 100n;
+        const whole = (value / 100n)
+          .toString()
+          .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
         const frac = (value % 100n).toString().padStart(2, "0");
-        return `৳${whole.toString()}.${frac} (${minor} poisha)`;
+        return `৳${whole}.${frac}`;
       } catch {
-        return `${minor} poisha`;
+        return `৳${minor}`;
       }
     };
     const [productsPage, cartData, ordersPage, prescriptionsPage] =
@@ -3060,6 +3125,7 @@ export class CareWorkspace {
           ? [
               {
                 id: "active-cart",
+                group: "সক্রিয় কার্ট · Active cart",
                 title: `কার্ট সারাংশ · Active cart (${cartData.items.length} items) · ${formatBdt(cartTotalMinor.toString())}`,
                 lines: cartData.items.map(
                   (item) =>
@@ -3086,6 +3152,7 @@ export class CareWorkspace {
           : []),
         ...productsPage.items.map((p) => ({
           id: p.id,
+          group: "ফার্মেসি পণ্য · Pharmacy catalog",
           title: `${p.nameBn} · ${p.nameEn} (${p.sku})`,
           lines: [
             `Category: ${p.category} · Price: ${formatBdt(p.unitPriceMinor)} · Stock: ${p.stockQuantity}`,
@@ -3147,6 +3214,7 @@ export class CareWorkspace {
         })),
         ...ordersPage.items.map((o) => ({
           id: o.id,
+          group: "আমার অর্ডার · Orders",
           title: `অর্ডার · Order ${o.status} · ${formatBdt(o.totalMinor)}`,
           lines: [
             careTime(o.createdAt),

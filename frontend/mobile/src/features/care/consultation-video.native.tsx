@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import {
   AudioSession, LiveKitRoom, VideoTrack, isTrackReference, registerGlobals,
   useConnectionState, useLocalParticipant, useRemoteParticipants, useTracks,
 } from "@livekit/react-native";
 import { ConnectionState, Track } from "livekit-client";
 import type { CareVideoCall } from "@palito/shared/care";
-import { AppText, Button } from "@/components/ui";
+import { AppText, Badge, Button } from "@/components/ui";
 import { colors, radii, spacing } from "@/theme";
 
 registerGlobals();
@@ -37,20 +36,51 @@ function CallControls({ leave }: { leave: () => void }) {
   }
   return (
     <>
-      <AppText accessibilityRole="alert">{connected
-        ? peers.length ? "সংযুক্ত · Connected" : "অপেক্ষায় · Waiting for the other participant"
-        : "সংযোগ হচ্ছে · Connecting…"}</AppText>
+      <Badge tone={connected && peers.length ? "success" : "warning"}>
+        {connected
+          ? peers.length
+            ? "সংযুক্ত · Connected"
+            : "অপেক্ষায় · Waiting for the other participant"
+          : "সংযোগ হচ্ছে · Connecting…"}
+      </Badge>
       <View style={styles.video}>
         {other && <VideoTrack trackRef={other} style={styles.remote} />}
         {self && <VideoTrack trackRef={self} mirror style={styles.preview} />}
       </View>
-      {notice ? <AppText accessibilityRole="alert">{notice}</AppText> : null}
+      {notice ? (
+        <AppText accessibilityRole="alert" color="#FECDD3">
+          {notice}
+        </AppText>
+      ) : null}
       <View style={styles.controls}>
-        <Button disabled={busy || !connected} onPress={() => void toggle("microphone")}
-          title={isMicrophoneEnabled ? "মাইক বন্ধ · Turn microphone off" : "মাইক চালু · Turn microphone on"} />
-        <Button disabled={busy || !connected} onPress={() => void toggle("camera")}
-          title={isCameraEnabled ? "ক্যামেরা বন্ধ · Turn camera off" : "ক্যামেরা চালু · Turn camera on"} />
-        <Button variant="secondary" onPress={leave} title="কল ছাড়ুন · Leave call" />
+        <Button
+          variant={isMicrophoneEnabled ? "primary" : "secondary"}
+          icon={isMicrophoneEnabled ? "mic-outline" : "mic-off-outline"}
+          disabled={busy || !connected}
+          onPress={() => void toggle("microphone")}
+          title={
+            isMicrophoneEnabled
+              ? "মাইক বন্ধ · Turn microphone off"
+              : "মাইক চালু · Turn microphone on"
+          }
+        />
+        <Button
+          variant={isCameraEnabled ? "primary" : "secondary"}
+          icon={isCameraEnabled ? "videocam-outline" : "videocam-off-outline"}
+          disabled={busy || !connected}
+          onPress={() => void toggle("camera")}
+          title={
+            isCameraEnabled
+              ? "ক্যামেরা বন্ধ · Turn camera off"
+              : "ক্যামেরা চালু · Turn camera on"
+          }
+        />
+        <Button
+          variant="danger"
+          icon="call-outline"
+          onPress={leave}
+          title="কল ছাড়ুন · Leave call"
+        />
       </View>
     </>
   );
@@ -72,8 +102,10 @@ export default function ConsultationVideo({ call, leave }: { call: CareVideoCall
     };
   }, [leave]);
   return (
-    <SafeAreaView style={styles.page}>
-      <AppText variant="title" accessibilityRole="header">ভিডিও পরামর্শ · Video consultation</AppText>
+    <View style={styles.page}>
+      <AppText variant="title" accessibilityRole="header" color={colors.surface}>
+        ভিডিও পরামর্শ · Video consultation
+      </AppText>
       {ready ? (
         <LiveKitRoom serverUrl={call.serverUrl} token={call.token} connect options={roomOptions}
           onError={() => leave("ভিডিওতে সংযোগ হয়নি · Could not connect to this video session.")}
@@ -83,14 +115,14 @@ export default function ConsultationVideo({ call, leave }: { call: CareVideoCall
       ) : (
         <Button variant="secondary" title="Cancel video connection" onPress={() => leave()} />
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.md },
-  video: { flex: 1, minHeight: 140, backgroundColor: "#111827", overflow: "hidden", borderRadius: radii.md },
+  page: { flex: 1, backgroundColor: "#0F172A", padding: spacing.md, gap: spacing.md },
+  video: { flex: 1, minHeight: 160, backgroundColor: "#020617", overflow: "hidden", borderRadius: radii.lg, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
   remote: { flex: 1 },
-  preview: { position: "absolute", width: "30%", aspectRatio: 3 / 4, right: spacing.sm, bottom: spacing.sm },
+  preview: { position: "absolute", width: "30%", aspectRatio: 3 / 4, right: spacing.sm, bottom: spacing.sm, borderRadius: radii.sm },
   controls: { gap: spacing.sm },
 });

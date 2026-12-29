@@ -11,7 +11,7 @@ import {
   narrate,
   narrateEnglish,
   parseVoiceCommand,
-  voiceCommandExamples,
+  voiceCommandExamplesForRole,
 } from "@palito/shared/bangla-voice";
 import type { SpokenView } from "@palito/shared/bangla-voice";
 import type { CareWorkspace } from "@palito/shared/care";
@@ -21,6 +21,7 @@ type Props = {
   workspace?: CareWorkspace;
   view: SpokenView;
   operations: boolean;
+  isVet?: boolean;
 };
 type Dictation = { label: string; numeric: boolean; onText: (value: string) => void };
 let current: symbol | null = null;
@@ -153,13 +154,19 @@ function stop() {
   void Speech.stop();
 }
 
-export default function VoicePanel({ view, workspace, operations }: Props) {
+export default function VoicePanel({
+  view,
+  workspace,
+  operations,
+  isVet = false,
+}: Props) {
   const help = useAudioPlayer(require("../../../assets/voice/help.wav"));
   const missing = useAudioPlayer(require("../../../assets/voice/no-voice.wav"));
   const [rate, setRate] = useState(1);
   const [message, setMessage] = useState("");
   const [auto, setAuto] = useState(false);
-  const [showHints, setShowHints] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const examples = voiceCommandExamplesForRole(isVet);
   const textBn = narrate(view);
   const textEn = narrateEnglish(view);
   const [requested, requestRead] = useState<SpokenView["cards"]>();
@@ -272,30 +279,36 @@ export default function VoicePanel({ view, workspace, operations }: Props) {
     <View style={styles.panel}>
       <View style={styles.headerRow}>
         <Text style={styles.title}>বাংলা সহায়তা · Voice</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showSettings }}
+          onPress={() => setShowSettings((prev) => !prev)}
+          style={styles.hintToggle}
+        >
+          <Text style={styles.hintToggleText}>
+            {showSettings ? "লুকান · Hide" : "সেটিংস ও নির্দেশ · Options"}
+          </Text>
+        </Pressable>
+      </View>
+
+      {/* Primary compact voice action row */}
+      <View style={styles.row}>
         {!operations && !view.form && (
           <Pressable
             accessibilityRole="button"
-            onPress={() => setShowHints((prev) => !prev)}
-            style={styles.hintToggle}
+            disabled={view.busy}
+            style={[
+              styles.primaryPill,
+              listening && styles.pillButtonDanger,
+              view.busy && styles.disabled,
+            ]}
+            onPress={listen}
           >
-            <Text style={styles.hintToggleText}>
-              {showHints ? "লুকান · Hide" : "কী বলবেন · Hints"}
+            <Text style={styles.primaryPillText}>
+              {listening ? "শুনছি…" : "নির্দেশ বলুন"}
             </Text>
           </Pressable>
         )}
-      </View>
-
-      <View style={styles.row}>
-        <Pressable
-          accessibilityRole="button"
-          style={styles.pillButton}
-          onPress={() => {
-            stop();
-            void help.seekTo(0).then(() => help.play());
-          }}
-        >
-          <Text style={styles.pillText}>সহায়তা</Text>
-        </Pressable>
         <Pressable
           accessibilityRole="button"
           style={styles.pillButton}
@@ -315,57 +328,55 @@ export default function VoicePanel({ view, workspace, operations }: Props) {
         >
           <Text style={styles.pillText}>থামুন</Text>
         </Pressable>
-        {!operations && !view.form && (
-          <Pressable
-            accessibilityRole="button"
-            disabled={view.busy}
-            style={[
-              styles.primaryPill,
-              listening && styles.pillButtonDanger,
-              view.busy && styles.disabled,
-            ]}
-            onPress={listen}
-          >
-            <Text style={styles.primaryPillText}>
-              {listening ? "শুনছি…" : "নির্দেশ বলুন"}
-            </Text>
-          </Pressable>
-        )}
       </View>
 
-      <View style={styles.controlsRow}>
-        <View style={styles.switchWrap}>
-          <Text style={styles.switchLabel}>নিজে পড়ুন</Text>
-          <Switch
-            accessibilityLabel="নিজে পড়ুন"
-            value={auto}
-            onValueChange={setAuto}
-            trackColor={{ false: colors.border, true: colors.brand }}
-          />
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          style={styles.pillButton}
-          onPress={() => setRate(rate === 1 ? 1.25 : rate === 1.25 ? 0.75 : 1)}
-        >
-          <Text style={styles.pillText}>{"গতি ×" + rate}</Text>
-        </Pressable>
-      </View>
-
-      {showHints && !operations && !view.form && (
-        <View style={styles.hintsBox}>
-          {voiceCommandExamples.slice(0, 8).map((item) => (
+      {/* Secondary settings & role-filtered command hints revealed on tap */}
+      {showSettings && (
+        <View style={styles.settingsBox}>
+          <View style={styles.controlsRow}>
             <Pressable
-              key={item.command}
               accessibilityRole="button"
-              style={styles.hintChip}
-              onPress={() => runCommand(item.phraseBn)}
+              style={styles.pillButton}
+              onPress={() => {
+                stop();
+                void help.seekTo(0).then(() => help.play());
+              }}
             >
-              <Text style={styles.hintChipText}>
-                {item.phraseBn} · {item.phraseEn}
-              </Text>
+              <Text style={styles.pillText}>সহায়তা</Text>
             </Pressable>
-          ))}
+            <View style={styles.switchWrap}>
+              <Text style={styles.switchLabel}>নিজে পড়ুন</Text>
+              <Switch
+                accessibilityLabel="নিজে পড়ুন"
+                value={auto}
+                onValueChange={setAuto}
+                trackColor={{ false: colors.border, true: colors.brand }}
+              />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.pillButton}
+              onPress={() => setRate(rate === 1 ? 1.25 : rate === 1.25 ? 0.75 : 1)}
+            >
+              <Text style={styles.pillText}>{"গতি ×" + rate}</Text>
+            </Pressable>
+          </View>
+          {!operations && !view.form && (
+            <View style={styles.hintsBox}>
+              {examples.slice(0, 8).map((item) => (
+                <Pressable
+                  key={item.command}
+                  accessibilityRole="button"
+                  style={styles.hintChip}
+                  onPress={() => runCommand(item.phraseBn)}
+                >
+                  <Text style={styles.hintChipText}>
+                    {item.phraseBn} · {item.phraseEn}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
         </View>
       )}
 
@@ -478,13 +489,16 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: spacing.sm,
   },
+  settingsBox: {
+    gap: spacing.sm,
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
   hintsBox: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: spacing.xs,
-    paddingTop: spacing.xs,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
   },
   hintChip: {
     paddingHorizontal: spacing.sm,

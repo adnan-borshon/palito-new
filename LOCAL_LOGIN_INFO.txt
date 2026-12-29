@@ -44,7 +44,7 @@ Farmer Sign-In Steps:
   1. Open http://localhost:3000/identity
   2. Enter phone number (e.g. +8801700000101)
   3. Check the SMS consent box and click "Send code"
-  4. Open http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes
+  4. Open 
      and copy the 6-digit "code" for that phone number
   5. Enter the 6-digit code and click "Verify"
 

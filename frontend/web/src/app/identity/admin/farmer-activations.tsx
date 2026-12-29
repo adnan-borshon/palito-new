@@ -28,6 +28,7 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
     { id: string; displayName: string; phoneEnding: string }[]
   >([]);
   const [rows, setRows] = useState<Activation[] | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [issued, setIssued] = useState<{
     activationCode: string;
     expiresAt: string;
@@ -123,14 +124,26 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
     }
   }
 
+  const isOpen = expanded || !!rows || !!issued;
+
   return (
-    <section className="space-y-5" aria-labelledby="farmer-activation-title">
-      <div className="flex items-center gap-2.5 border-b border-[#E2E8F0] pb-3">
-        <WebIcon name="user" className="h-5 w-5 text-[#15803D]" />
-        <h2 id="farmer-activation-title" className="text-lg font-bold text-[#1F2937]">
-          Farmer account activation
-        </h2>
-      </div>
+    <section className="space-y-4">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setExpanded((open) => !open)}
+        className="!w-full !justify-between !border-transparent !bg-transparent !px-0 !py-0 !text-left"
+      >
+        <span className="inline-flex items-center gap-2.5 text-base font-bold text-[#1F2937]">
+          <WebIcon name="user" className="h-5 w-5 text-[#15803D]" />
+          <span>খামারি অ্যাকাউন্ট সক্রিয়করণ · Farmer account activation</span>
+        </span>
+        <Badge tone={rows?.length ? 'brand' : 'neutral'}>
+          {rows ? `${rows.length} requests` : isOpen ? 'Hide' : 'Expand to manage'}
+        </Badge>
+      </button>
+      {isOpen && (
+      <div className="space-y-5 border-t border-[#E2E8F0] pt-4">
       <p className="text-sm text-[#475569]">
         Verify ownership and the registered phone through the approved support
         process. A second administrator must review the request.
@@ -392,6 +405,8 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
         <p role="status" className="text-sm font-medium text-[#1F2937]">
           {busy ? 'Please wait…' : message}
         </p>
+      )}
+      </div>
       )}
     </section>
   );

@@ -50,15 +50,15 @@ export function IdentityShell({
           <div className="space-y-3">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-[#D8E9DE]">
               <WebIcon name="shield-check" className="w-3.5 h-3.5" />
-              Verified Live Workspace · PostgreSQL &amp; Firebase Auth
+              যাচাইকৃত প্রাণী স্বাস্থ্য ও কৃষি প্ল্যাটফর্ম · Verified Livestock Platform
             </span>
             <h2 className="text-3xl xl:text-4xl font-bold leading-tight !text-white">
-              ব্যাংক, পশুচিকিৎসক, প্রশাসক ও খামারিদের সমন্বিত ওয়ার্কবেঞ্চ
+              খামারি, পশুচিকিৎসক ও অংশীদারদের সমন্বিত প্ল্যাটফর্ম
             </h2>
             <p className="text-base leading-relaxed text-[#EBF4EE]/90">
-              Unified live workbench for farmers, verified veterinarians, partner banks,
-              insurers, and platform administrators — backed by verified digital health
-              passports, real-time sync, and role-scoped access control.
+              Manage herd health passports, connect with verified veterinarians, track
+              vaccinations and alerts, and access livestock credit and insurance — all in one
+              role-scoped workspace.
             </p>
           </div>
 
@@ -67,13 +67,13 @@ export function IdentityShell({
               unoptimized
               width={112}
               height={112}
-              src="/images/onboarding.png"
+              src="/images/onboarding-orbit.png"
               alt=""
               className="h-24 w-24 shrink-0 rounded-[12px] bg-[#EBF4EE] p-1.5 object-contain"
             />
             <div className="min-w-0 space-y-2">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#D8E9DE]">
-                All Stakeholders · সকল অংশীজন
+              <div className="text-xs font-bold text-[#D8E9DE]">
+                সকল অংশীজন · All Stakeholders
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {[
@@ -110,25 +110,25 @@ export function IdentityShell({
             <div className="rounded-[14px] border border-white/15 bg-white/10 p-4">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#D8E9DE]">
                 <WebIcon name="landmark" className="w-4 h-4 shrink-0" />
-                <span>আন্ডাররাইটিং</span>
+                <span>আর্থিক সেবা</span>
               </div>
               <div className="text-base font-bold mt-1.5 text-white tabular-nums">
-                70% LTV Cap
+                Credit &amp; Insurance
               </div>
               <div className="text-xs text-white/75 mt-1">
-                Maker-checker valuations &amp; debt-first claim rules
+                Independent livestock valuations &amp; fair claim reviews
               </div>
             </div>
             <div className="rounded-[14px] border border-white/15 bg-white/10 p-4">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#D8E9DE]">
                 <WebIcon name="shield-check" className="w-4 h-4 shrink-0" />
-                <span>নিরাপদ অ্যাক্সেস</span>
+                <span>নিরাপদ প্রবেশ</span>
               </div>
               <div className="text-base font-bold mt-1.5 text-white tabular-nums">
-                SMS OTP &amp; MFA
+                Phone OTP &amp; MFA
               </div>
               <div className="text-xs text-white/75 mt-1">
-                HttpOnly sessions, CSRF &amp; audited staff roles
+                Verified phone sign-in for farmers &amp; MFA for staff
               </div>
             </div>
           </div>

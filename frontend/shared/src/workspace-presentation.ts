@@ -252,17 +252,109 @@ export function classifyCardPresentation(
   }
 
   let thumbnail: string | null = null;
-  if (icon === "paw") thumbnail = "/images/cow.jpg";
-  else if (icon === "layout-dashboard") thumbnail = "/images/article-farm.jpg";
-  else if (icon === "calendar")
+  const isSlotCard = /\b(open|booked)\b/i.test(safeText) && /\b30 minutes\b/i.test(safeText);
+  if (icon === "paw" && /\b(cattle|cow|calf)\b|গরু|বাছুর/i.test(safeText)) {
+    thumbnail = "/images/cow.jpg";
+  } else if (icon === "layout-dashboard") {
+    thumbnail = "/images/article-farm.jpg";
+  } else if (icon === "calendar" && !isSlotCard) {
     thumbnail = "/images/vet-consultation.png";
-  else if (icon === "file-check" && /prescription|প্রেসক্রিপশন|medicine/.test(lower))
+  } else if (icon === "file-check" && /prescription|প্রেসক্রিপশন|medicine/.test(lower)) {
     thumbnail = "/images/medication.png";
-  else if (icon === "shield-alert") thumbnail = "/images/disease-awareness.png";
-  else if (icon === "help-circle") thumbnail = "/images/support.png";
-  else if (icon === "book-open") thumbnail = "/images/article-cattle.jpg";
+  } else if (icon === "shield-alert") {
+    thumbnail = "/images/disease-awareness.png";
+  } else if (icon === "help-circle") {
+    thumbnail = "/images/support.png";
+  } else if (icon === "book-open") {
+    thumbnail = "/images/article-cattle.jpg";
+  }
 
   return { icon, tone, statusBadge, thumbnail };
+}
+
+export function formatDisplayBdt(
+  minor: string,
+  options?: { symbol?: "BDT " | "৳"; comma?: boolean },
+): string {
+  const symbol = options?.symbol ?? "BDT ";
+  const comma = options?.comma ?? false;
+  try {
+    const clean = minor.trim();
+    if (!/^-?\d+$/.test(clean)) return "";
+    const n = BigInt(clean);
+    const sign = n < 0n ? "-" : "";
+    const abs = n < 0n ? -n : n;
+    const wholeRaw = (abs / 100n).toString();
+    const whole = comma
+      ? wholeRaw.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+      : wholeRaw;
+    const frac = (abs % 100n).toString().padStart(2, "0");
+    return `${sign}${symbol}${whole}.${frac}`;
+  } catch {
+    return "";
+  }
+}
+
+export function isMinorCurrencyField(key: string, label: string): boolean {
+  return /(?:Minor|estimateMinor)$/.test(key) || /\bpoisha\b/i.test(label);
+}
+
+const ADMIN_TAB_PATTERN =
+  /(Overview|Support inbox|Users & access|Content|Pharmacy & orders|Audit log|Reports)/i;
+const INBOX_TAB_PATTERN =
+  /(All messages|Unread only|Help & support|Notification preferences|Back to inbox)/i;
+const FINANCE_TAB_PATTERN =
+  /(All loans|Loan applications|Active loans|Settled loans|Insurance & claims|Insurance overview|Policy applications|Active policies|Claims|Valuation requests|Bank valuations|Back to finance|Back to loans|Back to insurance)/i;
+
+export function partitionWorkspaceActions(
+  mode: "care" | "operations" | "inbox" | "finance",
+  actions: readonly CareAction[],
+): { tabActions: CareAction[]; otherActions: CareAction[] } {
+  const pattern =
+    mode === "operations"
+      ? ADMIN_TAB_PATTERN
+      : mode === "inbox"
+        ? INBOX_TAB_PATTERN
+        : mode === "finance"
+          ? FINANCE_TAB_PATTERN
+          : null;
+  if (!pattern) return { tabActions: [], otherActions: [...actions] };
+  const tabActions: CareAction[] = [];
+  const otherActions: CareAction[] = [];
+  for (const action of actions) {
+    if (pattern.test(action.label)) tabActions.push(action);
+    else otherActions.push(action);
+  }
+  return { tabActions, otherActions };
+}
+
+export function isWorkspaceTabActive(
+  mode: "operations" | "inbox" | "finance",
+  title: string,
+  label: string,
+): boolean {
+  const lowerTitle = title.toLowerCase();
+  const lowerLabel = label.toLowerCase();
+  if (mode === "operations") {
+    return title.includes(label);
+  }
+  if (mode === "inbox") {
+    if (/help & support/i.test(label)) return /support/i.test(title);
+    return false;
+  }
+  // Finance queue matching (maps human labels to server status titles)
+  if (/loan applications/i.test(lowerLabel)) return /·\s*submitted\b/i.test(title) && /bank|loan/i.test(title);
+  if (/active loans/i.test(lowerLabel)) return /·\s*active\b/i.test(title) && /bank|loan/i.test(title);
+  if (/settled loans/i.test(lowerLabel)) return /·\s*settled\b/i.test(title);
+  if (/all loans/i.test(lowerLabel)) return /all loans/i.test(title);
+  if (/policy applications/i.test(lowerLabel)) return /·\s*submitted\b/i.test(title) && /insur|বীমা/i.test(title);
+  if (/active policies/i.test(lowerLabel)) return /·\s*active\b/i.test(title) && /insur|বীমা/i.test(title);
+  if (/insurance overview/i.test(lowerLabel)) return /·\s*overview\b|insurance & claim settlement/i.test(title);
+  if (/claims/i.test(lowerLabel) && !/insurance & claims/i.test(lowerLabel)) {
+    return /·\s*claims\b|claim clinical review/i.test(title);
+  }
+  const englishTail = label.split(" · ").at(-1)?.toLowerCase() ?? lowerLabel;
+  return lowerTitle.includes(englishTail);
 }
 
 export interface ActionPresentation {

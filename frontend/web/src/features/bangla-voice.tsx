@@ -7,7 +7,7 @@ import {
   narrate,
   narrateEnglish,
   parseVoiceCommand,
-  voiceCommandExamples,
+  voiceCommandExamplesForRole,
 } from "@palito/shared/bangla-voice";
 import { WebIcon } from "@/components/ui";
 
@@ -208,16 +208,19 @@ export function BanglaVoice({
   view,
   workspace,
   operations,
+  isVet = false,
 }: {
   view: SpokenView;
   workspace?: CareWorkspace;
   operations: boolean;
+  isVet?: boolean;
 }) {
   const [rate, setRate] = useState(1);
   const [message, setMessage] = useState("");
   const [auto, setAuto] = useState(false);
-  const [showHints, setShowHints] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const voices = useAvailableVoices();
+  const examples = voiceCommandExamplesForRole(isVet);
   const textBn = narrate(view);
   const textEn = narrateEnglish(view);
   const [requested, requestRead] = useState<SpokenView["cards"]>();
@@ -336,22 +339,31 @@ export function BanglaVoice({
       aria-label="বাংলা সহায়তা"
       className="rounded-[16px] border border-[#D8E9DE] bg-white p-3.5 sm:p-4 shadow-2xs space-y-2.5"
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EBF4EE] px-2.5 py-1 text-xs font-bold text-[#0F602D]">
           <WebIcon name="radio" className="h-3.5 w-3.5 shrink-0" />
           বাংলা কণ্ঠ · Voice
         </span>
-        <button
-          type="button"
-          className={pillButton}
-          onClick={() =>
-            void new Audio("/voice/help.wav")
-              .play()
-              .catch(() => speak(textBn, textEn, rate))
-          }
-        >
-          সহায়তা
-        </button>
+      </div>
+
+      {/* Primary Voice Row */}
+      <div className="flex flex-wrap items-center gap-2">
+        {!operations && !view.form && (
+          <button
+            type="button"
+            aria-pressed={listening}
+            className={
+              listening
+                ? "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#BE123C] bg-[#BE123C] px-3 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer"
+                : "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#15803D] bg-[#15803D] px-3 py-2 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#0F602D] cursor-pointer disabled:opacity-50"
+            }
+            onClick={listen}
+            disabled={view.busy}
+          >
+            <WebIcon name="radio" className="h-3.5 w-3.5 shrink-0" />
+            <span>{listening ? "শুনছি… Stop" : "নির্দেশ বলুন"}</span>
+          </button>
+        )}
         <button
           type="button"
           className={pillButton}
@@ -369,76 +381,83 @@ export function BanglaVoice({
         >
           থামুন
         </button>
-        {!operations && !view.form && (
-          <button
-            type="button"
-            aria-pressed={listening}
-            className={
-              listening
-                ? "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#BE123C] bg-[#BE123C] px-3 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer"
-                : "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#15803D] bg-[#15803D] px-3 py-2 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#0F602D] cursor-pointer disabled:opacity-50"
-            }
-            onClick={listen}
-            disabled={view.busy}
-          >
-            <WebIcon name="radio" className="h-3.5 w-3.5 shrink-0" />
-            <span>{listening ? "শুনছি… Stop" : "নির্দেশ বলুন"}</span>
-          </button>
-        )}
-        {!operations && !view.form && (
-          <button
-            type="button"
-            aria-expanded={showHints}
-            className={pillButton}
-            onClick={() => setShowHints((open) => !open)}
-          >
-            কী বলতে পারেন · Commands
-          </button>
-        )}
-        <label className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs sm:text-sm font-semibold text-[#475569]">
-          গতি{" "}
-          <select
-            className="rounded-md border border-[#CBD5E1] bg-white px-2 py-1 text-xs sm:text-sm font-semibold text-[#1F2937]"
-            value={rate}
-            onChange={(e) => setRate(Number(e.target.value))}
-          >
-            {[0.75, 1, 1.25].map((r) => (
-              <option key={r}>{r}</option>
-            ))}
-          </select>
-        </label>
-        <label className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs sm:text-sm font-semibold text-[#1F2937] cursor-pointer">
-          <input
-            type="checkbox"
-            className="size-5 shrink-0 accent-[#15803D]"
-            checked={auto}
-            onChange={(e) => setAuto(e.target.checked)}
-          />{" "}
-          নিজে পড়ুন (স্থানীয় কণ্ঠ)
-        </label>
       </div>
 
-      {showHints && !operations && !view.form && (
-        <div className="rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2">
-          <p className="text-xs font-semibold text-[#475569]">
-            বলুন অথবা ট্যাপ করে সরাসরি খুলুন · Speak or tap any safe voice command:
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {voiceCommandExamples.map((example) => (
+      {/* Secondary Voice Controls & Role-Filtered Commands revealed on demand */}
+      <div className="rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-2">
+        <button
+          type="button"
+          aria-expanded={showSettings}
+          onClick={() => setShowSettings((open) => !open)}
+          className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2 text-xs font-semibold text-[#475569] hover:bg-[#EBF4EE]/60"
+        >
+          <span>
+            {!operations && !view.form
+              ? "কী বলতে পারেন ও সেটিংস · Commands & settings"
+              : "কণ্ঠ সেটিংস · Voice settings"}
+          </span>
+          <WebIcon name="chevron-right" className="h-4 w-4 shrink-0" />
+        </button>
+        {showSettings && (
+          <div className="mt-2.5 space-y-2.5 border-t border-[#E2E8F0] pt-2.5 px-1">
+            <div className="flex flex-wrap items-center gap-2">
               <button
-                key={example.command}
                 type="button"
-                disabled={view.busy}
-                onClick={() => runVoiceCommand(example.phraseBn)}
-                className="inline-flex min-h-11 items-center gap-1 rounded-[10px] border border-[#D8E9DE] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0F602D] hover:bg-[#EBF4EE] cursor-pointer"
+                className={pillButton}
+                onClick={() =>
+                  void new Audio("/voice/help.wav")
+                    .play()
+                    .catch(() => speak(textBn, textEn, rate))
+                }
               >
-                <span>{example.phraseBn}</span>
-                <span className="text-[#64748B]">· {example.phraseEn}</span>
+                সহায়তা
               </button>
-            ))}
+              <label className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#E2E8F0] bg-white px-2.5 text-xs sm:text-sm font-semibold text-[#475569]">
+                গতি{" "}
+                <select
+                  className="rounded-md border border-[#CBD5E1] bg-white px-2 py-1 text-xs sm:text-sm font-semibold text-[#1F2937]"
+                  value={rate}
+                  onChange={(e) => setRate(Number(e.target.value))}
+                >
+                  {[0.75, 1, 1.25].map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#E2E8F0] bg-white px-3 text-xs sm:text-sm font-semibold text-[#1F2937] cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="size-5 shrink-0 accent-[#15803D]"
+                  checked={auto}
+                  onChange={(e) => setAuto(e.target.checked)}
+                />{" "}
+                নিজে পড়ুন (স্থানীয় কণ্ঠ)
+              </label>
+            </div>
+            {!operations && !view.form && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-[#475569]">
+                  বলুন অথবা ট্যাপ করুন · Speak or tap a safe command:
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {examples.map((example) => (
+                    <button
+                      key={example.command}
+                      type="button"
+                      disabled={view.busy}
+                      onClick={() => runVoiceCommand(example.phraseBn)}
+                      className="inline-flex min-h-11 items-center gap-1 rounded-[10px] border border-[#D8E9DE] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0F602D] hover:bg-[#EBF4EE] cursor-pointer"
+                    >
+                      <span>{example.phraseBn}</span>
+                      <span className="text-[#64748B]">· {example.phraseEn}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {(status || message) && (
         <p role="status" className="text-xs sm:text-sm text-[#475569]">

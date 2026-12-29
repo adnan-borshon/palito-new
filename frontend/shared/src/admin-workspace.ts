@@ -102,6 +102,7 @@ export class AdminWorkspace extends CareWorkspace {
           nextCursor = dead.nextCursor;
           cards = [{
             id: "health",
+            group: "সিস্টেম অবস্থা · System status",
             title: "সিস্টেম হেলথ · System health",
             lines: [
               `Environment: ${health.deploymentTier} · Worker: ${health.workerEnabled ? "On" : "Off"}`,
@@ -109,11 +110,14 @@ export class AdminWorkspace extends CareWorkspace {
             ],
             actions: [],
           }, ...(health.pushReceipts?.length ? [{
-            id: "push-receipts", title: "মোবাইল বিজ্ঞপ্তি · Push receipts in the last 48 hours",
+            id: "push-receipts",
+            group: "সিস্টেম অবস্থা · System status",
+            title: "মোবাইল বিজ্ঞপ্তি · Push receipts in the last 48 hours",
             lines: health.pushReceipts.map(row => `${row.status === "HANDED_OFF" ? "Accepted by the phone provider" : row.status}${row.error ? ` · ${row.error}` : ""} · ${row.count}`),
             actions: [],
           }] : []), ...dead.items.map((job) => ({
             id: job.id,
+            group: "ব্যর্থ কাজ · Dead-letter jobs",
             title: job.topic,
             lines: [`Attempts: ${job.attempts}`, job.lastErrorCode ?? "Failed"],
             actions: [this.confirmAction("Retry failed job", `/admin/outbox/${job.id}/retry`, {},
@@ -184,9 +188,12 @@ export class AdminWorkspace extends CareWorkspace {
           const formatMinor = (minor: string) => {
             try {
               const n = BigInt(minor);
-              return `৳${(n / 100n).toString()}.${(n % 100n).toString().padStart(2, "0")}`;
+              const whole = (n / 100n)
+                .toString()
+                .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+              return `৳${whole}.${(n % 100n).toString().padStart(2, "0")}`;
             } catch {
-              return `${minor} poisha`;
+              return `৳${minor}`;
             }
           };
           cards = [
@@ -194,6 +201,7 @@ export class AdminWorkspace extends CareWorkspace {
               const target = nextStage[order.status];
               return {
                 id: order.id,
+                group: "গ্রাহক অর্ডার · Customer orders",
                 title: `অর্ডার · Order #${order.id.slice(-8)} · ${order.status} · ${formatMinor(order.totalMinor)}`,
                 lines: [
                   careTime(order.createdAt),
@@ -230,6 +238,7 @@ export class AdminWorkspace extends CareWorkspace {
             }),
             ...products.items.map((product) => ({
               id: product.id,
+              group: "ফার্মেসি পণ্য · Pharmacy catalog",
               title: `${product.nameBn} · ${product.nameEn} (${product.sku})`,
               lines: [
                 `${product.category} · ${formatMinor(product.unitPriceMinor)} · Stock: ${product.stockQuantity}`,

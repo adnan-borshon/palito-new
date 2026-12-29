@@ -48,6 +48,25 @@ export const voiceCommandExamples: readonly VoiceCommandExample[] = [
   { command: "home", phraseBn: "প্রধান পাতায় যাও", phraseEn: "Go home" },
 ];
 
+const VET_VOICE_COMMANDS = new Set<VoiceCommand>([
+  "visits",
+  "prescriptions",
+  "alerts",
+  "content",
+  "inbox",
+  "home",
+]);
+
+export function voiceCommandExamplesForRole(
+  isVet: boolean,
+): readonly VoiceCommandExample[] {
+  return isVet
+    ? voiceCommandExamples.filter((example) =>
+        VET_VOICE_COMMANDS.has(example.command),
+      )
+    : voiceCommandExamples;
+}
+
 const normalize = (text: string) =>
   text
     .normalize("NFC")

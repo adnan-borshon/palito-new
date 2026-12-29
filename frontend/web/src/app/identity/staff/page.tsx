@@ -244,17 +244,15 @@ export default function StaffIdentity() {
         <p className="text-sm text-[#475569]">{help}</p>
       </div>
 
-      <p
-        role="status"
-        aria-live="polite"
-        className={
-          busy || message
-            ? "rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/50 px-4 py-3 text-sm font-medium text-[#1F2937]"
-            : "text-sm text-[#64748B]"
-        }
-      >
-        {busy ? "অপেক্ষা করুন · Please wait…" : message}
-      </p>
+      {(busy || message) && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/50 px-4 py-3 text-sm font-medium text-[#1F2937]"
+        >
+          {busy ? "অপেক্ষা করুন · Please wait…" : message}
+        </p>
+      )}
 
       <form
         method="POST"

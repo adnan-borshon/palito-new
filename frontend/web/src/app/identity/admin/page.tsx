@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { api, csrf, IdentityRequestError } from '@/lib/firebase';
 import { Badge, KpiCard, WebIcon, toneForStatus } from '@/components/ui';
 import { FarmerActivations } from './farmer-activations';
@@ -42,6 +43,7 @@ export default function IdentityAdministration() {
 }
 
 function AdministrationForms({ readers }: { readers: AdminReaders }) {
+  const router = useRouter();
   const [orgs, setOrgs] = useState<Organization[]>([]);
   const [org, setOrg] = useState('');
   const [email, setEmail] = useState('');
@@ -51,13 +53,32 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
     null,
   );
   const [queue, setQueue] = useState<Recovery[] | null>(null);
+  const [showRecovery, setShowRecovery] = useState(false);
   const [token, setToken] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  const loaded = queue !== null;
   const selected = orgs.find((organization) => organization.id === org);
   const members = staff?.organizationId === selected?.id ? staff?.members : undefined;
   const generation = useRef(0);
+
+  async function handleAdminSignOut() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fetch('/api/v1/sessions/current', {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: { 'X-CSRF-Token': await csrf() },
+      });
+    } catch {
+      // Redirect even if already signed out.
+    } finally {
+      setBusy(false);
+      router.push('/identity');
+    }
+  }
 
   useAdminReader(readers, async (signal) => {
     if (inFlight.current) return false;
@@ -226,14 +247,6 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
               <span className="min-w-0 wrap-anywhere">Identity administration</span>
             </span>
             <Link
-              href="/finance"
-              prefetch={false}
-              className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-[10px] border border-transparent px-3 py-2 text-xs sm:text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]"
-            >
-              <WebIcon name="landmark" className="h-4 w-4 shrink-0 text-[#64748B]" />
-              <span className="min-w-0 wrap-anywhere">Financial services</span>
-            </Link>
-            <Link
               href="/inbox"
               prefetch={false}
               className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-[10px] border border-transparent px-3 py-2 text-xs sm:text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]"
@@ -252,12 +265,20 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
           </nav>
         </div>
 
-        <div className="hidden lg:flex items-center justify-between border-t border-[#E2E8F0] p-4 bg-[#F8FAFC]/80 text-xs text-[#64748B]">
+        <div className="hidden lg:flex items-center justify-between gap-2 border-t border-[#E2E8F0] p-4 bg-[#F8FAFC]/80 text-xs text-[#64748B]">
           <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F602D]">
             <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#15803D]" />
             MFA Admin Session
           </span>
-          <Badge tone="brand">Governance</Badge>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleAdminSignOut()}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#475569] hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] cursor-pointer disabled:opacity-50"
+          >
+            <WebIcon name="close" className="h-3.5 w-3.5 shrink-0" />
+            <span>Sign out</span>
+          </button>
         </div>
       </aside>
 
@@ -285,7 +306,8 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
                 পরিচয় প্রশাসন · Identity administration
               </h1>
               <p className="text-sm text-[#475569]">
-                Recent password and SMS MFA sign-in is required for every action.
+                Organizations, staff invitations, vet credentials, recovery &amp; farmer activations.
+                For system health, content, support inbox, and reports, use Administration dashboard.
               </p>
             </div>
             <button
@@ -305,19 +327,22 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
           >
             <KpiCard
               label="অনুমোদিত সংস্থা · Organizations"
-              value={orgs.length}
+              value={loaded ? orgs.length : '—'}
+              hint={loaded ? undefined : 'Click load above'}
               icon="landmark"
               tone="brand"
             />
             <KpiCard
               label="লোডকৃত স্টাফ · Loaded Staff"
-              value={members?.length ?? 0}
+              value={members ? members.length : '—'}
+              hint={selected ? selected.name : 'Choose an organization'}
               icon="users"
               tone="info"
             />
             <KpiCard
               label="পুনরুদ্ধার অনুরোধ · Recovery Queue"
-              value={queue?.length ?? 0}
+              value={loaded ? (queue?.length ?? 0) : '—'}
+              hint={loaded ? undefined : 'Click load above'}
               icon="shield-alert"
               tone={(queue?.length ?? 0) > 0 ? 'warning' : 'success'}
             />
@@ -582,54 +607,75 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
         </section>
 
         <section className="space-y-4">
-          <div className="flex items-center gap-2.5 border-b border-[#E2E8F0] pb-3">
-            <WebIcon name="shield-alert" className="h-5 w-5 text-[#92400E]" />
-            <h2 className="text-lg font-bold text-[#1F2937]">Recovery review</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              aria-expanded={showRecovery || (queue?.length ?? 0) > 0}
+              onClick={() => setShowRecovery((open) => !open)}
+              className="!w-full !justify-between !border-transparent !bg-transparent !px-0 !py-0 !text-left"
+            >
+              <span className="inline-flex items-center gap-2.5 text-base font-bold text-[#1F2937]">
+                <WebIcon name="shield-alert" className="h-5 w-5 text-[#92400E]" />
+                <span>পুনরুদ্ধার পর্যালোচনা · Recovery review</span>
+              </span>
+              <Badge tone={(queue?.length ?? 0) > 0 ? 'warning' : 'neutral'}>
+                {loaded ? `${queue?.length ?? 0} pending` : 'Not loaded'}
+              </Badge>
+            </button>
           </div>
-          <p className="text-sm text-[#475569]">
-            Verify the requester through the documented support process before approving.
-            Approval does not remove Firebase MFA automatically.
-          </p>
-          {queue?.length === 0 && (
-            <p className="text-sm text-[#64748B]">No recovery requests.</p>
-          )}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {queue?.map((request) => (
-              <article
-                key={request.id}
-                className="space-y-3 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4"
-              >
-                <p className="text-sm font-medium text-[#1F2937]">
-                  {request.user.displayName} · {request.user.emailNormalized} · {request.kind}
+          {(showRecovery || (queue?.length ?? 0) > 0) && (
+            <div className="space-y-4 border-t border-[#E2E8F0] pt-4">
+              <p className="text-sm text-[#475569]">
+                Verify the requester through the documented support process before approving.
+                Approval does not remove Firebase MFA automatically.
+              </p>
+              {queue === null && (
+                <p className="text-sm text-[#64748B]">
+                  Load organizations and review queue above to inspect pending recovery requests.
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  {(['APPROVED', 'REJECTED'] as const).map((decision) => {
-                    const label =
-                      decision === 'APPROVED' ? 'Approve recovery' : 'Reject recovery';
-                    return (
-                      <button
-                        type="button"
-                        key={decision}
-                        disabled={busy}
-                        onClick={() => {
-                          if (!window.confirm(`${label}\n${request.user.displayName}`)) return;
-                          void act(async () => {
-                            await post(`/staff/recovery-requests/${request.id}/decision`, {
-                              decision,
-                            });
-                            await refresh();
-                            setMessage('Recovery decision saved.');
-                          });
-                        }}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </article>
-            ))}
-          </div>
+              )}
+              {queue?.length === 0 && (
+                <p className="text-sm text-[#64748B]">No recovery requests.</p>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {queue?.map((request) => (
+                  <article
+                    key={request.id}
+                    className="space-y-3 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4"
+                  >
+                    <p className="text-sm font-medium text-[#1F2937]">
+                      {request.user.displayName} · {request.user.emailNormalized} · {request.kind}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {(['APPROVED', 'REJECTED'] as const).map((decision) => {
+                        const label =
+                          decision === 'APPROVED' ? 'Approve recovery' : 'Reject recovery';
+                        return (
+                          <button
+                            type="button"
+                            key={decision}
+                            disabled={busy}
+                            onClick={() => {
+                              if (!window.confirm(`${label}\n${request.user.displayName}`)) return;
+                              void act(async () => {
+                                await post(`/staff/recovery-requests/${request.id}/decision`, {
+                                  decision,
+                                });
+                                await refresh();
+                                setMessage('Recovery decision saved.');
+                              });
+                            }}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         <FarmerActivations readers={readers} />

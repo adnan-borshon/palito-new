@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Platform, Text, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import Constants from "expo-constants";
 import {
   AndroidImportance,
@@ -11,6 +11,8 @@ import {
   type DevicePushToken,
 } from "expo-notifications";
 import { CareFailure, type CareWorkspace } from "@palito/shared/care";
+import { AppText, Button as UiButton, Card } from "@/components/ui";
+import { colors, spacing } from "@/theme";
 import { parsePushRegistration, pushHandle, pushRegistrationStorage, serializePushRegistration } from "./push-registration.native";
 
 const renewalInterval = 7 * 86400000;
@@ -122,26 +124,46 @@ export default function PushDevice({
     }
   }
   return (
-    <View>
-      <Text>
+    <Card style={styles.card}>
+      <AppText variant="label" color={colors.brandDeep}>
+        ফোনের পুশ বিজ্ঞপ্তি · Phone push settings
+      </AppText>
+      <AppText variant="small" color={colors.muted}>
         প্রথমে পছন্দ থেকে পুশ চালু করুন। বাংলা শব্দ লক স্ক্রিনেও শোনা যেতে পারে।
-      </Text>
-      <Button
-        disabled={busy}
-        title="সাধারণ শব্দ"
-        onPress={() => void register(true, false)}
-      />
-      <Button
-        disabled={busy}
-        title="বাংলা শব্দ"
-        onPress={() => void register(true, true)}
-      />
-      <Button
-        disabled={busy}
-        title="এই ফোনে বন্ধ করুন"
-        onPress={() => void register(false, false)}
-      />
-      <Text accessibilityLiveRegion="polite">{message}</Text>
-    </View>
+      </AppText>
+      <View style={styles.actions}>
+        <UiButton
+          variant="secondary"
+          icon="notifications-outline"
+          disabled={busy}
+          title="সাধারণ শব্দ"
+          onPress={() => void register(true, false)}
+        />
+        <UiButton
+          variant="primary"
+          icon="volume-high-outline"
+          disabled={busy}
+          title="বাংলা শব্দ"
+          onPress={() => void register(true, true)}
+        />
+        <UiButton
+          variant="danger"
+          icon="notifications-off-outline"
+          disabled={busy}
+          title="এই ফোনে বন্ধ করুন"
+          onPress={() => void register(false, false)}
+        />
+      </View>
+      {!!message && (
+        <AppText variant="small" color={colors.brandDark} accessibilityLiveRegion="polite">
+          {message}
+        </AppText>
+      )}
+    </Card>
   );
 }
+
+const styles = StyleSheet.create({
+  card: { gap: spacing.sm },
+  actions: { gap: spacing.sm },
+});

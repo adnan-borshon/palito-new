@@ -13,6 +13,7 @@ import {
   type CareRequest,
   type CareTransport,
 } from "./care.ts";
+import { formatDisplayBdt } from "./workspace-presentation.ts";
 import { WorkspaceSync } from "./workspace-sync.ts";
 
 export interface FinanceValuation {
@@ -289,6 +290,10 @@ export function formatMinorBdt(minor: string): string {
   } catch {
     return `${minor} poisha`;
   }
+}
+
+function displayBdt(minor: string): string {
+  return formatDisplayBdt(minor) || formatMinorBdt(minor);
 }
 
 export function financeInitialView(): FinanceView {
@@ -570,11 +575,9 @@ export class FinanceWorkspace {
         ? `ব্যাংক ড্যাশবোর্ড · Bank dashboard · ${queue === "all" ? "All loans" : queue}`
         : "স্যান্ডবক্স ঋণ ও লেজার · Lending & ledger sandbox",
       disclosure: wallet?.disclosure || SANDBOX_DISCLOSURE,
-      notice:
-        "All valuations, quotes, loans, and ledger entries operate in opt-in sandbox mode (70% LTV cap, maker/checker separation).",
+      notice: "",
       form: null,
       actions: [
-        this.action("রিলোড · Refresh", () => this.home(queue, cursor)),
         ...(isBankStaff ? [
           this.action("সব ঋণ · All loans", () => this.home("all")),
           this.action("আবেদন · Loan applications", () => this.home("SUBMITTED")),
@@ -620,9 +623,9 @@ export class FinanceWorkspace {
       cards: [
         ...(wallet ? [{
           id: "wallet-summary",
-          title: `স্যান্ডবক্স ওয়ালেট · Sandbox ledger balance: ${formatMinorBdt(wallet.balanceMinor)}`,
+          group: "ওয়ালেট · Sandbox wallet",
+          title: `স্যান্ডবক্স ওয়ালেট · Sandbox ledger balance: ${displayBdt(wallet.balanceMinor)}`,
           lines: [
-            wallet.disclosure,
             `Account: ${wallet.accountCode} · Withdrawable: No`,
             `Recent ledger entries: ${wallet.entries.length} · Payment intents: ${wallet.paymentIntents.length}`,
           ],
@@ -632,7 +635,8 @@ export class FinanceWorkspace {
           .filter((intent) => intent.status === "PENDING" && intent.provider === "SANDBOX_SIMULATOR")
           .map((intent) => ({
             id: `intent-${intent.id}`,
-            title: `অপেক্ষমাণ পেমেন্ট · Pending ${intent.kind} · ${formatMinorBdt(intent.amountMinor)}`,
+            group: "অপেক্ষমাণ পেমেন্ট · Pending payments",
+            title: `অপেক্ষমাণ পেমেন্ট · Pending ${intent.kind} · ${displayBdt(intent.amountMinor)}`,
             lines: [
               careTime(intent.createdAt),
               `Provider: ${intent.provider} · Status: ${intent.status}`,
@@ -644,14 +648,16 @@ export class FinanceWorkspace {
               }),
             ],
           })),
-        ...loansPage.items.map((loan) =>
-          this.loanCard(loan, profile, loan.farmerId !== profile.userId && profile.memberships.some(
+        ...loansPage.items.map((loan) => ({
+          ...this.loanCard(loan, profile, loan.farmerId !== profile.userId && profile.memberships.some(
             m => m.role === "BANK_STAFF" && m.organizationId === loan.bankOrganizationId,
           )),
-        ),
+          group: "ঋণসমূহ · Loans",
+        })),
         ...(wallet?.entries ?? []).slice(0, 5).map((entry) => ({
           id: entry.id,
-          title: `লেজার এন্ট্রি · ${entry.direction} · ${formatMinorBdt(entry.amountMinor)}`,
+          group: "সাম্প্রতিক লেজার · Recent ledger entries",
+          title: `লেজার এন্ট্রি · ${entry.direction} · ${displayBdt(entry.amountMinor)}`,
           lines: [
             careTime(entry.createdAt),
             entry.transaction?.description ??
@@ -672,11 +678,11 @@ export class FinanceWorkspace {
     const isBorrower = loan.farmerId === profile.userId;
     return {
       id: loan.id,
-      title: `ঋণ · Loan · ${loan.status} · ${formatMinorBdt(loan.principalMinor)}`,
+      title: `ঋণ · Loan · ${loan.status} · ${displayBdt(loan.principalMinor)}`,
       lines: [
         subject(loan),
-        `Purpose: ${loan.purpose} · Term: ${loan.termMonths} month(s) (${loan.termVersion})`,
-        `Total payable: ${formatMinorBdt(loan.totalPayableMinor)} · Repaid: ${formatMinorBdt(loan.repaidMinor)} · Outstanding: ${formatMinorBdt(loan.outstandingMinor)}`,
+        `Purpose: ${loan.purpose} · Term: ${loan.termMonths} month(s)`,
+        `Total payable: ${displayBdt(loan.totalPayableMinor)} · Repaid: ${displayBdt(loan.repaidMinor)} · Outstanding: ${displayBdt(loan.outstandingMinor)}`,
         ...(loan.decisionNote ? [`Bank note: ${loan.decisionNote}`] : []),
       ],
       actions: [
@@ -697,7 +703,7 @@ export class FinanceWorkspace {
         ...(isBankStaff && loan.status === "APPROVED"
           ? [
               this.confirmAction("Disburse (sandbox)", `Disburse loan · ${subject(loan)}`,
-                `Confirm disbursement of ${formatMinorBdt(loan.principalMinor)} in the sandbox`, async () => {
+                `Confirm disbursement of ${displayBdt(loan.principalMinor)} in the sandbox`, async () => {
                 await this.write(
                   `/loans/${loan.id}/disburse`,
                   { provider: "SANDBOX_SIMULATOR" },
@@ -730,7 +736,7 @@ export class FinanceWorkspace {
       notice: settlements.items.length ? "" : "No insurance settlements for this loan.",
       cards: settlements.items.map((item) => ({
         id: item.id,
-        title: formatMinorBdt(item.debtAllocatedMinor),
+        title: displayBdt(item.debtAllocatedMinor),
         lines: [careTime(item.createdAt)],
         actions: [],
       })),
@@ -760,9 +766,9 @@ export class FinanceWorkspace {
         id: animal.id,
         title: `${animal.name} · ${animal.tag} · ${eligibility.eligible ? "Eligible" : eligibility.reason}`,
         lines: [
-          `Farmer estimate (non-authoritative): ${formatMinorBdt(eligibility.farmerEstimatedValueMinor)}`,
+          `Farmer estimate (non-authoritative): ${displayBdt(eligibility.farmerEstimatedValueMinor)}`,
           eligibility.latestApprovedValuation
-            ? `Bank approved valuation: ${formatMinorBdt(eligibility.latestApprovedValuation.approvedValueMinor)} · 70% Max Loan Cap: ${formatMinorBdt(eligibility.latestApprovedValuation.maxLoanCap70Minor)}`
+            ? `Bank approved valuation: ${displayBdt(eligibility.latestApprovedValuation.approvedValueMinor)} · 70% Max Loan Cap: ${displayBdt(eligibility.latestApprovedValuation.maxLoanCap70Minor)}`
             : "No current approved bank valuation on file.",
         ],
         actions: [
@@ -977,9 +983,9 @@ export class FinanceWorkspace {
         },
         ...valuations.items.map((val) => ({
           id: val.id,
-          title: `Valuation v${val.version} · ${val.status} · ${formatMinorBdt(val.approvedValueMinor)}`,
+          title: `Valuation v${val.version} · ${val.status} · ${displayBdt(val.approvedValueMinor)}`,
           lines: [
-            `70% LTV Cap: ${formatMinorBdt(val.maxLoanCap70Minor)} · Expires: ${careTime(val.expiresAt)}`,
+            `70% LTV Cap: ${displayBdt(val.maxLoanCap70Minor)} · Expires: ${careTime(val.expiresAt)}`,
             val.notes,
           ],
           actions:
@@ -988,7 +994,7 @@ export class FinanceWorkspace {
                   this.confirmAction(
                     "Approve valuation (maker/checker)",
                     `Approve valuation v${val.version} · ${risk.name} · ${risk.tag}`,
-                    `I reviewed and approve the value of ${formatMinorBdt(val.approvedValueMinor)}`,
+                    `I reviewed and approve the value of ${displayBdt(val.approvedValueMinor)}`,
                     async () => {
                       await this.write(
                         `/valuations/${val.id}/approve`,
@@ -1067,7 +1073,7 @@ export class FinanceWorkspace {
         title: `Installment #${inst.installmentNumber} · ${inst.status}`,
         lines: [
           `Due: ${careTime(inst.dueAt)}`,
-          `Principal due: ${formatMinorBdt(inst.principalMinor)} · Paid: ${formatMinorBdt(inst.paidMinor)}`,
+          `Principal due: ${displayBdt(inst.principalMinor)} · Paid: ${displayBdt(inst.paidMinor)}`,
           ...(inst.graceReason ? [`Grace reason: ${inst.graceReason}`] : []),
         ],
         actions:
@@ -1127,7 +1133,7 @@ export class FinanceWorkspace {
             : "Unbalanced ledger detected",
           lines: [
             `Transactions: ${report.transactionCount} · Entries: ${report.entryCount}`,
-            `Total debits: ${formatMinorBdt(report.totalDebitMinor)} · Total credits: ${formatMinorBdt(report.totalCreditMinor)}`,
+            `Total debits: ${displayBdt(report.totalDebitMinor)} · Total credits: ${displayBdt(report.totalCreditMinor)}`,
           ],
           actions: [],
         },
@@ -1161,6 +1167,11 @@ export class FinanceWorkspace {
     );
     this.list(() => this.insuranceHome(queue, cursor, claimCursor));
 
+    const canViewLending =
+      isFarmer ||
+      profile.memberships.some((m) =>
+        ["BANK_STAFF", "ADMIN"].includes(m.role),
+      );
     this.emit({
       disclosure: SANDBOX_DISCLOSURE,
       evidence: null,
@@ -1170,12 +1181,12 @@ export class FinanceWorkspace {
         : isVet
           ? "বীমা দাবি ক্লিনিক্যাল পর্যালোচনা · Vet claim clinical review"
           : "স্যান্ডবক্স বীমা ও দাবি · Insurance & claim settlement sandbox",
-      notice:
-        "Insurance sandbox (ins-sandbox-v1): policy activation requires confirmed premium; death claims require private READY evidence, review/referral, maker/checker separation, and debt-first ledger settlement.",
+      notice: "",
       form: null,
       actions: [
-        this.action("Back to finance sandbox", () => this.home()),
-        this.action("Refresh insurance", () => this.insuranceHome(queue, cursor, claimCursor)),
+        ...(canViewLending
+          ? [this.action("Back to finance sandbox", () => this.home())]
+          : []),
         this.action("বীমা সারাংশ · Insurance overview", () => this.insuranceHome("all")),
         this.action("আবেদন · Policy applications", () => this.insuranceHome("SUBMITTED")),
         this.action("সক্রিয় পলিসি · Active policies", () => this.insuranceHome("ACTIVE")),
@@ -1189,7 +1200,8 @@ export class FinanceWorkspace {
       cards: [
         ...pendingPremiumIntents.map((intent) => ({
           id: `premium-intent-${intent.id}`,
-          title: `প্রিমিয়াম পেমেন্ট অপেক্ষমাণ · Pending policy premium · ${formatMinorBdt(intent.amountMinor)}`,
+          group: "অপেক্ষমাণ প্রিমিয়াম · Pending premiums",
+          title: `প্রিমিয়াম পেমেন্ট অপেক্ষমাণ · Pending policy premium · ${displayBdt(intent.amountMinor)}`,
           lines: [
             careTime(intent.createdAt),
             "Complete this sandbox payment to activate the approved insurance policy.",
@@ -1201,16 +1213,18 @@ export class FinanceWorkspace {
             }),
           ],
         })),
-        ...(policiesPage?.items ?? []).map((policy) =>
-          this.policyCard(policy, profile, policy.farmerId !== profile.userId && profile.memberships.some(
+        ...(policiesPage?.items ?? []).map((policy) => ({
+          ...this.policyCard(policy, profile, policy.farmerId !== profile.userId && profile.memberships.some(
             m => m.role === "INSURER_STAFF" && m.organizationId === policy.insurerOrganizationId,
           )),
-        ),
-        ...(claimsPage?.items ?? []).map((claim) =>
-          this.claimCard(claim, profile, claim.farmerId !== profile.userId && profile.memberships.some(
+          group: "বীমা পলিসি · Policies",
+        })),
+        ...(claimsPage?.items ?? []).map((claim) => ({
+          ...this.claimCard(claim, profile, claim.farmerId !== profile.userId && profile.memberships.some(
             m => m.role === "INSURER_STAFF" && m.organizationId === claim.insurerOrganizationId,
           ), isVet),
-        ),
+          group: "বীমা দাবি · Claims",
+        })),
       ],
     });
   }
@@ -1223,10 +1237,10 @@ export class FinanceWorkspace {
     const isOwner = policy.farmerId === profile.userId;
     return {
       id: policy.id,
-      title: `বীমা পলিসি · Policy v${policy.policyVersion} · ${policy.status} · Coverage ${formatMinorBdt(policy.coverageMinor)}`,
+      title: `বীমা পলিসি · Policy v${policy.policyVersion} · ${policy.status} · Coverage ${displayBdt(policy.coverageMinor)}`,
       lines: [
         subject(policy),
-        `Premium: ${formatMinorBdt(policy.premiumMinor)} · Term: ${policy.termMonths} month(s) (${policy.termVersion})`,
+        `Premium: ${displayBdt(policy.premiumMinor)} · Term: ${policy.termMonths} month(s)`,
         policy.startsAt && policy.endsAt
           ? `Active window: ${careTime(policy.startsAt)} → ${careTime(policy.endsAt)}`
           : "Coverage window activates only after premium confirmation.",
@@ -1246,7 +1260,7 @@ export class FinanceWorkspace {
         ...(isOwner && policy.status === "APPROVED_AWAITING_PREMIUM"
           ? [
               this.confirmAction("Pay premium from sandbox wallet", `Pay premium · ${subject(policy)}`,
-                `Confirm payment of ${formatMinorBdt(policy.premiumMinor)} from the sandbox wallet`, async () => {
+                `Confirm payment of ${displayBdt(policy.premiumMinor)} from the sandbox wallet`, async () => {
                 await this.write(
                   `/policies/${policy.id}/premium-intents`,
                   { provider: "WALLET" },
@@ -1255,7 +1269,7 @@ export class FinanceWorkspace {
                 await this.insuranceHome();
               }),
               this.confirmAction("Create sandbox premium intent", `Request premium payment · ${subject(policy)}`,
-                `Request a payment of ${formatMinorBdt(policy.premiumMinor)} in the sandbox`, async () => {
+                `Request a payment of ${displayBdt(policy.premiumMinor)} in the sandbox`, async () => {
                 await this.write(
                   `/policies/${policy.id}/premium-intents`,
                   { provider: "SANDBOX_SIMULATOR" },
@@ -1298,10 +1312,10 @@ export class FinanceWorkspace {
     );
     return {
       id: claim.id,
-      title: `বীমা দাবি · Claim (${claim.incidentKind}) · ${claim.status} · Claimed ${formatMinorBdt(claim.claimedAmountMinor)}`,
+      title: `বীমা দাবি · Claim (${claim.incidentKind}) · ${claim.status} · Claimed ${displayBdt(claim.claimedAmountMinor)}`,
       lines: [
         subject(claim),
-        `Incident: ${careTime(claim.incidentAt)} · 7-day review target: ${careTime(claim.reviewTargetAt)}`,
+        `Incident: ${careTime(claim.incidentAt)} · Review target: ${careTime(claim.reviewTargetAt)}`,
         `Description: ${claim.description}`,
         `Evidence files: ${claim.evidenceLinks?.length ?? 0} · Reviews/opinions: ${claim.reviews?.length ?? 0}`,
         ...(claim.reviews ?? []).map(review => `${careTime(review.createdAt)} · ${review.recommendation} · ${review.notes}`),
@@ -1309,11 +1323,11 @@ export class FinanceWorkspace {
         ...(isInsurerStaff && reviewedByMe && ["UNDER_REVIEW", "VET_REVIEWED"].includes(claim.status)
           ? ["A different insurer officer must approve this claim."] : []),
         ...(claim.approvedAmountMinor
-          ? [`Approved payout: ${formatMinorBdt(claim.approvedAmountMinor)}`]
+          ? [`Approved payout: ${displayBdt(claim.approvedAmountMinor)}`]
           : []),
         ...(alloc
           ? [
-              `Debt-first settlement: Loan debt paid ${formatMinorBdt(alloc.debtAllocatedMinor)} · Farmer remainder ${formatMinorBdt(alloc.farmerAllocatedMinor)}`,
+              `Debt-first settlement: Loan debt paid ${displayBdt(alloc.debtAllocatedMinor)} · Farmer remainder ${displayBdt(alloc.farmerAllocatedMinor)}`,
             ]
           : []),
       ],

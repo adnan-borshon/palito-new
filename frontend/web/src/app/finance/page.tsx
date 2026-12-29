@@ -6,7 +6,6 @@ import {
   WORKSPACE_SYNC_MS,
   SYNC_PAUSED,
   CareFailure,
-  type CareAction,
   type CareTransport,
 } from "@palito/shared/care";
 import {
@@ -16,6 +15,8 @@ import {
 } from "@palito/shared/finance-workspace";
 import {
   classifyActionPresentation,
+  isWorkspaceTabActive,
+  partitionWorkspaceActions,
   resolveLiveRoleMeta,
 } from "@palito/shared/workspace-presentation";
 import { csrf } from "@/lib/csrf";
@@ -27,9 +28,6 @@ import {
   WorkspaceRecords,
   WorkspaceTabs,
 } from "@/features/workspace-layout";
-
-const financeQueueTabPattern =
-  /(All loans|Loan applications|Active loans|Settled loans|Insurance & claims|Insurance overview|Policy applications|Active policies|Claims|Valuation requests|Bank valuations|Back to finance|Back to loans|Back to insurance)/i;
 
 const transport: CareTransport = async <T,>(path: string, request = {}) => {
   const r = request as Parameters<CareTransport>[1];
@@ -108,15 +106,8 @@ export default function FinancePage() {
   const roleMeta = resolveLiveRoleMeta(view.profile);
 
   // Split queue switcher tabs vs contextual right-rail actions
-  const queueTabs: CareAction[] = [];
-  const railActions: CareAction[] = [];
-  for (const action of view.actions) {
-    if (financeQueueTabPattern.test(action.label)) {
-      queueTabs.push(action);
-    } else {
-      railActions.push(action);
-    }
-  }
+  const { tabActions: queueTabs, otherActions: railActions } =
+    partitionWorkspaceActions("finance", view.actions);
 
   // Live role-scoped KPI summary derived strictly from loaded server records
   const walletCard = view.cards.find((card) => card.id === "wallet-summary");
@@ -169,8 +160,8 @@ export default function FinancePage() {
         </div>
       )}
 
-      {/* Role-Specific Financial KPI Strip (Matching Pre-Nov 29 Bank / Insurer / Farmer Dashboards) */}
-      {view.profile && !view.form && !view.evidence && (
+      {/* Role-Specific Financial KPI Strip (Shown only when records are present) */}
+      {view.profile && view.cards.length > 0 && !view.form && !view.evidence && (
         <section
           aria-label="Financial summary"
           className="grid grid-cols-2 lg:grid-cols-4 gap-3"
@@ -244,9 +235,7 @@ export default function FinancePage() {
             key: action.label,
             label: action.label,
             icon: classifyActionPresentation(action).icon,
-            active: view.title
-              .toLowerCase()
-              .includes(action.label.split(" · ").at(-1)!.toLowerCase()),
+            active: isWorkspaceTabActive("finance", view.title, action.label),
             onSelect: action.run,
           }))}
         />
@@ -260,18 +249,20 @@ export default function FinancePage() {
         }
       >
         <div className={hasRail ? "lg:col-span-8 min-w-0 space-y-5" : "min-w-0 space-y-5"}>
-          <div
-            role="status"
-            className="flex items-center gap-2.5 rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-medium text-[#1F2937] shadow-2xs"
-          >
-            <WebIcon
-              name={view.busy ? "clock" : "landmark"}
-              className="h-4 w-4 shrink-0 text-[#15803D]"
-            />
-            <span className="min-w-0 break-words">
-              {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
-            </span>
-          </div>
+          {(view.busy || !!view.notice) && (
+            <div
+              role="status"
+              className="flex items-center gap-2.5 rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-medium text-[#1F2937] shadow-2xs"
+            >
+              <WebIcon
+                name={view.busy ? "clock" : "landmark"}
+                className="h-4 w-4 shrink-0 text-[#15803D]"
+              />
+              <span className="min-w-0 break-words">
+                {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
+              </span>
+            </div>
+          )}
 
           {view.evidence && (
             <section className="space-y-3 rounded-[16px] border border-[#E2E8F0] bg-white p-5 shadow-2xs">

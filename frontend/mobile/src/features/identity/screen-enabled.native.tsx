@@ -13,6 +13,7 @@ import {
 import { colors, radii, spacing } from '@/theme';
 import { IdentityAction } from './identity-action';
 import { ProfileSettings } from './profile-settings.native';
+import { WorkspaceBottomNav } from '../workspace-layout.native';
 import type { Profile } from '@palito/shared/profile';
 
 const mark = require('@/assets/palito/images/palito-mark.png');
@@ -29,6 +30,7 @@ export default function IdentityScreen() {
   const [phone, setPhone] = useState(''); const [code, setCode] = useState(''); const [name, setName] = useState('');
   const [mode, setMode] = useState<'login' | 'signup' | 'activate'>('login');
   const [activationCode, setActivationCode] = useState('');
+  const [showActivationCode, setShowActivationCode] = useState(false);
   const canActivate = /^[a-f0-9]{64}$/.test(activationCode.trim().toLowerCase());
   const verifying = useRef(false);
   const inFlight = useRef(false);
@@ -214,7 +216,8 @@ export default function IdentityScreen() {
   const roleLabel = formatLiveRoleLabel(roleMeta, profile?.locale);
   const avatar = roleMeta.key === 'vet' ? vetAvatar : roleMeta.key === 'farmer' ? farmerAvatar : null;
   return (
-    <ScrollView contentContainerStyle={styles.page} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
+    <View style={styles.shell}>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.page} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
       <View style={styles.heroCard}>
         <View style={styles.brandRow}>
           <View style={styles.markWrap}>
@@ -232,12 +235,12 @@ export default function IdentityScreen() {
       {checking ? <Text accessibilityRole="alert" style={styles.copy}>অপেক্ষা করুন · Checking sign-in…</Text> : profile ? <>
         <Text style={styles.welcome}>{profile.locale === 'en' ? 'Welcome' : 'স্বাগতম'} · {profile.displayName}</Text>
         <View style={styles.linksGroup}>
-          <Link style={styles.link} href="/inbox">{profile.locale === 'en' ? 'Inbox & support' : 'বিজ্ঞপ্তি ও সহায়তা · Inbox & support'}</Link>
-          {roles.includes('ADMIN') && <Link style={styles.link} href="/operations">প্রশাসন · Administration dashboard</Link>}
           {(!roles.length || roles.includes('VET') || profile.features?.alerts || profile.features?.partnerships) &&
             <Link style={styles.link} href="/care">খামার ও চিকিৎসা · Farm &amp; care</Link>}
           {profile.features?.financeSandbox &&
             <Link style={styles.link} href="/finance">{financeStaff ? 'আর্থিক কর্মক্ষেত্র · Bank & insurance workspace' : 'স্যান্ডবক্স ঋণ ও লেজার · Finance sandbox'}</Link>}
+          {roles.includes('ADMIN') && <Link style={styles.link} href="/operations">প্রশাসন · Administration dashboard</Link>}
+          <Link style={styles.link} href="/inbox">{profile.locale === 'en' ? 'Inbox & support' : 'বিজ্ঞপ্তি ও সহায়তা · Inbox & support'}</Link>
           {!roles.length && <Link style={styles.link} href="/account-security">Account security</Link>}
         </View>
         <ProfileSettings key={profile.userId} profile={profile} update={setProfile} busy={busy} api={api} />
@@ -267,7 +270,9 @@ export default function IdentityScreen() {
         {mode === 'activate' && <View style={styles.group}>
           <Text style={styles.copy}>অ্যাক্টিভেশন কোড · Activation code</Text>
           <TextInput style={styles.input} accessibilityLabel="Activation code" autoCapitalize="none" autoCorrect={false}
-            secureTextEntry editable={!busy} maxLength={64} value={activationCode} onChangeText={setActivationCode} />
+            secureTextEntry={!showActivationCode} editable={!busy} maxLength={64} value={activationCode} onChangeText={setActivationCode} />
+          <Text style={styles.hint}>সহায়তা টিম থেকে প্রাপ্ত ৬৪ অক্ষরের কোড · 64-character support code.</Text>
+          <IdentityAction title={showActivationCode ? 'কোড লুকান · Hide code' : 'কোড দেখান · Show code'} disabled={busy} onPress={() => setShowActivationCode(open => !open)} />
         </View>}
         <View style={styles.group}>
           <Text style={styles.copy}>ফোন · Phone (+880)</Text>
@@ -283,27 +288,32 @@ export default function IdentityScreen() {
       </>}
       {!checking && !profile && waitForCode && <Text style={styles.copy}>এক মিনিট পর আবার কোড পাঠাতে পারবেন · You can resend one minute after the last code.</Text>}
       {(busy || !!message) && <Text accessibilityRole="alert" style={styles.statusBox}>{busy ? 'অপেক্ষা করুন · Please wait…' : message}</Text>}
-      {!checking && !busy && !sentPhone && !connectionError && <Link style={styles.link} href="/staff-identity">Staff invitation / MFA</Link>}
+      {!checking && !profile && !busy && !sentPhone && !connectionError && <Link style={styles.link} href="/staff-identity">Staff invitation / MFA</Link>}
       </View>
     </ScrollView>
+    {!checking && profile && <WorkspaceBottomNav area="account" profile={profile} />}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 20, gap: 16, flexGrow: 1, backgroundColor: colors.background },
-  heroCard: { backgroundColor: colors.brandDeep, borderRadius: radii.lg, padding: spacing.lg },
+  shell: { flex: 1, backgroundColor: colors.background },
+  scroll: { flex: 1 },
+  page: { padding: 16, gap: 14, flexGrow: 1, backgroundColor: colors.background },
+  heroCard: { backgroundColor: colors.brandDeep, borderRadius: radii.lg, padding: spacing.md },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   markWrap: { width: 44, height: 44, borderRadius: radii.md, backgroundColor: colors.surface, padding: 6, alignItems: 'center', justifyContent: 'center' },
   mark: { width: 32, height: 32 },
   avatar: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: '#D8E9DE' },
-  heroTitle: { fontSize: 22, color: colors.surface, fontWeight: '700' },
+  heroTitle: { fontSize: 20, color: colors.surface, fontWeight: '700' },
   heroSub: { fontSize: 13, color: '#D8E9DE', marginTop: 2 },
-  surfaceCard: { backgroundColor: colors.surface, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, gap: 14 },
+  surfaceCard: { backgroundColor: colors.surface, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: 12 },
   welcome: { fontSize: 18, fontWeight: '700', color: colors.brandDeep },
-  linksGroup: { gap: 10 },
+  linksGroup: { gap: 8 },
   group: { gap: 6 },
   choices: { gap: 8 },
-  copy: { fontSize: 16, color: colors.text },
+  copy: { fontSize: 15, color: colors.text },
+  hint: { fontSize: 12, color: colors.muted },
   statusBox: { fontSize: 14, color: colors.brandDeep, backgroundColor: colors.brandPale, borderRadius: radii.md, padding: 12, borderWidth: 1, borderColor: '#D8E9DE' },
   input: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, padding: 12, color: colors.text, fontSize: 16, backgroundColor: colors.background },
   consent: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },

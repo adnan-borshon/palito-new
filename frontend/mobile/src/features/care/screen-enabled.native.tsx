@@ -31,9 +31,23 @@ import {
   type CareView,
 } from "@palito/shared/care";
 import { AdminWorkspace } from "@palito/shared/admin-workspace";
-import { Button as UiButton, Card } from "@/components/ui";
+import {
+  classifyActionPresentation,
+  formatDisplayBdt,
+  isMinorCurrencyField,
+  isWorkspaceTabActive,
+  partitionWorkspaceActions,
+} from "@palito/shared/workspace-presentation";
+import { AppText, Button as UiButton, Card } from "@/components/ui";
 import { colors, radii, spacing } from "@/theme";
-import { WorkspaceActions, WorkspaceHeader, WorkspaceOverview, WorkspaceRecords } from "../workspace-layout.native";
+import {
+  WorkspaceActions,
+  WorkspaceBottomNav,
+  WorkspaceHeader,
+  WorkspaceOverview,
+  WorkspaceRecords,
+  WorkspaceTabs,
+} from "../workspace-layout.native";
 const PushDevice = lazy(() => import("./push.native"));
 const PushRefresh = lazy(() => import("./push.native").then((module) => ({ default: module.PushRefresh })));
 const ConsultationVideo = lazy(() => import("./consultation-video.native"));
@@ -71,8 +85,13 @@ const transport: CareTransport = async <T,>(
   if (!response.ok) throw new CareFailure(response.status);
   return (r.binary ? await response.arrayBuffer() : await response.json()) as T;
 };
+const secondaryCareToolPattern =
+  /(Notification prefs|Notifications|Set area|Sensor alerts)/i;
+
 const styles = StyleSheet.create({
-  page: { padding: 20, gap: 16, backgroundColor: colors.background },
+  shell: { flex: 1, backgroundColor: colors.background },
+  scroll: { flex: 1 },
+  page: { padding: 16, gap: 14, backgroundColor: colors.background },
   sections: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -112,6 +131,57 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   text: { fontSize: 15, color: colors.text },
+  helper: { fontSize: 13, fontWeight: "600", color: colors.brandDark },
+  mutedHint: { fontSize: 12, color: colors.muted },
+  switchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    borderRadius: radii.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 48,
+  },
+  switchLabel: { flex: 1, fontSize: 15, color: colors.text },
+  chipGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    padding: 8,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  chip: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    justifyContent: "center",
+  },
+  chipSelected: {
+    borderColor: colors.brand,
+    backgroundColor: colors.brandPale,
+  },
+  chipText: { fontSize: 14, color: colors.text, fontWeight: "500" },
+  chipTextSelected: { color: colors.brandDeep, fontWeight: "700" },
+  subCard: {
+    padding: 12,
+    gap: 10,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: "#D8E9DE",
+    backgroundColor: colors.background,
+  },
+  subCardTitle: { fontSize: 13, fontWeight: "700", color: colors.brandDark },
   alertBox: {
     padding: 12,
     borderRadius: radii.md,
@@ -121,7 +191,37 @@ const styles = StyleSheet.create({
     color: colors.brandDeep,
     fontSize: 14,
   },
+  moreToolsBox: {
+    gap: 10,
+    padding: 12,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  moreToolsToggle: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  kpiStrip: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  kpiTile: {
+    flexGrow: 1,
+    flexBasis: 130,
+    padding: 12,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    gap: 2,
+  },
 });
+
 function EntryForm({
   form,
   workspace,
@@ -135,34 +235,36 @@ function EntryForm({
     Object.fromEntries(form.fields.map((f) => [f.key, f.value])),
   );
   const [count, setCount] = useState(1);
-  const fields = [
-    ...form.fields,
-    ...(form.medicines ? careMedicineFields(count) : []),
-  ];
-  return (
-    <View style={styles.card}>
-      <Text accessibilityRole="header" style={styles.title}>
-        {form.title}
-      </Text>
-      {fields.map((field) => (
-        <View key={field.key} style={{ gap: 8 }}>
-          <Text style={styles.text}>{field.label}</Text>
-          {!busy && workspace.view.profile?.features?.voice &&
-            ["text", "multiline", "number"].includes(field.type ?? "text") && (
-              <Suspense fallback={null}>
-                <DictationButton
-                  label={field.label}
-                  numeric={field.type === "number"}
-                  onText={(value) =>
-                    setValues((previous) => ({
-                      ...previous,
-                      [field.key]: value,
-                    }))
-                  }
-                />
-              </Suspense>
-            )}
-          {field.type === "check" ? (
+  const medicineFields = form.medicines ? careMedicineFields(count) : [];
+
+  const renderField = (field: CareForm["fields"][number]) => {
+    const rawValue = values[field.key] ?? "";
+    const bdtPreview =
+      isMinorCurrencyField(field.key, field.label) && /^\d+$/.test(rawValue.trim())
+        ? formatDisplayBdt(rawValue.trim(), { symbol: "৳", comma: true })
+        : "";
+    return (
+      <View key={field.key} style={{ gap: 6 }}>
+        {field.type !== "check" && <Text style={styles.text}>{field.label}</Text>}
+        {!busy &&
+          workspace.view.profile?.features?.voice &&
+          ["text", "multiline", "number"].includes(field.type ?? "text") && (
+            <Suspense fallback={null}>
+              <DictationButton
+                label={field.label}
+                numeric={field.type === "number"}
+                onText={(value) =>
+                  setValues((previous) => ({
+                    ...previous,
+                    [field.key]: value,
+                  }))
+                }
+              />
+            </Suspense>
+          )}
+        {field.type === "check" ? (
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>{field.label}</Text>
             <Switch
               disabled={busy}
               accessibilityLabel={field.label}
@@ -171,41 +273,77 @@ function EntryForm({
                 setValues({ ...values, [field.key]: String(v) })
               }
             />
-          ) : field.type === "select" ? (
-            <View style={{ gap: 6 }}>
-              {field.options?.map((option) => (
-                <UiButton
+          </View>
+        ) : field.type === "select" ? (
+          <View style={styles.chipGrid}>
+            {field.options?.map((option) => {
+              const selected = (values[field.key] ?? field.value) === option.value;
+              return (
+                <Pressable
                   key={option.value}
-                  variant={
-                    (values[field.key] ?? field.value) === option.value
-                      ? "primary"
-                      : "secondary"
-                  }
-                  title={`${(values[field.key] ?? field.value) === option.value ? "✓ " : ""}${option.label}`}
+                  accessibilityRole="radio"
                   accessibilityLabel={`${field.label}: ${option.label}`}
+                  accessibilityState={{ checked: selected, disabled: busy }}
                   disabled={busy}
                   onPress={() =>
                     setValues({ ...values, [field.key]: option.value })
                   }
-                />
-              ))}
-            </View>
-          ) : (
-            <TextInput
-              style={styles.input}
-              accessibilityLabel={field.label}
-              value={values[field.key] ?? ""}
-              onChangeText={(v) => setValues({ ...values, [field.key]: v })}
-              editable={!busy}
-              secureTextEntry={field.type === "secret"}
-              multiline={field.type === "multiline"}
-              keyboardType={field.type === "number" ? "decimal-pad" : "default"}
-              autoCapitalize="none"
-              maxLength={field.maxLength ?? 4000}
-            />
-          )}
-        </View>
-      ))}
+                  style={[styles.chip, selected && styles.chipSelected]}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      selected && styles.chipTextSelected,
+                    ]}
+                  >
+                    {selected ? "✓ " : ""}
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : (
+          <TextInput
+            style={styles.input}
+            accessibilityLabel={field.label}
+            value={rawValue}
+            onChangeText={(v) => setValues({ ...values, [field.key]: v })}
+            editable={!busy}
+            secureTextEntry={field.type === "secret"}
+            multiline={field.type === "multiline"}
+            keyboardType={field.type === "number" ? "decimal-pad" : "default"}
+            autoCapitalize="none"
+            maxLength={field.maxLength ?? 4000}
+          />
+        )}
+        {!!bdtPreview && (
+          <Text style={styles.helper}>= {bdtPreview} BDT (100 poisha = ৳1.00)</Text>
+        )}
+        {field.key === "followUpAt" && (
+          <Text style={styles.mutedHint}>
+            YYYY-MM-DD (09:00 Dhaka) or ISO UTC accepted.
+          </Text>
+        )}
+      </View>
+    );
+  };
+
+  return (
+    <View style={styles.card}>
+      <Text accessibilityRole="header" style={styles.title}>
+        {form.title}
+      </Text>
+      {form.fields.map(renderField)}
+      {form.medicines &&
+        Array.from({ length: count }, (_, idx) => (
+          <View key={idx} style={styles.subCard}>
+            <Text style={styles.subCardTitle}>
+              ওষুধ #{idx + 1} · Medicine #{idx + 1}
+            </Text>
+            {medicineFields.slice(idx * 4, idx * 4 + 4).map(renderField)}
+          </View>
+        ))}
       {form.medicines && (
         <>
           <UiButton
@@ -258,6 +396,7 @@ export default function CareScreen({
   inboxOnly?: boolean;
 }) {
   const [view, setView] = useState<CareView>(() => careInitialView(inboxOnly));
+  const [showMoreTools, setShowMoreTools] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const [workspace] = useState(
     () =>
@@ -352,120 +491,301 @@ export default function CareScreen({
   }
   const { urgentActions, otherActions, urgentCards, otherCards } = careDisplayGroups(view);
   const controlsDisabled = view.busy || !!view.paused || !!view.form;
+  const isVet = !!view.profile?.memberships.some((m) => m.role === "VET");
+  const area = operations ? "operations" : inboxOnly ? "inbox" : "care";
+  const { tabActions, otherActions: remainingActions } = partitionWorkspaceActions(
+    area,
+    otherActions,
+  );
+  const primaryActions =
+    area === "care" && view.section === "home"
+      ? remainingActions.filter((a) => !secondaryCareToolPattern.test(a.label))
+      : remainingActions;
+  const secondaryActions =
+    area === "care" && view.section === "home"
+      ? remainingActions.filter((a) => secondaryCareToolPattern.test(a.label))
+      : [];
+
+  const healthCard = operations
+    ? view.cards.find((card) => card.id === "health")
+    : undefined;
+  const adminKpis = healthCard
+    ? healthCard.lines
+        .map((line) => {
+          const match = /^([A-Za-z_ ]+):\s*(\d+)$/.exec(line.trim());
+          return match
+            ? { label: match[1]!.trim(), value: Number(match[2]) }
+            : null;
+        })
+        .filter((item): item is { label: string; value: number } => item !== null)
+        .slice(0, 4)
+    : [];
+  const displayOtherCards =
+    operations && adminKpis.length > 0
+      ? otherCards.map((card) =>
+          card.id === "health"
+            ? {
+                ...card,
+                lines: card.lines.filter(
+                  (line) => !/^[A-Za-z_ ]+:\s*\d+$/.test(line.trim()),
+                ),
+              }
+            : card,
+        )
+      : otherCards;
+
   if (call) return (
     <Suspense fallback={<UiButton variant="secondary" title="Cancel video connection" onPress={() => leaveVideo()} />}>
       <ConsultationVideo call={call} leave={leaveVideo} />
     </Suspense>
   );
   return (
-    <ScrollView
-      ref={scroll}
-      contentContainerStyle={styles.page}
-      automaticallyAdjustKeyboardInsets
-      keyboardShouldPersistTaps="handled"
-    >
-      <WorkspaceHeader area={operations ? "operations" : inboxOnly ? "inbox" : "care"} profile={view.profile} title={view.title} busy={controlsDisabled}
-        refresh={{
-          label: operations ? "তথ্য আনুন · Refresh administration" :
-            inboxOnly ? "তথ্য আনুন · Refresh inbox" : "তথ্য আনুন · Load / refresh care",
-          run: () => void workspace.refresh(),
-        }}
-      />
-      {view.paused && <Text accessibilityRole="alert" style={styles.text}>{SYNC_PAUSED}</Text>}
-      <WorkspaceActions actions={urgentActions} busy={controlsDisabled} />
-      {view.profile && !operations && !inboxOnly && (
-        <View accessibilityRole="tablist" style={styles.sections}>
-          {careSections.map((section) => {
-            const selected = view.section === section.id;
-            return (
-              <Pressable
-                key={section.id}
-                accessibilityRole="tab"
-                accessibilityState={{ selected, disabled: view.busy || !!view.paused || !!view.form }}
-                disabled={controlsDisabled}
-                style={[styles.section, selected && styles.selected]}
-                onPress={() =>
-                  void workspace.act(() => workspace.home(section.id))
-                }
-              >
-                <Text
-                  style={{
-                    color: selected ? colors.surface : colors.brandDark,
+    <View style={styles.shell}>
+      <ScrollView
+        ref={scroll}
+        style={styles.scroll}
+        contentContainerStyle={styles.page}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+      >
+        <WorkspaceHeader
+          area={area}
+          profile={view.profile}
+          title={view.title}
+          busy={controlsDisabled}
+          refresh={{
+            label: operations
+              ? "তথ্য আনুন · Refresh administration"
+              : inboxOnly
+                ? "তথ্য আনুন · Refresh inbox"
+                : "তথ্য আনুন · Load / refresh care",
+            run: () => void workspace.refresh(),
+          }}
+        />
+        {view.paused && (
+          <Text accessibilityRole="alert" style={styles.alertBox}>
+            {SYNC_PAUSED}
+          </Text>
+        )}
+        <WorkspaceActions actions={urgentActions} busy={controlsDisabled} />
+        {view.profile && !operations && !inboxOnly && (
+          <View accessibilityRole="tablist" style={styles.sections}>
+            {careSections.map((section) => {
+              const selected = view.section === section.id;
+              return (
+                <Pressable
+                  key={section.id}
+                  accessibilityRole="tab"
+                  accessibilityState={{
+                    selected,
+                    disabled: view.busy || !!view.paused || !!view.form,
                   }}
+                  disabled={controlsDisabled}
+                  style={[styles.section, selected && styles.selected]}
+                  onPress={() =>
+                    void workspace.act(() => workspace.home(section.id))
+                  }
                 >
-                  {section.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
-      {urgentCards.length > 0 && <WorkspaceRecords cards={urgentCards} busy={controlsDisabled} />}
-      {view.section === "home" && !operations && !view.form && view.overview && (
-        <WorkspaceOverview metrics={view.overview} />
-      )}
-      {operations && view.privateCode && (
-        <View style={styles.card} onLayout={event => scroll.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: false })}>
-          <Text style={styles.text} accessibilityRole="header">{view.privateCode.label}</Text>
-          <Text style={styles.text}>This code is shown once and will be hidden in two minutes. Expires {view.privateCode.expiresAt}.</Text>
-          <Text style={styles.input} selectable>{view.privateCode.value}</Text>
-          <UiButton variant="secondary" title="Hide code" onPress={() => workspace.hidePrivateCode()} />
-        </View>
-      )}
-      {!view.paused && !view.privateCode && view.profile?.features?.voice && (
-        <Suspense fallback={null}>
-          <VoicePanel
-            view={view}
-            workspace={workspace}
-            operations={operations || inboxOnly}
+                  <Text
+                    style={{
+                      color: selected ? colors.surface : colors.brandDark,
+                      fontWeight: selected ? "700" : "600",
+                    }}
+                  >
+                    {section.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+        {view.profile && tabActions.length > 0 && (
+          <WorkspaceTabs
+            label={operations ? "Administration sections" : "Inbox filters"}
+            busy={controlsDisabled}
+            items={tabActions.map((action) => ({
+              key: action.label,
+              label: action.label,
+              icon: classifyActionPresentation(action).icon,
+              active: isWorkspaceTabActive(
+                operations ? "operations" : "inbox",
+                view.title,
+                action.label,
+              ),
+              onSelect: action.run,
+            }))}
           />
-        </Suspense>
-      )}
-      {(view.busy || view.notice) && (
-        <Text accessibilityRole="alert" style={styles.alertBox}>
-          {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
-        </Text>
-      )}
-      {view.section && !view.busy && !view.notice && !view.cards.length && (
-        <Card>
-          <Text style={styles.text}>এই তালিকা খালি · No records to show.</Text>
-        </Card>
-      )}
-      <WorkspaceActions actions={otherActions} busy={controlsDisabled} />
-      {!operations && view.profile?.features?.push && (
-        <Suspense fallback={null}><PushRefresh workspace={workspace} userId={view.profile.userId} /></Suspense>
-      )}
-      {!view.paused && view.profile?.features?.push &&
-        view.form?.fields.some((f) => f.key === "pushEnabled") && (
+        )}
+        {urgentCards.length > 0 && (
+          <WorkspaceRecords cards={urgentCards} busy={controlsDisabled} />
+        )}
+        {view.section === "home" && !operations && !view.form && view.overview && (
+          <WorkspaceOverview metrics={view.overview} />
+        )}
+        {operations && adminKpis.length > 0 && !view.form && (
+          <View style={styles.kpiStrip} accessibilityLabel="System health metrics">
+            {adminKpis.map((item) => (
+              <View key={item.label} style={styles.kpiTile}>
+                <AppText variant="caption" color={colors.muted}>
+                  {item.label}
+                </AppText>
+                <AppText variant="title" color={colors.brandDeep}>
+                  {item.value}
+                </AppText>
+              </View>
+            ))}
+          </View>
+        )}
+        {operations && view.privateCode && (
+          <View
+            style={styles.card}
+            onLayout={(event) =>
+              scroll.current?.scrollTo({
+                y: event.nativeEvent.layout.y,
+                animated: false,
+              })
+            }
+          >
+            <Text style={styles.text} accessibilityRole="header">
+              {view.privateCode.label}
+            </Text>
+            <Text style={styles.text}>
+              This code is shown once and will be hidden in two minutes. Expires{" "}
+              {view.privateCode.expiresAt}.
+            </Text>
+            <Text style={styles.input} selectable>
+              {view.privateCode.value}
+            </Text>
+            <UiButton
+              variant="secondary"
+              title="Hide code"
+              onPress={() => workspace.hidePrivateCode()}
+            />
+          </View>
+        )}
+        {(view.busy || view.notice) && (
+          <Text accessibilityRole="alert" style={styles.alertBox}>
+            {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
+          </Text>
+        )}
+        {!operations && view.profile?.features?.push && (
           <Suspense fallback={null}>
-            <PushDevice workspace={workspace} />
+            <PushRefresh workspace={workspace} userId={view.profile.userId} />
           </Suspense>
         )}
-      {view.form && (
-        <View key={view.form.id} onLayout={e => scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false })}>
-          <EntryForm form={view.form} workspace={workspace} busy={view.busy || !!view.paused} />
-        </View>
-      )}
-      {view.uploadAnimalId && !view.form && (
-        <Card>
-          {view.uploadOwner && (
-            <UiButton variant="secondary" icon="add-circle-outline" title="পশুর ছবি · Upload animal photo" disabled={view.busy || !!view.paused} onPress={() => selectUpload(false)} />
+        {!view.paused &&
+          view.profile?.features?.push &&
+          view.form?.fields.some((f) => f.key === "pushEnabled") && (
+            <Suspense fallback={null}>
+              <PushDevice workspace={workspace} />
+            </Suspense>
           )}
-          <UiButton variant="secondary" icon="document-text-outline" title="Upload clinical evidence" disabled={view.busy || !!view.paused} onPress={() => selectUpload(true)} />
-        </Card>
-      )}
-      {view.image && (
-        <Card>
-          <Image
-            accessibilityLabel="Authorized private animal image"
-            source={{ uri: view.image }}
-            style={{ height: 300, width: "100%", borderRadius: radii.md }}
-            resizeMode="contain"
-          />
-          <UiButton variant="secondary" title="Close image" onPress={() => workspace.dismiss()} />
-        </Card>
-      )}
-      <WorkspaceRecords cards={otherCards} busy={controlsDisabled} />
-    </ScrollView>
+        {view.form && (
+          <View
+            key={view.form.id}
+            onLayout={(e) =>
+              scroll.current?.scrollTo({
+                y: e.nativeEvent.layout.y,
+                animated: false,
+              })
+            }
+          >
+            <EntryForm
+              form={view.form}
+              workspace={workspace}
+              busy={view.busy || !!view.paused}
+            />
+          </View>
+        )}
+        {view.uploadAnimalId && !view.form && (
+          <Card>
+            {view.uploadOwner && (
+              <UiButton
+                variant="secondary"
+                icon="add-circle-outline"
+                title="পশুর ছবি · Upload animal photo"
+                disabled={view.busy || !!view.paused}
+                onPress={() => selectUpload(false)}
+              />
+            )}
+            <UiButton
+              variant="secondary"
+              icon="document-text-outline"
+              title="Upload clinical evidence"
+              disabled={view.busy || !!view.paused}
+              onPress={() => selectUpload(true)}
+            />
+          </Card>
+        )}
+        {view.image && (
+          <Card>
+            <Image
+              accessibilityLabel="Authorized private animal image"
+              source={{ uri: view.image }}
+              style={{ height: 300, width: "100%", borderRadius: radii.md }}
+              resizeMode="contain"
+            />
+            <UiButton
+              variant="secondary"
+              title="Close image"
+              onPress={() => workspace.dismiss()}
+            />
+          </Card>
+        )}
+        {!view.form && (
+          <>
+            <WorkspaceActions actions={primaryActions} busy={controlsDisabled} />
+            {view.section &&
+              !view.busy &&
+              !view.notice &&
+              !view.cards.length && (
+                <Card>
+                  <Text style={styles.text}>
+                    এই তালিকা খালি · No records to show.
+                  </Text>
+                </Card>
+              )}
+            <WorkspaceRecords
+              cards={displayOtherCards}
+              busy={controlsDisabled}
+            />
+            {secondaryActions.length > 0 && (
+              <View style={styles.moreToolsBox}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showMoreTools }}
+                  style={styles.moreToolsToggle}
+                  onPress={() => setShowMoreTools((open) => !open)}
+                >
+                  <AppText variant="label" color={colors.brandDeep}>
+                    আরও সেটিংস ও টুলস · More tools ({secondaryActions.length})
+                  </AppText>
+                  <AppText variant="caption" color={colors.brand}>
+                    {showMoreTools ? "লুকান · Hide" : "দেখুন · Show"}
+                  </AppText>
+                </Pressable>
+                {showMoreTools && (
+                  <WorkspaceActions
+                    actions={secondaryActions}
+                    busy={controlsDisabled}
+                  />
+                )}
+              </View>
+            )}
+          </>
+        )}
+        {!view.paused && !view.privateCode && view.profile?.features?.voice && (
+          <Suspense fallback={null}>
+            <VoicePanel
+              view={view}
+              workspace={workspace}
+              operations={operations || inboxOnly}
+              isVet={isVet}
+            />
+          </Suspense>
+        )}
+      </ScrollView>
+      <WorkspaceBottomNav area={area} profile={view.profile} />
+    </View>
   );
 }

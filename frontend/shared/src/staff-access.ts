@@ -51,7 +51,7 @@ export const staffLayout: Record<StaffStep, {
     choices: [{ label: "Restart sign-in", action: "clear" }],
   },
   verified: {
-    fields: [], help: "New staff must accept an invitation before opening their workspace.",
+    fields: [], help: "MFA verified. Returning staff can open their workspace directly; first-time invitees should enter their invitation details first.",
     primary: { label: "Open staff session", action: "open" },
     choices: [{ label: "Enter invitation details", next: "invitation" },
       { label: "Sign out all devices after MFA", next: "revoke" }, { label: "Clear sign-in", action: "clear" }],

@@ -1,7 +1,6 @@
 "use client";
 import { BanglaVoice } from "./bangla-voice";
 import Image from "next/image";
-import Link from "next/link";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   CareWorkspace,
@@ -11,13 +10,16 @@ import {
   careSections,
   careInitialView,
   CareFailure,
-  type CareAction,
   type CareSection,
   type CareTransport,
   type CareView,
 } from "@palito/shared/care";
 import { AdminWorkspace } from "@palito/shared/admin-workspace";
-import { classifyActionPresentation } from "@palito/shared/workspace-presentation";
+import {
+  classifyActionPresentation,
+  isWorkspaceTabActive,
+  partitionWorkspaceActions,
+} from "@palito/shared/workspace-presentation";
 import { csrf } from "@/lib/csrf";
 import {
   Button,
@@ -44,11 +46,15 @@ const sectionIcons: Record<CareSection, IconName> = {
   prescriptions: "file-check",
 };
 
-const adminTabPattern =
-  /(Overview|Support inbox|Users & access|Content|Pharmacy & orders|Audit log|Reports)/i;
+const secondaryCareToolPattern =
+  /(Notification prefs|Notifications|Set area|Sensor alerts)/i;
 
-const inboxTabPattern =
-  /(All messages|Unread only|Help & support|Notification preferences|Back to inbox)/i;
+function humanizeHealthKey(raw: string): string {
+  return raw
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/^\w/, (ch) => ch.toUpperCase());
+}
 
 const transport: CareTransport = async <T,>(path: string, request = {}) => {
   const r = request as Parameters<CareTransport>[1];
@@ -151,20 +157,25 @@ export function CareDashboard({
   const controlsDisabled = view.busy || !!view.paused || !!view.form;
   const isVet = !!view.profile?.memberships.some((m) => m.role === "VET");
 
-  // Promote Admin console tabs and Inbox filter tabs into horizontal WorkspaceTabs
-  const promotedTabActions: CareAction[] = [];
-  const railActions: CareAction[] = [];
-  for (const action of otherActions) {
-    if (operations && adminTabPattern.test(action.label)) {
-      promotedTabActions.push(action);
-    } else if (inboxOnly && inboxTabPattern.test(action.label)) {
-      promotedTabActions.push(action);
-    } else {
-      railActions.push(action);
-    }
-  }
+  const workspaceMode = operations
+    ? "operations"
+    : inboxOnly
+      ? "inbox"
+      : "care";
+  const { tabActions: promotedTabActions, otherActions: allRailActions } =
+    partitionWorkspaceActions(workspaceMode, otherActions);
 
-  // Extract System Health KPI tiles on Admin Overview
+  // Split low-frequency utility links on Care Home into collapsible "More tools"
+  const primaryRailActions =
+    workspaceMode === "care" && view.section === "home"
+      ? allRailActions.filter((a) => !secondaryCareToolPattern.test(a.label))
+      : allRailActions;
+  const secondaryRailActions =
+    workspaceMode === "care" && view.section === "home"
+      ? allRailActions.filter((a) => secondaryCareToolPattern.test(a.label))
+      : [];
+
+  // Extract System Health KPI tiles on Admin Overview and avoid duplicating numeric lines in the card
   const healthCard = operations
     ? view.cards.find((card) => card.id === "health")
     : undefined;
@@ -172,82 +183,32 @@ export function CareDashboard({
     ? healthCard.lines
         .map((line) => {
           const match = /^([A-Za-z_ ]+):\s*(\d+)$/.exec(line.trim());
-          return match ? { label: match[1]!.trim(), value: Number(match[2]) } : null;
+          return match
+            ? { label: humanizeHealthKey(match[1]!.trim()), value: Number(match[2]) }
+            : null;
         })
         .filter((item): item is { label: string; value: number } => item !== null)
         .slice(0, 4)
     : [];
 
-  // Pre-Nov 29 desktop illustrated launch cards (uses non-colliding accessible names
-  // so Playwright strict-mode button selectors on rail actions remain unique)
-  const farmerShowcase =
-    !operations && !inboxOnly && !isVet && view.section === "home" && !view.form
-      ? [
-          {
-            key: "vet",
-            image: "/images/vet-consultation.png",
-            title: "ভেট পরামর্শ · Tele-Vet",
-            subtitle: "Verified clinics & slots",
-            action: railActions.find((a) => /Find a vet/i.test(a.label)),
-          },
-          {
-            key: "pharmacy",
-            image: "/images/medication.png",
-            title: "ওষুধ ও টিকা · Medicine",
-            subtitle: "Pharmacy & vaccines",
-            action:
-              railActions.find((a) => /Pharmacy/i.test(a.label)) ??
-              railActions.find((a) => /Vaccine schedule/i.test(a.label)),
-          },
-          {
-            key: "alerts",
-            image: "/images/disease-awareness.png",
-            title: "স্বাস্থ্য নজরদারি · Biosecurity",
-            subtitle: "Area alerts & sensors",
-            action:
-              railActions.find((a) => /Disease alerts/i.test(a.label)) ??
-              railActions.find((a) => /Sensor alerts/i.test(a.label)),
-          },
-          {
-            key: "guides",
-            image: "/images/article-farm.jpg",
-            title: "খামার নির্দেশিকা · Guides",
-            subtitle: "Bilingual care handbook",
-            action: railActions.find((a) => /Published content/i.test(a.label)),
-          },
-        ].filter((item): item is typeof item & { action: CareAction } => !!item.action)
-      : [];
-
-  const vetShowcase =
-    !operations && !inboxOnly && isVet && view.section === "home" && !view.form
-      ? [
-          {
-            key: "slots",
-            image: "/images/vet-consultation.png",
-            title: "চেম্বার সময়সূচি · Clinic Slots",
-            subtitle: "Open 30-min visit slots",
-            action: railActions.find((a) => /My availability/i.test(a.label)),
-          },
-          {
-            key: "profile",
-            image: "/images/vet-avatar-1.png",
-            title: "চিকিৎসক পরিচয় · Practice Info",
-            subtitle: "District & species scope",
-            action: railActions.find((a) => /Professional profile/i.test(a.label)),
-          },
-          {
-            key: "guides",
-            image: "/images/article-cattle.jpg",
-            title: "তথ্য ও গাইড · Clinical Guides",
-            subtitle: "Published reference hub",
-            action: railActions.find((a) => /Published content/i.test(a.label)),
-          },
-        ].filter((item): item is typeof item & { action: CareAction } => !!item.action)
-      : [];
+  const displayOtherCards =
+    operations && adminKpis.length > 0
+      ? otherCards.map((card) =>
+          card.id === "health"
+            ? {
+                ...card,
+                lines: card.lines.filter(
+                  (line) => !/^[A-Za-z_ ]+:\s*\d+$/.test(line.trim()),
+                ),
+              }
+            : card,
+        )
+      : otherCards;
 
   const hasVoice =
     !view.paused && !view.privateCode && !!view.profile?.features?.voice;
-  const hasRail = railActions.length > 0 || hasVoice;
+  const hasRail =
+    primaryRailActions.length > 0 || secondaryRailActions.length > 0 || hasVoice;
 
   if (view.videoCall) {
     return (
@@ -339,104 +300,14 @@ export function CareDashboard({
             key: action.label,
             label: action.label,
             icon: classifyActionPresentation(action).icon,
-            active: view.title.includes(action.label),
+            active: isWorkspaceTabActive(
+              operations ? "operations" : "inbox",
+              view.title,
+              action.label,
+            ),
             onSelect: action.run,
           }))}
         />
-      )}
-
-      {/* Pre-Nov 29 Desktop Illustrated Quick-Launch Strip (Farmer Home) */}
-      {farmerShowcase.length > 0 && (
-        <section
-          aria-label="Featured farm services"
-          className="hidden lg:grid lg:grid-cols-4 gap-3.5"
-        >
-          {farmerShowcase.map((card) => (
-            <button
-              key={card.key}
-              type="button"
-              disabled={controlsDisabled}
-              onClick={card.action.run}
-              className="group flex items-center gap-3 rounded-[16px] border border-[#E2E8F0] bg-white p-3.5 text-left shadow-2xs transition-all hover:border-[#15803D] hover:bg-[#EBF4EE]/35 cursor-pointer disabled:opacity-50"
-            >
-              <Image
-                unoptimized
-                src={card.image}
-                alt=""
-                width={56}
-                height={56}
-                className="h-14 w-14 shrink-0 rounded-[12px] border border-[#D8E9DE] object-cover"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-bold text-[#1F2937] group-hover:text-[#0F602D] truncate">
-                  {card.title}
-                </div>
-                <div className="text-xs text-[#64748B] truncate mt-0.5">
-                  {card.subtitle}
-                </div>
-              </div>
-              <WebIcon
-                name="chevron-right"
-                className="h-4 w-4 shrink-0 text-[#94A3B8] group-hover:text-[#15803D]"
-              />
-            </button>
-          ))}
-        </section>
-      )}
-
-      {/* Pre-Nov 29 Desktop Clinical Command Strip (Veterinarian Home) */}
-      {vetShowcase.length > 0 && (
-        <section
-          aria-label="Clinical shortcuts"
-          className="hidden lg:grid lg:grid-cols-4 gap-3.5"
-        >
-          {vetShowcase.map((card) => (
-            <button
-              key={card.key}
-              type="button"
-              disabled={controlsDisabled}
-              onClick={card.action.run}
-              className="group flex items-center gap-3 rounded-[16px] border border-[#E2E8F0] bg-white p-3.5 text-left shadow-2xs transition-all hover:border-[#15803D] hover:bg-[#EBF4EE]/35 cursor-pointer disabled:opacity-50"
-            >
-              <Image
-                unoptimized
-                src={card.image}
-                alt=""
-                width={56}
-                height={56}
-                className="h-14 w-14 shrink-0 rounded-[12px] border border-[#D8E9DE] object-cover"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-bold text-[#1F2937] group-hover:text-[#0F602D] truncate">
-                  {card.title}
-                </div>
-                <div className="text-xs text-[#64748B] truncate mt-0.5">
-                  {card.subtitle}
-                </div>
-              </div>
-            </button>
-          ))}
-          {view.profile?.features?.financeSandbox && (
-            <Link
-              href="/finance"
-              prefetch={false}
-              className="group flex items-center gap-3 rounded-[16px] border border-[#D8E9DE] bg-[#EBF4EE]/55 p-3.5 text-left shadow-2xs transition-all hover:border-[#15803D]"
-            >
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[12px] bg-white border border-[#D8E9DE] text-[#15803D]">
-                <WebIcon name="shield-check" className="h-6 w-6" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-bold text-[#0A401E] truncate">
-                  বীমা দাবি রিভিউ · Claim Reviews
-                </div>
-                <div className="text-xs text-[#0F602D] truncate mt-0.5">
-                  Open referred claims
-                </div>
-              </div>
-              <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#15803D]" />
-            </Link>
-          )}
-        </section>
       )}
 
       {/* 12-Column Asymmetric Hallmark Workbench (8-Col Records/Forms + 4-Col Quick Actions & Voice Rail) */}
@@ -595,15 +466,16 @@ export function CareDashboard({
               />
             )}
 
-          <WorkspaceRecords cards={otherCards} busy={controlsDisabled} />
+          <WorkspaceRecords cards={displayOtherCards} busy={controlsDisabled} />
         </div>
 
         {/* Right 4-Column Sticky Quick Actions & Voice Rail */}
         {hasRail && (
           <div className="lg:col-span-4 min-w-0 space-y-4 lg:sticky lg:top-20">
-            {railActions.length > 0 && (
+            {(primaryRailActions.length > 0 || secondaryRailActions.length > 0) && (
               <WorkspaceActions
-                actions={railActions}
+                actions={primaryRailActions}
+                secondaryActions={secondaryRailActions}
                 busy={controlsDisabled}
                 layout="rail"
                 heading={
@@ -622,6 +494,7 @@ export function CareDashboard({
                 workspace={workspace}
                 view={view}
                 operations={operations || inboxOnly}
+                isVet={isVet}
               />
             )}
           </div>

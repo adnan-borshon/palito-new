@@ -8,11 +8,11 @@ import type {
   CareAction,
   CareCard,
   CareMetric,
-  CareProfile,
 } from '@palito/shared/care';
 import {
   workspaceLinks,
   type WorkspaceArea,
+  type WorkspaceNavProfile,
 } from '@palito/shared/workspace-navigation';
 import {
   classifyActionPresentation,
@@ -60,7 +60,7 @@ export function WorkspaceLayout({
   children,
 }: {
   area: ShellArea;
-  profile: CareProfile | null;
+  profile: WorkspaceNavProfile | null;
   title: string;
   refresh?: CareAction;
   busy: boolean;
@@ -170,9 +170,49 @@ export function WorkspaceLayout({
               </div>
             </Link>
             {profile && (
-              <span className="lg:hidden min-w-0 max-w-[44%] truncate rounded-lg border border-[#D8E9DE] bg-[#EBF4EE] px-2.5 py-1 text-xs font-semibold text-[#0F602D]">
-                {profile.displayName}
-              </span>
+              <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+                <div
+                  role="group"
+                  aria-label="Mobile workspace language"
+                  className="inline-flex rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={activeLocale === 'bn'}
+                    disabled={shellBusy || paused}
+                    onClick={() => void switchLocale('bn')}
+                    className={`min-h-11 rounded-[8px] px-2 text-xs font-bold cursor-pointer disabled:opacity-50 ${
+                      activeLocale === 'bn'
+                        ? 'bg-[#15803D] text-white shadow-2xs'
+                        : 'text-[#475569]'
+                    }`}
+                  >
+                    বাং
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={activeLocale === 'en'}
+                    disabled={shellBusy || paused}
+                    onClick={() => void switchLocale('en')}
+                    className={`min-h-11 rounded-[8px] px-2 text-xs font-bold cursor-pointer disabled:opacity-50 ${
+                      activeLocale === 'en'
+                        ? 'bg-[#15803D] text-white shadow-2xs'
+                        : 'text-[#475569]'
+                    }`}
+                  >
+                    EN
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Sign out"
+                  disabled={shellBusy}
+                  onClick={() => void handleSignOut()}
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] border border-[#E2E8F0] bg-white px-2 text-xs font-semibold text-[#475569] hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] cursor-pointer disabled:opacity-50"
+                >
+                  <WebIcon name="close" className="h-4 w-4 shrink-0" />
+                </button>
+              </div>
             )}
           </div>
 
@@ -507,74 +547,102 @@ export function WorkspaceOverview({
 
 export function WorkspaceActions({
   actions,
+  secondaryActions,
   busy,
   layout = 'inline',
   heading,
 }: {
   actions: readonly CareAction[];
+  secondaryActions?: readonly CareAction[];
   busy: boolean;
   layout?: 'inline' | 'rail';
   heading?: string;
 }) {
-  if (!actions.length) return null;
+  const [showMore, setShowMore] = useState(false);
+  if (!actions.length && !secondaryActions?.length) return null;
+
+  const renderRailButton = (action: CareAction) => {
+    const { icon, variant } = classifyActionPresentation(action);
+    const isPrimary = variant === 'primary';
+    const isDanger = variant === 'danger';
+    return (
+      <button
+        key={action.label}
+        type="button"
+        disabled={busy}
+        onClick={action.run}
+        className={`flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-[12px] border px-3 py-2.5 text-left text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+          isPrimary
+            ? 'border-[#15803D] bg-[#15803D] text-white hover:bg-[#0F602D]'
+            : isDanger
+              ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C] hover:bg-[#FFE4E6]'
+              : 'border-[#E2E8F0] bg-[#F8FAFC]/70 text-[#1F2937] hover:border-[#D8E9DE] hover:bg-[#EBF4EE]/60'
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] ${
+              isPrimary
+                ? 'bg-white/15 text-white'
+                : isDanger
+                  ? 'bg-white text-[#BE123C]'
+                  : 'bg-[#EBF4EE] text-[#15803D]'
+            }`}
+          >
+            <WebIcon name={icon} className="h-4 w-4" />
+          </span>
+          <span className="min-w-0 wrap-anywhere leading-snug">
+            {action.label}
+          </span>
+        </span>
+        <WebIcon
+          name="chevron-right"
+          className={`h-4 w-4 shrink-0 ${
+            isPrimary ? 'text-white/80' : 'text-[#94A3B8]'
+          }`}
+        />
+      </button>
+    );
+  };
 
   if (layout === 'rail') {
+    const totalCount = actions.length + (secondaryActions?.length ?? 0);
     return (
       <section className="rounded-[16px] border border-[#E2E8F0] bg-white p-4 shadow-2xs space-y-3">
         {heading && (
           <div className="flex items-center justify-between gap-2 border-b border-[#F1F5F9] pb-2.5">
             <h2 className="text-sm font-bold text-[#1F2937]">{heading}</h2>
             <Badge tone="brand" className="tabular-nums">
-              {actions.length}
+              {totalCount}
             </Badge>
           </div>
         )}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
-          {actions.map((action) => {
-            const { icon, variant } = classifyActionPresentation(action);
-            const isPrimary = variant === 'primary';
-            const isDanger = variant === 'danger';
-            return (
-              <button
-                key={action.label}
-                type="button"
-                disabled={busy}
-                onClick={action.run}
-                className={`flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-[12px] border px-3 py-2.5 text-left text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
-                  isPrimary
-                    ? 'border-[#15803D] bg-[#15803D] text-white hover:bg-[#0F602D]'
-                    : isDanger
-                      ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C] hover:bg-[#FFE4E6]'
-                      : 'border-[#E2E8F0] bg-[#F8FAFC]/70 text-[#1F2937] hover:border-[#D8E9DE] hover:bg-[#EBF4EE]/60'
-                }`}
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] ${
-                      isPrimary
-                        ? 'bg-white/15 text-white'
-                        : isDanger
-                          ? 'bg-white text-[#BE123C]'
-                          : 'bg-[#EBF4EE] text-[#15803D]'
-                    }`}
-                  >
-                    <WebIcon name={icon} className="h-4 w-4" />
-                  </span>
-                  <span className="min-w-0 wrap-anywhere leading-snug">
-                    {action.label}
-                  </span>
-                </span>
-                <WebIcon
-                  name="chevron-right"
-                  className={`h-4 w-4 shrink-0 ${
-                    isPrimary ? 'text-white/80' : 'text-[#94A3B8]'
-                  }`}
-                />
-              </button>
-            );
-          })}
-        </div>
+        {actions.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+            {actions.map(renderRailButton)}
+          </div>
+        )}
+        {secondaryActions && secondaryActions.length > 0 && (
+          <div className="rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC]/60 p-2 space-y-2">
+            <button
+              type="button"
+              aria-expanded={showMore}
+              onClick={() => setShowMore((open) => !open)}
+              className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2 text-xs font-bold text-[#475569] hover:bg-[#EBF4EE]/60"
+            >
+              <span>আরও সেটিংস ও টুলস · More tools</span>
+              <Badge tone="neutral" className="tabular-nums">
+                {secondaryActions.length}
+              </Badge>
+            </button>
+            {showMore && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+                {secondaryActions.map(renderRailButton)}
+              </div>
+            )}
+          </div>
+        )}
       </section>
     );
   }
@@ -614,78 +682,140 @@ export function WorkspaceRecords({
   cards: readonly CareCard[];
   busy: boolean;
 }) {
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   if (!cards.length) return null;
+
+  // Group cards cleanly when group metadata is present while preserving card order
+  const sections: { label: string | null; items: CareCard[] }[] = [];
+  for (const card of cards) {
+    const label = card.group ?? null;
+    const last = sections.at(-1);
+    if (last && last.label === label) {
+      last.items.push(card);
+    } else {
+      sections.push({ label, items: [card] });
+    }
+  }
+  const showGroupHeadings = sections.some((section) => section.label !== null);
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {cards.map((card) => {
-        const { icon, tone, statusBadge, thumbnail } =
-          classifyCardPresentation(card);
-        return (
-          <article
-            key={card.id}
-            className={`min-w-0 flex flex-col justify-between gap-3.5 rounded-[16px] border p-4 sm:p-5 shadow-2xs transition-colors ${
-              card.urgent
-                ? 'border-[#FECDD3] bg-[#FFF1F2]/50'
-                : 'border-[#E2E8F0] bg-white hover:border-[#15803D]/40'
-            }`}
-          >
-            <div className="min-w-0 space-y-3">
-              {/* Visual Card Header with Real Photo Thumbnail or Icon Chip */}
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  {thumbnail ? (
-                    <Image
-                      unoptimized
-                      src={thumbnail}
-                      alt=""
-                      width={48}
-                      height={48}
-                      className="h-12 w-12 shrink-0 rounded-[12px] border border-[#D8E9DE] object-cover"
-                    />
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border ${iconBadgeTones[tone]}`}
-                    >
-                      <WebIcon name={icon} className="h-5 w-5" />
-                    </span>
-                  )}
-                  <h2 className="min-w-0 flex-1 break-words text-base font-bold text-[#1F2937] leading-snug">
-                    {card.title}
-                  </h2>
-                </div>
-                {statusBadge && (
-                  <span aria-hidden="true" className="shrink-0">
-                    <Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>
-                  </span>
-                )}
-              </div>
-
-              {/* Structured Metadata Details */}
-              {card.lines.length > 0 && (
-                <div className="space-y-1.5 rounded-[12px] border border-[#F1F5F9] bg-[#F8FAFC] p-3">
-                  {card.lines.map((line, i) => (
-                    <p
-                      key={i}
-                      className={`whitespace-pre-wrap break-words text-sm leading-relaxed tabular-nums ${
-                        i === 0 ? 'font-semibold text-[#1F2937]' : 'text-[#475569]'
-                      }`}
-                    >
-                      {line}
-                    </p>
-                  ))}
-                </div>
-              )}
+    <div className="space-y-5">
+      {sections.map((section, sectionIdx) => (
+        <div key={section.label ?? `group-${sectionIdx}`} className="space-y-3">
+          {showGroupHeadings && section.label && (
+            <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-1.5">
+              <h2 className="text-xs sm:text-sm font-bold text-[#475569]">
+                {section.label}
+              </h2>
+              <Badge tone="neutral" className="tabular-nums">
+                {section.items.length}
+              </Badge>
             </div>
+          )}
+          <div
+            className={
+              section.items.length === 1
+                ? 'grid grid-cols-1 gap-4'
+                : 'grid grid-cols-1 md:grid-cols-2 gap-4'
+            }
+          >
+            {section.items.map((card) => {
+              const { icon, tone, statusBadge, thumbnail } =
+                classifyCardPresentation(card);
+              const visibleLines =
+                card.lines.length > 4 && !expandedCards[card.id]
+                  ? card.lines.slice(0, 4)
+                  : card.lines;
+              const hasOverflow = card.lines.length > 4;
+              const isExpanded = !!expandedCards[card.id];
+              return (
+                <article
+                  key={card.id}
+                  className={`min-w-0 flex flex-col justify-between gap-3.5 rounded-[16px] border p-4 sm:p-5 shadow-2xs transition-colors ${
+                    card.urgent
+                      ? 'border-[#FECDD3] bg-[#FFF1F2]/50'
+                      : 'border-[#E2E8F0] bg-white hover:border-[#15803D]/40'
+                  }`}
+                >
+                  <div className="min-w-0 space-y-3">
+                    {/* Visual Card Header with Real Photo Thumbnail or Icon Chip */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        {thumbnail ? (
+                          <Image
+                            unoptimized
+                            src={thumbnail}
+                            alt=""
+                            width={48}
+                            height={48}
+                            className="h-12 w-12 shrink-0 rounded-[12px] border border-[#D8E9DE] object-cover"
+                          />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border ${iconBadgeTones[tone]}`}
+                          >
+                            <WebIcon name={icon} className="h-5 w-5" />
+                          </span>
+                        )}
+                        <h3 className="min-w-0 flex-1 break-words text-base font-bold text-[#1F2937] leading-snug">
+                          {card.title}
+                        </h3>
+                      </div>
+                      {statusBadge && (
+                        <span aria-hidden="true" className="shrink-0">
+                          <Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>
+                        </span>
+                      )}
+                    </div>
 
-            {card.actions.length > 0 && (
-              <div className="border-t border-[#F1F5F9] pt-3">
-                <WorkspaceActions actions={card.actions} busy={busy} />
-              </div>
-            )}
-          </article>
-        );
-      })}
+                    {/* Structured Metadata Details with Progressive Disclosure for Dense Records */}
+                    {visibleLines.length > 0 && (
+                      <div className="space-y-1.5 rounded-[12px] border border-[#F1F5F9] bg-[#F8FAFC] p-3">
+                        {visibleLines.map((line, i) => (
+                          <p
+                            key={i}
+                            className={`whitespace-pre-wrap break-words text-sm leading-relaxed tabular-nums ${
+                              i === 0 ? 'font-semibold text-[#1F2937]' : 'text-[#475569]'
+                            }`}
+                          >
+                            {line}
+                          </p>
+                        ))}
+                        {hasOverflow && (
+                          <div className="pt-1 border-t border-[#E2E8F0]">
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              onClick={() =>
+                                setExpandedCards((prev) => ({
+                                  ...prev,
+                                  [card.id]: !prev[card.id],
+                                }))
+                              }
+                              className="inline-flex min-h-11 items-center text-xs font-semibold text-[#0F602D] hover:underline cursor-pointer"
+                            >
+                              {isExpanded
+                                ? 'কম দেখুন · Show less'
+                                : `আরও তথ্য · More details (${card.lines.length - 4})`}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {card.actions.length > 0 && (
+                    <div className="border-t border-[#F1F5F9] pt-3">
+                      <WorkspaceActions actions={card.actions} busy={busy} />
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
