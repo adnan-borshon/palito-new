@@ -67,6 +67,43 @@ export class Accounts {
       firebaseUid,
     };
   }
+  async principalFromStaffMobileSession(
+    firebaseUid: string,
+    sessionCreatedAt: Date,
+    mfaVerifiedAt: Date | null,
+  ) {
+    const user = await this.db.prisma.user.findUnique({
+      where: { firebaseUid },
+      include: {
+        memberships: { where: { status: 'ACTIVE', organization: { status: 'ACTIVE' } }, orderBy: { id: 'asc' }, take: 100 },
+        vetCredential: true,
+        _count: { select: { memberships: true } },
+      },
+    });
+    if (!user || user.status !== 'ACTIVE') throw new ForbiddenException();
+    if (user.tokensRevokedAfter && sessionCreatedAt.getTime() <= user.tokensRevokedAfter.getTime()) {
+      throw new UnauthorizedException();
+    }
+    const mfaValid = !!mfaVerifiedAt && Date.now() - mfaVerifiedAt.getTime() <= 8 * 3600_000;
+    const memberships = mfaValid
+      ? user.memberships
+          .filter(m => m.role !== 'VET' || user.vetCredential?.status === 'VERIFIED')
+          .map(m => ({ id: m.id, organizationId: m.organizationId, role: m.role }))
+      : [];
+    return {
+      userId: user.id,
+      displayName: user.displayName,
+      locale: user.locale,
+      profileTag: profileTag(user),
+      status: user.status,
+      memberships,
+      capabilities: [
+        'profile:read',
+        ...(memberships.some(m => m.role === 'ADMIN') ? ['identity:admin'] : []),
+      ],
+      firebaseUid,
+    };
+  }
   async stepUp(identity: DecodedIdToken) {
     recent(identity);
     const user=await this.db.prisma.user.findUnique({where:{firebaseUid:identity.uid},include:{memberships:{where:{status:'ACTIVE'}}}});

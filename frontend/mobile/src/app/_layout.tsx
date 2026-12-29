@@ -1,4 +1,9 @@
 import NotificationEntry from "@/features/care/notification-entry";
+import { AiAssistantModal } from "@/features/ai/ai-assistant-modal";
+import {
+  MobileSessionProvider,
+  useMobileSession,
+} from "@/features/mobile-session-provider";
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -10,19 +15,34 @@ import { useAppFonts } from '@/theme/use-app-fonts';
 
 void SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
-  return <SafeAreaProvider><SafeAreaView style={styles.frame}><View style={styles.canvas}>
-    <AppNavigator />
-  </View></SafeAreaView></SafeAreaProvider>;
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.frame}>
+        <View style={styles.canvas}>
+          <MobileSessionProvider>
+            <AppNavigator />
+          </MobileSessionProvider>
+        </View>
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
 }
 
 function AppNavigator() {
   const fontsReady = useAppFonts();
+  const session = useMobileSession();
   useEffect(() => { if (fontsReady) SplashScreen.hide(); }, [fontsReady]);
   if (!fontsReady) return null;
   return <>
     <StatusBar style="dark" />
     <NotificationEntry />
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+    <AiAssistantModal
+      visible={session.aiOpen}
+      onClose={session.closeAi}
+      profile={session.profile}
+      locale={session.locale}
+    />
   </>;
 }
 

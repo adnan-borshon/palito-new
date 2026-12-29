@@ -1,0 +1,356 @@
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as SecureStore from 'expo-secure-store';
+import {
+  clearMobileSessionToken,
+  resetMobileSessionMemoryForTests,
+  saveMobileSessionToken,
+} from '@/lib/mobile-session';
+import Identity from '../screen-enabled.native';
+import StaffIdentity from '../staff-enabled.native';
+import { AiAssistantModal } from '../../ai/ai-assistant-modal.native';
+import { FinanceSelectionModal } from '../../finance/finance-selection-modal.native';
+
+const secureBag = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async (key: string) => secureBag.get(key) ?? null),
+  setItemAsync: jest.fn(async (key: string, value: string) => {
+    secureBag.set(key, value);
+  }),
+  deleteItemAsync: jest.fn(async (key: string) => {
+    secureBag.delete(key);
+  }),
+}));
+
+jest.mock('expo-router', () => ({
+  Link: 'Text',
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+  useFocusEffect: (effect: () => void) =>
+    jest.requireActual<typeof import('react')>('react').useEffect(effect, [effect]),
+}));
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => 'mobile-sync-test-key' }));
+
+const originalFetch = globalThis.fetch;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  secureBag.clear();
+  resetMobileSessionMemoryForTests();
+  process.env.EXPO_PUBLIC_MOBILE_AUTH_ENABLED = 'true';
+  process.env.EXPO_PUBLIC_PALITO_API_ORIGIN = 'https://api.palito.test';
+  process.env.EXPO_PUBLIC_FIREBASE_API_KEY = 'synthetic-api-key';
+});
+
+afterEach(async () => {
+  await clearMobileSessionToken();
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: originalFetch,
+  });
+  delete process.env.EXPO_PUBLIC_MOBILE_AUTH_ENABLED;
+  delete process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED;
+  delete process.env.EXPO_PUBLIC_PALITO_API_ORIGIN;
+  delete process.env.EXPO_PUBLIC_FIREBASE_API_KEY;
+});
+
+test('mobile farmer Free Email OTP saves palito_otp token to expo-secure-store and restores profile', async () => {
+  const farmerProfile = {
+    userId: 'farmer-email-1',
+    displayName: 'Rahim Mia',
+    locale: 'bn',
+    memberships: [],
+    capabilities: ['profile:rename'],
+    profileTag: 'tag-1',
+    features: { aiChat: true, financeSandbox: true },
+  };
+
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(async (url: unknown, init?: RequestInit) => {
+      const u = String(url);
+      if (u.endsWith('/api/v1/auth/methods')) {
+        return {
+          ok: true,
+          json: async () => ({
+            emailOtp: true,
+            emailProvider: 'console',
+            telegramOtp: false,
+            staffFreeMfa: true,
+            firebasePhone: false,
+          }),
+        };
+      }
+      if (u.endsWith('/api/v1/auth/email-otp/request')) {
+        expect(init?.headers).toMatchObject({ 'X-Palito-Client': 'mobile' });
+        return {
+          ok: true,
+          json: async () => ({
+            challengeId: 'chal-email-1',
+            expiresInSeconds: 300,
+            channel: 'email',
+            maskedTarget: 'r***@palito.test',
+          }),
+        };
+      }
+      if (u.endsWith('/api/v1/auth/email-otp/verify')) {
+        expect(init?.headers).toMatchObject({ 'X-Palito-Client': 'mobile' });
+        return {
+          ok: true,
+          json: async () => ({
+            sessionToken: 'palito_otp.mobile-shared-token-123',
+            ...farmerProfile,
+          }),
+        };
+      }
+      if (u.endsWith('/api/v1/me')) {
+        expect(init?.headers).toMatchObject({
+          Authorization: 'Bearer palito_otp.mobile-shared-token-123',
+        });
+        return { ok: true, json: async () => farmerProfile };
+      }
+      return { ok: false, status: 404, json: async () => ({ message: 'Not found' }) };
+    }),
+  });
+
+  await render(<Identity />);
+
+  await fireEvent.changeText(
+    await screen.findByLabelText(/Email address/),
+    'rahim@palito.test',
+  );
+  await fireEvent.press(screen.getByText(/Send 6-digit email code/));
+
+  await fireEvent.changeText(
+    await screen.findByLabelText(/6-digit OTP code/),
+    '১২৩৪৫৬',
+  );
+  await fireEvent.press(screen.getByText(/Verify & sign in/));
+
+  await screen.findByText('স্বাগতম · Rahim Mia');
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+    'palito_mobile_session_token_v1',
+    'palito_otp.mobile-shared-token-123',
+  );
+});
+
+test('mobile staff Free TOTP MFA exchanges Firebase REST token for palito_staff session in SecureStore', async () => {
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(async (url: unknown, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes('accounts:signInWithPassword')) {
+        return {
+          ok: true,
+          json: async () => ({
+            idToken: 'fb-rest-id-token',
+            email: 'bank@palito.example',
+            localId: 'staff-uid-1',
+          }),
+        };
+      }
+      if (u.endsWith('/api/v1/auth/staff-mfa/status')) {
+        expect(init?.headers).toMatchObject({ 'X-Palito-Client': 'mobile' });
+        return {
+          ok: true,
+          json: async () => ({
+            enrolledTotp: true,
+            emailOtpAvailable: true,
+            staffRole: 'BANK_STAFF',
+          }),
+        };
+      }
+      if (u.endsWith('/api/v1/auth/staff-mfa/verify')) {
+        return {
+          ok: true,
+          json: async () => ({
+            sessionToken: 'palito_staff.mobile-mfa-token-999',
+            userId: 'staff-1',
+            displayName: 'Bank Officer',
+            memberships: [{ role: 'BANK_STAFF' }],
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({ message: 'Not found' }) };
+    }),
+  });
+
+  await render(<StaffIdentity />);
+  await fireEvent.changeText(screen.getByLabelText('Work email'), 'bank@palito.example');
+  await fireEvent.changeText(screen.getByLabelText('Password'), 'PalitoLocalStaff#2026');
+  await fireEvent.press(screen.getByText('Continue to Free MFA'));
+
+  await fireEvent.changeText(
+    await screen.findByLabelText('6-digit Authenticator code'),
+    '654321',
+  );
+  await fireEvent.press(screen.getByText('Verify & enter workspace'));
+
+  await screen.findByText(/Staff MFA verified/);
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+    'palito_mobile_session_token_v1',
+    'palito_staff.mobile-mfa-token-999',
+  );
+});
+
+test('FinanceSelectionModal uses single batch /animals/collateral-eligibility without N+1 calls', async () => {
+  await saveMobileSessionToken('palito_otp.batch-test-token');
+  const onQuote = jest.fn();
+
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(async (url: unknown) => {
+      const u = String(url);
+      if (u.includes('/api/v1/animals/collateral-eligibility?limit=50')) {
+        return {
+          ok: true,
+          json: async () => ({
+            items: [
+              {
+                animal: {
+                  id: 'a-1',
+                  name: 'Shapla',
+                  tag: 'LOCAL-1',
+                  species: 'cattle',
+                  weightKg: '320',
+                  status: 'ACTIVE',
+                },
+                eligibility: {
+                  animalId: 'a-1',
+                  animalStatus: 'ACTIVE',
+                  farmerEstimatedValueMinor: '12000000',
+                  eligible: true,
+                  reason: 'ELIGIBLE',
+                  hasLiveCollateralReservation: false,
+                  latestApprovedValuation: {
+                    id: 'val-1',
+                    version: 1,
+                    organizationId: 'bank-1',
+                    assessedValueMinor: '10000000',
+                    approvedValueMinor: '10000000',
+                    maxLoanCap70Minor: '7000000',
+                    currency: 'BDT',
+                    expiresAt: '2027-01-01T00:00:00Z',
+                  },
+                },
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ items: [] }) };
+    }),
+  });
+
+  await render(
+    <FinanceSelectionModal
+      mode="collateral"
+      locale="en"
+      onClose={jest.fn()}
+      onRequestValuation={jest.fn()}
+      onRequestQuote={onQuote}
+      onApplyPolicy={jest.fn()}
+    />,
+  );
+
+  await screen.findByText('Shapla · LOCAL-1');
+  await fireEvent.press(screen.getByText('Request Loan Quote'));
+  expect(onQuote).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'a-1', name: 'Shapla' }),
+    'val-1',
+    '7000000',
+  );
+  expect(jest.mocked(globalThis.fetch)).toHaveBeenCalledTimes(1);
+});
+
+test('AiAssistantModal loads shared threads and sends a message via Mobile Bearer token', async () => {
+  await saveMobileSessionToken('palito_otp.ai-test-token');
+
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(async (url: unknown, init?: RequestInit) => {
+      const u = String(url);
+      if (u.endsWith('/api/v1/ai/chat/threads')) {
+        return {
+          ok: true,
+          json: async () => ({
+            provider: 'grounded',
+            model: 'palito-grounded-assistant',
+            dailyLimit: 30,
+            remainingToday: 29,
+            items: [],
+          }),
+        };
+      }
+      if (u.includes('/api/v1/animals?limit=25')) {
+        return { ok: true, json: async () => ({ items: [] }) };
+      }
+      if (u.endsWith('/api/v1/ai/chat/messages') && init?.method === 'POST') {
+        expect(init.headers).toMatchObject({
+          Authorization: 'Bearer palito_otp.ai-test-token',
+        });
+        return {
+          ok: true,
+          json: async () => ({
+            threadId: 'thread-mobile-1',
+            provider: 'grounded',
+            model: 'palito-grounded-assistant',
+            remainingToday: 28,
+            suggestedActions: ['book_vet'],
+            userMessage: {
+              id: 'm1',
+              sender: 'USER',
+              content: 'My cow has mild fever',
+              createdAt: '2026-12-30T00:00:00Z',
+            },
+            assistantMessage: {
+              id: 'm2',
+              sender: 'ASSISTANT',
+              content: 'Keep her hydrated and book a verified veterinarian visit.',
+              urgency: 'consult_vet',
+              createdAt: '2026-12-30T00:00:01Z',
+            },
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ items: [] }) };
+    }),
+  });
+
+  await render(
+    <AiAssistantModal
+      visible
+      onClose={jest.fn()}
+      locale="en"
+      profile={{
+        userId: 'farmer-1',
+        displayName: 'Rahim',
+        locale: 'en',
+        memberships: [],
+        capabilities: [],
+        profileTag: 't1',
+        features: { aiChat: true },
+      }}
+    />,
+  );
+
+  await screen.findByText('Palito AI Assistant');
+  await fireEvent.changeText(
+    screen.getByLabelText('Ask Palito AI'),
+    'My cow has mild fever',
+  );
+  await fireEvent.press(screen.getByLabelText('Send'));
+
+  await waitFor(() =>
+    expect(
+      screen.getByText(
+        'Keep her hydrated and book a verified veterinarian visit.',
+      ),
+    ).toBeTruthy(),
+  );
+});

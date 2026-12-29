@@ -1,4 +1,4 @@
-import { Link } from "expo-router";
+import { Link, useRouter, type Href } from "expo-router";
 import { useState } from "react";
 import {
   Image,
@@ -12,6 +12,7 @@ import type {
   CareCard,
   CareMetric,
 } from "@palito/shared/care";
+import { normalizeLocale, t } from "@palito/shared/i18n";
 import {
   workspaceLinks,
   type WorkspaceArea,
@@ -34,6 +35,7 @@ import {
   type IconName,
   type Tone,
 } from "@/components/ui";
+import { useMobileSession } from "@/features/mobile-session-provider";
 import { colors, fonts, radii, spacing } from "@/theme";
 
 const mark = require("@/assets/palito/images/palito-mark.png");
@@ -156,15 +158,15 @@ export function WorkspaceBottomNav({
           color={area === "account" ? colors.brandDeep : colors.muted}
         />
         <Link
-          href="/identity"
-          accessibilityLabel="Sign-in & account"
+          href={(profile ? "/profile" : "/identity") as Href}
+          accessibilityLabel={profile ? (en ? "My profile" : "আমার প্রোফাইল") : "Sign-in & account"}
           accessibilityState={{ selected: area === "account" }}
           style={[
             styles.bottomNavLink,
             area === "account" && styles.bottomNavLinkActive,
           ]}
         >
-          {en ? "Account" : "অ্যাকাউন্ট"}
+          {profile ? (en ? "Profile" : "প্রোফাইল") : (en ? "Account" : "অ্যাকাউন্ট")}
         </Link>
       </View>
       {!profile && (
@@ -195,8 +197,12 @@ export function WorkspaceHeader({
   refresh: CareAction;
   busy: boolean;
 }) {
+  const router = useRouter();
+  const session = useMobileSession();
+  const locale = profile?.locale ? normalizeLocale(profile.locale) : session.locale;
   const roleMeta = resolveLiveRoleMeta(profile);
-  const roleLabel = formatLiveRoleLabel(roleMeta, profile?.locale);
+  const roleLabel = formatLiveRoleLabel(roleMeta, locale);
+  const aiEnabled = !!session.profile?.features?.aiChat;
   const avatar =
     roleMeta.key === "vet"
       ? vetAvatar
@@ -218,7 +224,7 @@ export function WorkspaceHeader({
           </View>
           <View style={styles.brandText}>
             <AppText variant="label" color={colors.brandDeep}>
-              পালিতো · Palito
+              {t(locale, "পালিতো", "Palito")}
             </AppText>
             {profile && (
               <View style={styles.userLine}>
@@ -232,14 +238,49 @@ export function WorkspaceHeader({
             )}
           </View>
         </View>
-        {profile && avatar && (
-          <Image
-            source={avatar}
-            style={styles.smallAvatar}
-            resizeMode="cover"
-            accessible={false}
-          />
-        )}
+        <View style={styles.topControls}>
+          {profile && aiEnabled && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(locale, "এআই সহায়ক", "AI Assistant")}
+              disabled={busy}
+              onPress={session.openAi}
+              style={styles.aiPill}
+            >
+              <Icon name="medkit-outline" size={14} color={colors.brandDeep} />
+              <AppText variant="caption" color={colors.brandDeep} style={styles.aiPillText}>
+                {t(locale, "এআই", "AI")}
+              </AppText>
+            </Pressable>
+          )}
+          {profile && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(locale, "ভাষা পরিবর্তন", "Switch language")}
+              disabled={busy || session.busy}
+              onPress={() => void session.switchLocale(locale === "bn" ? "en" : "bn")}
+              style={styles.langPill}
+            >
+              <AppText variant="caption" color={colors.brandDeep} style={styles.aiPillText}>
+                {locale === "bn" ? "EN" : "বাংলা"}
+              </AppText>
+            </Pressable>
+          )}
+          {profile && avatar && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(locale, "আমার প্রোফাইল", "My profile")}
+              onPress={() => router.push("/profile" as Href)}
+            >
+              <Image
+                source={avatar}
+                style={styles.smallAvatar}
+                resizeMode="cover"
+                accessible={false}
+              />
+            </Pressable>
+          )}
+        </View>
       </View>
 
       {/* Compact Emerald Workspace Title Bar */}
@@ -519,6 +560,29 @@ const styles = StyleSheet.create({
   },
   brand: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.sm },
   brandText: { flex: 1 },
+  topControls: { flexDirection: "row", alignItems: "center", gap: 6 },
+  aiPill: {
+    minHeight: 36,
+    paddingHorizontal: 10,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.brand,
+    backgroundColor: colors.brandPale,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  langPill: {
+    minHeight: 36,
+    paddingHorizontal: 10,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  aiPillText: { fontFamily: fonts.bold },
   userLine: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   markWrap: {
     width: 36,

@@ -440,6 +440,18 @@ export class FinanceWorkspace {
     return this.act(this.reload ?? (() => this.open()));
   }
 
+  openValuationForAnimal(animal: CareAnimal) {
+    return this.act(() => this.requestValuation(animal));
+  }
+
+  openQuoteForAnimal(animal: CareAnimal, valuationId: string, maxCapMinor: string) {
+    return this.act(async () => this.quoteForm(animal, valuationId, maxCapMinor));
+  }
+
+  openPolicyForAnimal(animal: CareAnimal) {
+    return this.act(() => this.applyPolicyForm(animal));
+  }
+
   disconnect() {
     if (!this.view.profile) return;
     this.revisions.disconnect();

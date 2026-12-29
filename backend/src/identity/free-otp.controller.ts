@@ -128,6 +128,12 @@ export class FreeOtpController {
     private readonly sessions: Sessions,
   ) {}
 
+  private assertWebCsrfOrMobile(request: Request): boolean {
+    if (this.sessions.isNativeMobileRequest(request)) return true;
+    this.sessions.checkCsrf(request);
+    return false;
+  }
+
   @Public()
   @Get('auth/methods')
   methods() {
@@ -138,7 +144,7 @@ export class FreeOtpController {
   @Post('auth/email-otp/request')
   @HttpCode(200)
   requestEmailOtp(@Req() request: Request, @Body() body: EmailOtpRequestDto) {
-    this.sessions.checkCsrf(request);
+    this.assertWebCsrfOrMobile(request);
     return this.otp.requestFarmerEmailOtp(body);
   }
 
@@ -150,8 +156,8 @@ export class FreeOtpController {
     @Res({ passthrough: true }) response: Response,
     @Body() body: EmailOtpVerifyDto,
   ) {
-    this.sessions.checkCsrf(request);
-    return this.otp.verifyFarmerEmailOtp(body, request, response);
+    const mobile = this.assertWebCsrfOrMobile(request);
+    return this.otp.verifyFarmerEmailOtp(body, request, response, mobile);
   }
 
   @Public()
@@ -161,7 +167,7 @@ export class FreeOtpController {
     @Req() request: Request,
     @Body() body: TelegramOtpRequestDto,
   ) {
-    this.sessions.checkCsrf(request);
+    this.assertWebCsrfOrMobile(request);
     return this.otp.requestTelegramOtp(body);
   }
 
@@ -173,15 +179,15 @@ export class FreeOtpController {
     @Res({ passthrough: true }) response: Response,
     @Body() body: TelegramOtpVerifyDto,
   ) {
-    this.sessions.checkCsrf(request);
-    return this.otp.verifyTelegramOtp(body, request, response);
+    const mobile = this.assertWebCsrfOrMobile(request);
+    return this.otp.verifyTelegramOtp(body, request, response, mobile);
   }
 
   @Public()
   @Post('auth/staff-mfa/status')
   @HttpCode(200)
   staffMfaStatus(@Req() request: Request, @Body() body: StaffIdTokenDto) {
-    this.sessions.checkCsrf(request);
+    this.assertWebCsrfOrMobile(request);
     return this.otp.staffMfaStatus(body.idToken);
   }
 
@@ -189,7 +195,7 @@ export class FreeOtpController {
   @Post('auth/staff-mfa/email/request')
   @HttpCode(200)
   requestStaffEmailMfa(@Req() request: Request, @Body() body: StaffIdTokenDto) {
-    this.sessions.checkCsrf(request);
+    this.assertWebCsrfOrMobile(request);
     return this.otp.requestStaffEmailMfa(body.idToken, body.locale ?? 'bn');
   }
 
@@ -201,15 +207,15 @@ export class FreeOtpController {
     @Res({ passthrough: true }) response: Response,
     @Body() body: StaffEmailMfaVerifyDto,
   ) {
-    this.sessions.checkCsrf(request);
-    return this.otp.verifyStaffEmailMfa(body, request, response);
+    const mobile = this.assertWebCsrfOrMobile(request);
+    return this.otp.verifyStaffEmailMfa(body, request, response, mobile);
   }
 
   @Public()
   @Post('auth/staff-mfa/totp/setup')
   @HttpCode(200)
   setupStaffTotp(@Req() request: Request, @Body() body: StaffIdTokenDto) {
-    this.sessions.checkCsrf(request);
+    this.assertWebCsrfOrMobile(request);
     return this.otp.setupStaffTotp(body.idToken);
   }
 
@@ -221,7 +227,7 @@ export class FreeOtpController {
     @Res({ passthrough: true }) response: Response,
     @Body() body: StaffTotpVerifyDto,
   ) {
-    this.sessions.checkCsrf(request);
-    return this.otp.verifyStaffTotp(body, request, response);
+    const mobile = this.assertWebCsrfOrMobile(request);
+    return this.otp.verifyStaffTotp(body, request, response, mobile);
   }
 }

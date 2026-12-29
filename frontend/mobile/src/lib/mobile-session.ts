@@ -1,0 +1,341 @@
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
+import { CareFailure, type CareRequest, type CareTransport } from '@palito/shared/care';
+
+const SECURE_TOKEN_KEY = 'palito_mobile_session_token_v1';
+let memoryToken: string | null = null;
+let loadedFromStore = false;
+
+const listeners = new Set<() => void>();
+
+export function subscribeMobileToken(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function notifyTokenChanged() {
+  for (const listener of listeners) listener();
+}
+
+export function isMobileAuthEnabled(): boolean {
+  return (
+    process.env.EXPO_PUBLIC_MOBILE_AUTH_ENABLED === 'true' ||
+    process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED === 'true'
+  );
+}
+
+export function isNativeFirebaseEnabled(): boolean {
+  return process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED === 'true';
+}
+
+function isDevPrivateHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (['localhost', '127.0.0.1', '10.0.2.2', '[::1]'].includes(lower)) return true;
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(lower)) return true;
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(lower)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(lower)) return true;
+  return false;
+}
+
+export function resolveMobileApiOrigin(): string {
+  const raw = process.env.EXPO_PUBLIC_PALITO_API_ORIGIN?.trim();
+  if (!raw) throw new Error('Configure HTTPS API');
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('Configure HTTPS API');
+  }
+  if (url.origin !== raw) throw new Error('Configure HTTPS API');
+
+  const isDev = typeof __DEV__ !== 'undefined' && __DEV__;
+  if (url.protocol === 'https:') return url.origin;
+  if (
+    url.protocol === 'http:' &&
+    isDev &&
+    process.env.EXPO_PUBLIC_MOBILE_AUTH_ENABLED === 'true' &&
+    isDevPrivateHost(url.hostname)
+  ) {
+    if (
+      Platform.OS === 'android' &&
+      (url.hostname === '127.0.0.1' || url.hostname === 'localhost')
+    ) {
+      url.hostname = '10.0.2.2';
+    }
+    return url.origin;
+  }
+  throw new Error('Configure HTTPS API');
+}
+
+export async function readMobileSessionToken(): Promise<string | null> {
+  if (loadedFromStore) return memoryToken;
+  try {
+    const stored = await SecureStore.getItemAsync(SECURE_TOKEN_KEY);
+    memoryToken = stored && stored.trim() ? stored : null;
+  } catch {
+    // Jest or non-native environment without native SecureStore
+  }
+  loadedFromStore = true;
+  return memoryToken;
+}
+
+export async function saveMobileSessionToken(token: string): Promise<void> {
+  memoryToken = token;
+  loadedFromStore = true;
+  try {
+    await SecureStore.setItemAsync(SECURE_TOKEN_KEY, token);
+  } catch {
+    // In-memory fallback in non-native test environments
+  }
+  notifyTokenChanged();
+}
+
+export async function clearMobileSessionToken(): Promise<void> {
+  memoryToken = null;
+  loadedFromStore = true;
+  try {
+    await SecureStore.deleteItemAsync(SECURE_TOKEN_KEY);
+  } catch {
+    // Ignore when unavailable in test environments
+  }
+  notifyTokenChanged();
+}
+
+export function resetMobileSessionMemoryForTests(): void {
+  memoryToken = null;
+  loadedFromStore = false;
+}
+
+interface NativeFirebaseAuthModule {
+  getAuth: () => {
+    currentUser: {
+      uid: string;
+      getIdToken: (forceRefresh?: boolean) => Promise<string>;
+    } | null;
+  };
+  signOut: (auth: unknown) => Promise<void>;
+}
+
+function tryGetNativeFirebaseAuth(): NativeFirebaseAuthModule | null {
+  if (!isNativeFirebaseEnabled()) return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('@react-native-firebase/auth') as NativeFirebaseAuthModule;
+  } catch {
+    return null;
+  }
+}
+
+export async function resolveMobileBearer(forceRefresh = false): Promise<{
+  token: string;
+  source: 'server' | 'firebase';
+  firebaseUid?: string;
+} | null> {
+  const serverToken = await readMobileSessionToken();
+  if (serverToken) {
+    return { token: serverToken, source: 'server' };
+  }
+  const fb = tryGetNativeFirebaseAuth();
+  const user = fb?.getAuth()?.currentUser;
+  if (!user) return null;
+  const idToken = await user.getIdToken(forceRefresh);
+  return { token: idToken, source: 'firebase', firebaseUid: user.uid };
+}
+
+export class MobileApiError extends Error {
+  constructor(
+    readonly status: number,
+    message = 'Request failed',
+  ) {
+    super(message);
+  }
+}
+
+export async function mobilePublicRequest<T = unknown>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const origin = resolveMobileApiOrigin();
+  const response = await fetch(`${origin}/api/v1${path}`, {
+    ...init,
+    headers: {
+      'X-Palito-Client': 'mobile',
+      ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(init.headers as Record<string, string> | undefined),
+    },
+  });
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as {
+      message?: string | string[];
+    } | null;
+    const msg = Array.isArray(payload?.message)
+      ? payload.message[0]
+      : payload?.message;
+    throw new MobileApiError(response.status, msg ?? `HTTP ${response.status}`);
+  }
+  return (await response.json()) as T;
+}
+
+export async function mobileAuthedRequest<T = unknown>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const origin = resolveMobileApiOrigin();
+  const cred = await resolveMobileBearer(init.method !== undefined && init.method !== 'GET');
+  if (!cred) throw new MobileApiError(401, 'Please sign in');
+
+  const response = await fetch(`${origin}/api/v1${path}`, {
+    ...init,
+    headers: {
+      'X-Palito-Client': 'mobile',
+      Authorization: `Bearer ${cred.token}`,
+      ...(init.headers as Record<string, string> | undefined),
+    },
+  });
+
+  if (cred.source === 'firebase') {
+    const fb = tryGetNativeFirebaseAuth();
+    if (fb?.getAuth()?.currentUser?.uid !== cred.firebaseUid) {
+      throw new MobileApiError(401, 'Session changed');
+    }
+  }
+
+  if (response.status === 401 && cred.source === 'server') {
+    await clearMobileSessionToken();
+  }
+
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as {
+      message?: string | string[];
+    } | null;
+    const msg = Array.isArray(payload?.message)
+      ? payload.message[0]
+      : payload?.message;
+    throw new MobileApiError(response.status, msg ?? `HTTP ${response.status}`);
+  }
+  return (await response.json()) as T;
+}
+
+export const mobileCareTransport: CareTransport = async <T,>(
+  path: string,
+  r: CareRequest = {},
+) => {
+  const origin = resolveMobileApiOrigin();
+  const cred = await resolveMobileBearer(false);
+  if (!cred) throw new CareFailure(401);
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${cred.token}`,
+  };
+  if (cred.source === 'server') headers['X-Palito-Client'] = 'mobile';
+  if (r.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (r.contentType) headers['Content-Type'] = r.contentType;
+  if (r.key) headers['Idempotency-Key'] = r.key;
+  if (r.version !== undefined) headers['If-Match'] = String(r.version);
+
+  const response = await fetch(`${origin}/api/v1${path}`, {
+    method: r.method ?? 'GET',
+    signal: r.signal,
+    headers,
+    body: r.raw ?? (r.body === undefined ? undefined : JSON.stringify(r.body)),
+  });
+
+  if (cred.source === 'firebase') {
+    const fb = tryGetNativeFirebaseAuth();
+    if (fb?.getAuth()?.currentUser?.uid !== cred.firebaseUid) {
+      throw new CareFailure(401);
+    }
+  }
+  if (response.status === 401 && cred.source === 'server') {
+    await clearMobileSessionToken();
+  }
+  if (!response.ok) throw new CareFailure(response.status);
+  return (r.binary ? await response.arrayBuffer() : await response.json()) as T;
+};
+
+/**
+ * Signs in with Firebase Email+Password via official Identity Toolkit REST API
+ * (works in Expo Go without native Firebase binaries, as well as local Emulator).
+ */
+export async function firebaseRestEmailPasswordSignIn(
+  email: string,
+  password: string,
+): Promise<{ idToken: string; email: string; localId: string }> {
+  const apiKey = process.env.EXPO_PUBLIC_FIREBASE_API_KEY?.trim();
+  const emulatorHost = process.env.EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST?.trim();
+  const isDev = typeof __DEV__ !== 'undefined' && __DEV__;
+
+  let endpoint: string;
+  if (emulatorHost && isDev) {
+    const emuUrl = new URL(
+      emulatorHost.startsWith('http') ? emulatorHost : `http://${emulatorHost}`,
+    );
+    if (
+      Platform.OS === 'android' &&
+      (emuUrl.hostname === '127.0.0.1' || emuUrl.hostname === 'localhost')
+    ) {
+      emuUrl.hostname = '10.0.2.2';
+    }
+    endpoint = `${emuUrl.origin}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey || 'synthetic-emulator-key')}`;
+  } else {
+    if (!apiKey) {
+      throw new Error('Firebase API key is not configured for staff sign-in.');
+    }
+    endpoint = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`;
+  }
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: email.trim(),
+      password,
+      returnSecureToken: true,
+    }),
+  });
+  const data = (await res.json().catch(() => null)) as {
+    idToken?: string;
+    email?: string;
+    localId?: string;
+    error?: { message?: string };
+  } | null;
+  if (!res.ok || !data?.idToken) {
+    const code = data?.error?.message ?? 'INVALID_LOGIN_CREDENTIALS';
+    if (code.includes('MFA') || code.includes('MULTI_FACTOR')) {
+      throw new Error(
+        'This account has Firebase SMS MFA enrolled. Use the SMS MFA tab in a native Dev Build.',
+      );
+    }
+    throw new Error('Invalid staff email or password.');
+  }
+  return {
+    idToken: data.idToken,
+    email: data.email ?? email.trim(),
+    localId: data.localId ?? '',
+  };
+}
+
+export async function signOutMobileCompletely(): Promise<void> {
+  const token = await readMobileSessionToken();
+  if (token) {
+    try {
+      const origin = resolveMobileApiOrigin();
+      await fetch(`${origin}/api/v1/sessions/current`, {
+        method: 'DELETE',
+        headers: {
+          'X-Palito-Client': 'mobile',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+    } catch {
+      // Best-effort server revoke; always clear local secure store
+    }
+    await clearMobileSessionToken();
+  }
+  const fb = tryGetNativeFirebaseAuth();
+  if (fb?.getAuth()?.currentUser) {
+    await fb.signOut(fb.getAuth()).catch(() => {});
+  }
+}

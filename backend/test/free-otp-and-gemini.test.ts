@@ -385,6 +385,24 @@ test('Phase 1-3 HTTP harness: /auth/methods works, OTP requires CSRF, batch coll
       .send({ email: 'farmer@example.com', locale: 'bn' })
       .expect(403);
 
+    // Browser cross-origin request spoofing X-Palito-Client: mobile must still be blocked (403)
+    await request(server)
+      .post('/api/v1/auth/email-otp/request')
+      .set('Origin', 'http://localhost:3000')
+      .set('X-Palito-Client', 'mobile')
+      .send({ email: 'farmer@example.com', locale: 'bn' })
+      .expect(403);
+
+    // Forged mobile bearer token (palito_otp.* / palito_staff.*) must fail closed (401)
+    await request(server)
+      .get('/api/v1/me')
+      .set('Authorization', 'Bearer palito_otp.forged-invalid-token')
+      .expect(401);
+    await request(server)
+      .get('/api/v1/me')
+      .set('Authorization', 'Bearer palito_staff.forged-invalid-token')
+      .expect(401);
+
     // Batch collateral eligibility and AI chat endpoints require authentication (401)
     await request(server).get('/api/v1/animals/collateral-eligibility').expect(401);
     await request(server).get('/api/v1/ai/chat/threads').expect(401);

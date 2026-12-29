@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { FirebaseIdentity } from '../identity/firebase.js';
 import { Accounts, type AccountPrincipal } from '../identity/accounts.js';
-import { Sessions, SESSION_COOKIE, SERVER_OTP_PREFIX, cookieValue } from '../identity/sessions.js';
+import { Sessions, SESSION_COOKIE, SERVER_OTP_PREFIX, MOBILE_STAFF_PREFIX, cookieValue } from '../identity/sessions.js';
 export const PUBLIC_ROUTE = Symbol('PUBLIC_ROUTE');
 export const Public = () => SetMetadata(PUBLIC_ROUTE, true);
 export interface Principal { userId: string; }
@@ -48,6 +48,28 @@ export class IdentityGuard implements CanActivate {
       return true;
     }
     const match = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '');
+    if (match) {
+      const token = match[1]!;
+      if (token.startsWith(SERVER_OTP_PREFIX)) {
+        const session = await this.sessions.check(token);
+        if (session.sessionMode !== 'SERVER_OTP') throw new UnauthorizedException();
+        request.principal = await this.accounts.principalFromServerSession(
+          session.firebaseUid,
+          session.createdAt,
+        );
+        return true;
+      }
+      if (token.startsWith(MOBILE_STAFF_PREFIX)) {
+        const session = await this.sessions.check(token);
+        if (session.sessionMode !== 'MOBILE_STAFF_MFA') throw new UnauthorizedException();
+        request.principal = await this.accounts.principalFromStaffMobileSession(
+          session.firebaseUid,
+          session.createdAt,
+          session.mfaVerifiedAt,
+        );
+        return true;
+      }
+    }
     const principal = match ? await this.verifier.verifyIdToken(match[1]!) : null;
     if (!principal) throw new UnauthorizedException();
     request.principal = principal as AccountPrincipal;

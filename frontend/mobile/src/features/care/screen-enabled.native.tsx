@@ -12,22 +12,17 @@ import {
   View,
 } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { randomUUID } from "expo-crypto";
 import {
-  WORKSPACE_SYNC_MS,
   SYNC_PAUSED,
-  CareFailure,
   careDisplayGroups,
   careSections,
   CareWorkspace,
   careInitialView,
   careMedicineFields,
   type CareForm,
-  type CareRequest,
-  type CareTransport,
   type CareView,
 } from "@palito/shared/care";
 import { AdminWorkspace } from "@palito/shared/admin-workspace";
@@ -39,6 +34,13 @@ import {
   partitionWorkspaceActions,
 } from "@palito/shared/workspace-presentation";
 import { AppText, Button as UiButton, Card } from "@/components/ui";
+import {
+  isNativeFirebaseEnabled,
+  mobileCareTransport,
+  resolveMobileBearer,
+  subscribeMobileToken,
+} from "@/lib/mobile-session";
+import { useMobileSession } from "../mobile-session-provider";
 import { colors, radii, spacing } from "@/theme";
 import {
   WorkspaceActions,
@@ -48,6 +50,7 @@ import {
   WorkspaceRecords,
   WorkspaceTabs,
 } from "../workspace-layout.native";
+import { UrgentVisitModal } from "./urgent-visit-modal.native";
 const PushDevice = lazy(() => import("./push.native"));
 const PushRefresh = lazy(() => import("./push.native").then((module) => ({ default: module.PushRefresh })));
 const ConsultationVideo = lazy(() => import("./consultation-video.native"));
@@ -55,36 +58,21 @@ const VoicePanel = lazy(() => import("./voice.native"));
 const DictationButton = lazy(() =>
   import("./voice.native").then((m) => ({ default: m.DictationButton })),
 );
-const transport: CareTransport = async <T,>(
-  path: string,
-  r: CareRequest = {},
-) => {
-  const origin = process.env.EXPO_PUBLIC_PALITO_API_ORIGIN;
-  if (
-    !origin ||
-    !origin.startsWith("https://") ||
-    new URL(origin).origin !== origin
-  )
-    throw new Error("Configure HTTPS API");
-  const user = getAuth().currentUser;
-  if (!user) throw new CareFailure(401);
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${await user.getIdToken()}`,
-  };
-  if (r.body !== undefined) headers["Content-Type"] = "application/json";
-  if (r.contentType) headers["Content-Type"] = r.contentType;
-  if (r.key) headers["Idempotency-Key"] = r.key;
-  if (r.version !== undefined) headers["If-Match"] = String(r.version);
-  const response = await fetch(`${origin}/api/v1${path}`, {
-    method: r.method ?? "GET",
-    signal: r.signal,
-    headers,
-    body: r.raw ?? (r.body === undefined ? undefined : JSON.stringify(r.body)),
-  });
-  if (getAuth().currentUser?.uid !== user.uid) throw new CareFailure(401);
-  if (!response.ok) throw new CareFailure(response.status);
-  return (r.binary ? await response.arrayBuffer() : await response.json()) as T;
-};
+
+interface NativeFirebaseAuthModule {
+  getAuth: () => { currentUser: { uid: string } | null };
+  onAuthStateChanged: (auth: unknown, cb: () => void) => () => void;
+}
+
+function tryNativeFirebaseAuth(): NativeFirebaseAuthModule | null {
+  if (!isNativeFirebaseEnabled()) return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require("@react-native-firebase/auth") as NativeFirebaseAuthModule;
+  } catch {
+    return null;
+  }
+}
 const secondaryCareToolPattern =
   /(Notification prefs|Notifications|Set area|Sensor alerts)/i;
 
@@ -395,43 +383,74 @@ export default function CareScreen({
   operations?: boolean;
   inboxOnly?: boolean;
 }) {
+  const session = useMobileSession();
   const [view, setView] = useState<CareView>(() => careInitialView(inboxOnly));
   const [showMoreTools, setShowMoreTools] = useState(false);
+  const [urgentModalOpen, setUrgentModalOpen] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const [workspace] = useState(
     () =>
       new (operations ? AdminWorkspace : CareWorkspace)(
-        transport,
+        mobileCareTransport,
         randomUUID,
         (v) => setView(v),
         inboxOnly,
       ),
   );
   const picking = useRef(false);
+  useEffect(() => {
+    if (view.profile && view.profile.userId !== session.profile?.userId) {
+      void session.refreshProfile();
+    }
+  }, [view.profile, session]);
   useFocusEffect(
     useCallback(() => {
+      let alive = true;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const active = () =>
         AppState.currentState !== "background" &&
         AppState.currentState !== "inactive";
       const load = () => {
-        if (active() && !picking.current && !workspace.view.videoCall && getAuth().currentUser)
-          void workspace.act(() => workspace.home());
+        if (!active() || picking.current || workspace.view.videoCall) return;
+        void resolveMobileBearer(false).then((cred) => {
+          if (alive && cred && active() && !picking.current && !workspace.view.videoCall) {
+            void workspace.act(() => workspace.home());
+          }
+        });
       };
-      const unsubscribe = onAuthStateChanged(getAuth(), () => {
+      const fb = tryNativeFirebaseAuth();
+      const unsubscribeFb = fb
+        ? fb.onAuthStateChanged(fb.getAuth(), () => {
+            workspace.clear();
+            load();
+          })
+        : undefined;
+      const unsubscribeToken = subscribeMobileToken(() => {
         workspace.clear();
         load();
       });
+      if (!fb) load();
       const listener = AppState.addEventListener("change", (state) => {
         if (state === "active") load();
         else if (state === "background" || !workspace.view.videoCall) workspace.clear();
       });
-      const interval = setInterval(() => {
-        if (active() && !picking.current) void workspace.sync();
-      }, WORKSPACE_SYNC_MS);
+      const schedule = () => {
+        if (!alive) return;
+        timer = setTimeout(() => {
+          if (!alive) return;
+          const run = active() && !picking.current
+            ? Promise.resolve(workspace.sync())
+            : Promise.resolve();
+          void run.finally(schedule);
+        }, workspace.syncIntervalMs());
+      };
+      schedule();
       return () => {
-        unsubscribe();
+        alive = false;
+        unsubscribeFb?.();
+        unsubscribeToken();
         listener.remove();
-        clearInterval(interval);
+        if (timer) clearTimeout(timer);
         workspace.clear();
       };
     }, [workspace]),
@@ -448,7 +467,7 @@ export default function CareScreen({
   useEffect(() => call ? workspace.watchVideoAccess(call) : undefined, [workspace, call]);
   async function image(evidence: boolean) {
     const id = view.uploadAnimalId,
-      uid = getAuth().currentUser?.uid;
+      uid = view.profile?.userId ?? tryNativeFirebaseAuth()?.getAuth()?.currentUser?.uid;
     if (!id || !uid) return;
     picking.current = true;
     const selected = await ImagePicker.launchImageLibraryAsync({
@@ -459,13 +478,15 @@ export default function CareScreen({
     }).finally(() => {
       picking.current = false;
     });
+    const currentUid = () =>
+      workspace.view.profile?.userId ?? tryNativeFirebaseAuth()?.getAuth()?.currentUser?.uid;
     if (selected.canceled) {
-      if (getAuth().currentUser?.uid === uid)
+      if (currentUid() === uid)
         await workspace.act(() => workspace.passport(id));
       return;
     }
     const asset = selected.assets[0];
-    if (!asset || getAuth().currentUser?.uid !== uid) return;
+    if (!asset || currentUid() !== uid) return;
     const file = new File(asset.uri);
     if (file.size > 1048576) throw new Error("Choose an image up to 1 MiB.");
     const bytes = await file.bytes();
@@ -567,6 +588,19 @@ export default function CareScreen({
             {SYNC_PAUSED}
           </Text>
         )}
+        {!operations &&
+          !inboxOnly &&
+          !isVet &&
+          view.profile?.features?.appointmentBooking &&
+          !view.form && (
+            <UiButton
+              variant="danger"
+              icon="warning-outline"
+              title="দ্রুত জরুরি গাইড · Quick urgent sheet"
+              disabled={controlsDisabled}
+              onPress={() => setUrgentModalOpen(true)}
+            />
+          )}
         <WorkspaceActions actions={urgentActions} busy={controlsDisabled} />
         {view.profile && !operations && !inboxOnly && (
           <View accessibilityRole="tablist" style={styles.sections}>
@@ -786,6 +820,13 @@ export default function CareScreen({
         )}
       </ScrollView>
       <WorkspaceBottomNav area={area} profile={view.profile} />
+      <UrgentVisitModal
+        visible={urgentModalOpen}
+        locale={session.locale}
+        onClose={() => setUrgentModalOpen(false)}
+        onBooked={() => void workspace.refresh()}
+        onBrowseVets={() => void workspace.act(() => workspace.home("visits"))}
+      />
     </View>
   );
 }

@@ -1,13 +1,14 @@
 import { APP_CONFIG, pushEnabled, type AppConfig } from '../platform/config.js';
 import { Inject, Body, Controller, Delete, Get, Post, Req, Res, ForbiddenException } from '@nestjs/common';
-import { IsIn, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import type { Request, Response } from 'express';
 import { Public, type AuthRequest } from '../platform/auth.js';
 import { FirebaseIdentity, recent } from './firebase.js';
 import { Accounts } from './accounts.js';
 import { DatabaseService } from '../platform/database.js';
-import { Sessions } from './sessions.js';
+import { MOBILE_STAFF_PREFIX, SERVER_OTP_PREFIX, Sessions } from './sessions.js';
 class TokenDto { @IsString() @MinLength(1) @MaxLength(12000) idToken!: string; }
+class RevokeAllDto { @IsOptional() @IsString() @MinLength(1) @MaxLength(12000) idToken?: string; }
 class OnboardDto extends TokenDto {
   @IsString() @MinLength(1) @MaxLength(120) @Matches(/\S/) displayName!: string;
   @IsIn(['bn', 'en']) locale!: 'bn' | 'en';
@@ -26,19 +27,40 @@ export class IdentityController {
     return safe;
   }
   @Public() @Delete('sessions/current') async logout(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    if (this.sessions.isNativeMobileRequest(request)) {
+      const match = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '');
+      const token = match?.[1];
+      if (token && (token.startsWith(SERVER_OTP_PREFIX) || token.startsWith(MOBILE_STAFF_PREFIX))) {
+        await this.sessions.revokeToken(token);
+      }
+      return { signedOut: true };
+    }
     this.sessions.checkCsrf(request); await this.sessions.clear(request, response); return { signedOut: true };
   }
-  @Post('sessions/revoke-all') async revoke(@Req() request: AuthRequest, @Body() body: TokenDto) {
-    const identity = await this.firebase.verify(body.idToken); recent(identity);
-    if(identity.uid!==request.principal.firebaseUid) throw new ForbiddenException();
-    await this.accounts.stepUp(identity);
+  @Post('sessions/revoke-all') async revoke(@Req() request: AuthRequest, @Body() body: RevokeAllDto) {
+    const uid = request.principal.firebaseUid;
+    if (body.idToken) {
+      const identity = await this.firebase.verify(body.idToken); recent(identity);
+      if (identity.uid !== uid) throw new ForbiddenException();
+      await this.accounts.stepUp(identity);
+    } else {
+      const authHeader = request.headers.authorization ?? '';
+      const isSharedServerSession =
+        authHeader.startsWith(`Bearer ${SERVER_OTP_PREFIX}`) ||
+        authHeader.startsWith(`Bearer ${MOBILE_STAFF_PREFIX}`) ||
+        (request.headers.cookie ?? '').includes(SERVER_OTP_PREFIX);
+      if (!isSharedServerSession) throw new ForbiddenException();
+    }
     await this.db.prisma.$transaction(async tx=>{
       await tx.user.update({where:{id:request.principal.userId},data:{tokensRevokedAfter:new Date()}});
-      await tx.webSession.updateMany({where:{firebaseUid:identity.uid,revokedAt:null},data:{revokedAt:new Date()}});
+      await tx.webSession.updateMany({where:{firebaseUid:uid,revokedAt:null},data:{revokedAt:new Date()}});
       await tx.pushDevice.deleteMany({where:{userId:request.principal.userId}});
       await tx.identityAudit.create({data:{actorId:request.principal.userId,subjectId:request.principal.userId,action:'ALL_SESSIONS_REVOKED'}});
     });
-    await this.firebase.revoke(identity.uid); return { signedOut: true };
+    if (this.firebase.isEnabled() && !uid.startsWith('email:') && !uid.startsWith('telegram:')) {
+      await this.firebase.revoke(uid).catch(() => {});
+    }
+    return { signedOut: true };
   }
   @Public() @Post('onboarding') async onboard(@Body() body: OnboardDto) {
     const identity = await this.firebase.verify(body.idToken); recent(identity);

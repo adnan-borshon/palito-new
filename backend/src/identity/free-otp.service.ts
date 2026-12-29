@@ -167,6 +167,7 @@ export class FreeOtpService {
     },
     request: Request,
     response: Response,
+    mobile = false,
   ) {
     const email = input.email.trim().toLowerCase();
     const code = normalizeDigits(input.code);
@@ -266,9 +267,7 @@ export class FreeOtpService {
       },
     });
 
-    await this.sessions.clear(request, response);
     const now = new Date();
-    await this.sessions.saveServerSession(user.firebaseUid!, response);
     const principal = await this.accounts.principalFromServerSession(
       user.firebaseUid!,
       now,
@@ -276,6 +275,15 @@ export class FreeOtpService {
     const { firebaseUid: _uid, ...safe } = principal;
     void _uid;
     void verifiedChallenge;
+    if (mobile) {
+      const sessionToken = await this.sessions.issueMobileToken(
+        user.firebaseUid!,
+        'SERVER_OTP',
+      );
+      return { ...safe, sessionToken };
+    }
+    await this.sessions.clear(request, response);
+    await this.sessions.saveServerSession(user.firebaseUid!, response);
     return safe;
   }
 
@@ -327,6 +335,7 @@ export class FreeOtpService {
     },
     request: Request,
     response: Response,
+    mobile = false,
   ) {
     if (!this.config.TELEGRAM_BOT_TOKEN) {
       throw new ServiceUnavailableException('Telegram OTP is not enabled.');
@@ -406,12 +415,16 @@ export class FreeOtpService {
         action: 'TELEGRAM_OTP_SIGNED_IN',
       },
     });
-    await this.sessions.clear(request, response);
     const now = new Date();
-    await this.sessions.saveServerSession(uid, response);
     const principal = await this.accounts.principalFromServerSession(uid, now);
     const { firebaseUid: _uid, ...safe } = principal;
     void _uid;
+    if (mobile) {
+      const sessionToken = await this.sessions.issueMobileToken(uid, 'SERVER_OTP');
+      return { ...safe, sessionToken };
+    }
+    await this.sessions.clear(request, response);
+    await this.sessions.saveServerSession(uid, response);
     return safe;
   }
 
@@ -505,6 +518,7 @@ export class FreeOtpService {
     input: { idToken: string; challengeId: string; code: string },
     request: Request,
     response: Response,
+    mobile = false,
   ) {
     const { identity, user } = await this.verifyStaffPasswordToken(input.idToken);
     const email = identity.email!.toLowerCase();
@@ -568,6 +582,16 @@ export class FreeOtpService {
 
     const mfaVerifiedAt = new Date();
     const principal = await this.accounts.principal(identity, mfaVerifiedAt);
+    const { firebaseUid: _uid, ...safe } = principal;
+    void _uid;
+    if (mobile) {
+      const sessionToken = await this.sessions.issueMobileToken(
+        identity.uid,
+        'MOBILE_STAFF_MFA',
+        { mfaVerifiedAt },
+      );
+      return { ...safe, sessionToken };
+    }
     await this.sessions.clear(request, response);
     await this.sessions.save(
       await this.firebase.cookie(input.idToken),
@@ -575,8 +599,6 @@ export class FreeOtpService {
       response,
       { mfaVerifiedAt },
     );
-    const { firebaseUid: _uid, ...safe } = principal;
-    void _uid;
     return safe;
   }
 
@@ -612,6 +634,7 @@ export class FreeOtpService {
     input: { idToken: string; code: string },
     request: Request,
     response: Response,
+    mobile = false,
   ) {
     const { identity, user } = await this.verifyStaffPasswordToken(input.idToken);
     const pepper = this.pepper();
@@ -652,6 +675,16 @@ export class FreeOtpService {
 
     const mfaVerifiedAt = new Date();
     const principal = await this.accounts.principal(identity, mfaVerifiedAt);
+    const { firebaseUid: _uid, ...safe } = principal;
+    void _uid;
+    if (mobile) {
+      const sessionToken = await this.sessions.issueMobileToken(
+        identity.uid,
+        'MOBILE_STAFF_MFA',
+        { mfaVerifiedAt },
+      );
+      return { ...safe, sessionToken };
+    }
     await this.sessions.clear(request, response);
     await this.sessions.save(
       await this.firebase.cookie(input.idToken),
@@ -659,8 +692,6 @@ export class FreeOtpService {
       response,
       { mfaVerifiedAt },
     );
-    const { firebaseUid: _uid, ...safe } = principal;
-    void _uid;
     return safe;
   }
 }

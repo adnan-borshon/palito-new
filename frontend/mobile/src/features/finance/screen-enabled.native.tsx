@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
   Image,
@@ -11,21 +11,14 @@ import {
   View,
 } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
 import { randomUUID } from "expo-crypto";
-import {
-  WORKSPACE_SYNC_MS,
-  SYNC_PAUSED,
-  CareFailure,
-  type CareForm,
-  type CareRequest,
-  type CareTransport,
-} from "@palito/shared/care";
+import { SYNC_PAUSED, type CareForm } from "@palito/shared/care";
 import {
   FinanceWorkspace,
   financeInitialView,
   type FinanceView,
 } from "@palito/shared/finance-workspace";
+import { t } from "@palito/shared/i18n";
 import {
   classifyActionPresentation,
   formatDisplayBdt,
@@ -36,48 +29,44 @@ import {
 
 import { AppText, Button as UiButton, Card } from "@/components/ui";
 import {
+  isNativeFirebaseEnabled,
+  mobileCareTransport,
+  resolveMobileBearer,
+  subscribeMobileToken,
+} from "@/lib/mobile-session";
+import { useMobileSession } from "../mobile-session-provider";
+import {
   WorkspaceActions,
   WorkspaceBottomNav,
   WorkspaceHeader,
   WorkspaceRecords,
   WorkspaceTabs,
 } from "../workspace-layout.native";
+import {
+  FinanceSelectionModal,
+  type MobileFinancePickerMode,
+} from "./finance-selection-modal.native";
 import { colors, radii } from "@/theme";
 
 const VoicePanel = lazy(() => import("../care/voice.native"));
 const DictationButton = lazy(() =>
   import("../care/voice.native").then((m) => ({ default: m.DictationButton })),
 );
-const transport: CareTransport = async <T,>(
-  path: string,
-  r: CareRequest = {},
-) => {
-  const origin = process.env.EXPO_PUBLIC_PALITO_API_ORIGIN;
-  if (
-    !origin ||
-    !origin.startsWith("https://") ||
-    new URL(origin).origin !== origin
-  ) {
-    throw new Error("Configure HTTPS API");
+
+interface NativeFirebaseAuthModule {
+  getAuth: () => { currentUser: { uid: string } | null };
+  onAuthStateChanged: (auth: unknown, cb: () => void) => () => void;
+}
+
+function tryNativeFirebaseAuth(): NativeFirebaseAuthModule | null {
+  if (!isNativeFirebaseEnabled()) return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require("@react-native-firebase/auth") as NativeFirebaseAuthModule;
+  } catch {
+    return null;
   }
-  const user = getAuth().currentUser;
-  if (!user) throw new CareFailure(401);
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${await user.getIdToken()}`,
-  };
-  if (r.body !== undefined) headers["Content-Type"] = "application/json";
-  if (r.key) headers["Idempotency-Key"] = r.key;
-  if (r.version !== undefined) headers["If-Match"] = String(r.version);
-  const response = await fetch(`${origin}/api/v1${path}`, {
-    method: r.method ?? "GET",
-    signal: r.signal,
-    headers,
-    body: r.body === undefined ? undefined : JSON.stringify(r.body),
-  });
-  if (getAuth().currentUser?.uid !== user.uid) throw new CareFailure(401);
-  if (!response.ok) throw new CareFailure(response.status);
-  return (r.binary ? await response.arrayBuffer() : await response.json()) as T;
-};
+}
 
 const styles = StyleSheet.create({
   shell: { flex: 1, backgroundColor: colors.background },
@@ -292,35 +281,66 @@ function EntryForm({
 }
 
 export default function FinanceScreen() {
+  const session = useMobileSession();
   const scroll = useRef<ScrollViewInstance>(null);
   const [view, setView] = useState<FinanceView>(financeInitialView);
+  const [pickerMode, setPickerMode] = useState<MobileFinancePickerMode | null>(null);
   const [workspace] = useState(
-    () => new FinanceWorkspace(transport, randomUUID, (v) => setView(v)),
+    () => new FinanceWorkspace(mobileCareTransport, randomUUID, (v) => setView(v)),
   );
+  useEffect(() => {
+    if (view.profile && view.profile.userId !== session.profile?.userId) {
+      void session.refreshProfile();
+    }
+  }, [view.profile, session]);
   useFocusEffect(
     useCallback(() => {
+      let alive = true;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const active = () =>
         AppState.currentState !== "background" &&
         AppState.currentState !== "inactive";
       const load = () => {
-        if (active() && getAuth().currentUser)
-          void workspace.act(() => workspace.open());
+        if (!active()) return;
+        void resolveMobileBearer(false).then((cred) => {
+          if (alive && cred && active()) {
+            void workspace.act(() => workspace.open());
+          }
+        });
       };
-      const unsubscribe = onAuthStateChanged(getAuth(), () => {
+      const fb = tryNativeFirebaseAuth();
+      const unsubscribeFb = fb
+        ? fb.onAuthStateChanged(fb.getAuth(), () => {
+            workspace.clear();
+            load();
+          })
+        : undefined;
+      const unsubscribeToken = subscribeMobileToken(() => {
         workspace.clear();
         load();
       });
+      if (!fb) load();
       const listener = AppState.addEventListener("change", (state) => {
         if (state === "active") load();
         else workspace.clear();
       });
-      const interval = setInterval(() => {
-        if (active()) void workspace.sync();
-      }, WORKSPACE_SYNC_MS);
+      const schedule = () => {
+        if (!alive) return;
+        timer = setTimeout(() => {
+          if (!alive) return;
+          const run = active()
+            ? Promise.resolve(workspace.sync())
+            : Promise.resolve();
+          void run.finally(schedule);
+        }, workspace.syncIntervalMs());
+      };
+      schedule();
       return () => {
-        unsubscribe();
+        alive = false;
+        unsubscribeFb?.();
+        unsubscribeToken();
         listener.remove();
-        clearInterval(interval);
+        if (timer) clearTimeout(timer);
         workspace.clear();
       };
     }, [workspace]),
@@ -330,6 +350,11 @@ export default function FinanceScreen() {
     view.busy || !!view.paused || !!view.form || !!view.evidence;
   const { tabActions: queueTabs, otherActions: otherActions } =
     partitionWorkspaceActions("finance", view.actions);
+  const isInstitution = !!view.profile?.memberships.some((m) =>
+    ["BANK_STAFF", "INSURER_STAFF", "ADMIN", "VET"].includes(m.role),
+  );
+  const showFarmerQuickPickers =
+    !!view.profile && !isInstitution && !view.form && !view.evidence;
 
   const pendingCount = view.cards.filter((card) =>
     /\b(SUBMITTED|PENDING|UNDER_REVIEW|REFERRED_TO_VET|APPROVED_AWAITING_PREMIUM)\b/i.test(
@@ -387,6 +412,31 @@ export default function FinanceScreen() {
                 {activeCount}
               </AppText>
             </View>
+          </View>
+        )}
+        {showFarmerQuickPickers && (
+          <View style={styles.kpiStrip} accessibilityLabel="Quick animal selectors">
+            <UiButton
+              variant="secondary"
+              icon="wallet-outline"
+              title={t(session.locale, "জামানত ও কোট বাছাই", "Quick Collateral")}
+              disabled={controlsDisabled}
+              onPress={() => setPickerMode("collateral")}
+            />
+            <UiButton
+              variant="secondary"
+              icon="document-text-outline"
+              title={t(session.locale, "মূল্যায়ন বাছাই", "Quick Valuation")}
+              disabled={controlsDisabled}
+              onPress={() => setPickerMode("valuation")}
+            />
+            <UiButton
+              variant="secondary"
+              icon="shield-checkmark-outline"
+              title={t(session.locale, "বীমা পশু বাছাই", "Quick Policy")}
+              disabled={controlsDisabled}
+              onPress={() => setPickerMode("policy")}
+            />
           </View>
         )}
         {view.profile && queueTabs.length > 0 && (
@@ -468,6 +518,16 @@ export default function FinanceScreen() {
         )}
       </ScrollView>
       <WorkspaceBottomNav area="finance" profile={view.profile} />
+      <FinanceSelectionModal
+        mode={pickerMode}
+        locale={session.locale}
+        onClose={() => setPickerMode(null)}
+        onRequestValuation={(animal) => void workspace.openValuationForAnimal(animal)}
+        onRequestQuote={(animal, valuationId, maxCapMinor) =>
+          void workspace.openQuoteForAnimal(animal, valuationId, maxCapMinor)
+        }
+        onApplyPolicy={(animal) => void workspace.openPolicyForAnimal(animal)}
+      />
     </View>
   );
 }
