@@ -116,14 +116,28 @@ function Find-PostgresBinDir {
 
 function Get-LanIPv4 {
   try {
+    # Prefer the interface carrying the active default gateway (home router Wi-Fi / Ethernet)
+    $defaultRoute = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue |
+      Sort-Object -Property RouteMetric, InterfaceMetric |
+      Select-Object -First 1
+    if ($defaultRoute) {
+      $gwIp = Get-NetIPAddress -InterfaceIndex $defaultRoute.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object {
+          $_.IPAddress -notlike '127.*' -and
+          $_.IPAddress -notlike '169.254.*' -and
+          $_.AddressState -eq 'Preferred'
+        } |
+        Select-Object -First 1 -ExpandProperty IPAddress
+      if ($gwIp) { return $gwIp }
+    }
     $candidates = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
       Where-Object {
         $_.IPAddress -notlike '127.*' -and
         $_.IPAddress -notlike '169.254.*' -and
-        $_.InterfaceAlias -notmatch 'Loopback|vEthernet|WSL|Docker|Tailscale' -and
+        $_.IPAddress -notlike '192.168.56.*' -and
+        $_.InterfaceAlias -notmatch 'Loopback|vEthernet|WSL|Docker|Tailscale|Local Area Connection\*' -and
         $_.AddressState -eq 'Preferred'
-      } |
-      Sort-Object -Property InterfaceMetric
+      }
     $primary = $candidates | Select-Object -First 1 -ExpandProperty IPAddress
     if ($primary) { return $primary }
   } catch { }
@@ -233,12 +247,21 @@ if (Test-PortListening 5432) {
   $pgExe = Join-Path $pgBin 'postgres.exe'
   Start-ServiceWindow 'Palito - PostgreSQL 18.7' $RepoRoot "& '$pgExe' -D '$pgData' -h 127.0.0.1 -p 5432"
 
-  $pgDeadline = (Get-Date).AddSeconds(25)
+  $pgDeadline = (Get-Date).AddSeconds(30)
   while (-not (Test-PortListening 5432)) {
     if ((Get-Date) -gt $pgDeadline) { throw 'PostgreSQL did not start on port 5432 in time.' }
     Start-Sleep -Milliseconds 500
   }
-  Write-Info 'PostgreSQL is listening on 127.0.0.1:5432.'
+  $pgIsReady = Join-Path $pgBin 'pg_isready.exe'
+  if (Test-Path $pgIsReady) {
+    $readyDeadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $readyDeadline) {
+      & $pgIsReady -h 127.0.0.1 -p 5432 -q
+      if ($LASTEXITCODE -eq 0) { break }
+      Start-Sleep -Milliseconds 500
+    }
+  }
+  Write-Info 'PostgreSQL is ready on 127.0.0.1:5432.'
 }
 
 # 5. Ensure palito_dev DB exists, roles are bootstrapped, and migrations are applied
@@ -249,8 +272,19 @@ const adminUrl = new URL(process.env.DATABASE_ADMIN_URL);
 const dbName = process.env.POSTGRES_DB;
 if (!dbName || !/^[a-zA-Z0-9_]+$/.test(dbName)) throw new Error('Invalid POSTGRES_DB');
 adminUrl.pathname = '/postgres';
-const client = new pg.Client({ connectionString: adminUrl.toString(), connectionTimeoutMillis: 3000 });
-await client.connect();
+let client;
+for (let attempt = 1; attempt <= 20; attempt++) {
+  client = new pg.Client({ connectionString: adminUrl.toString(), connectionTimeoutMillis: 3000 });
+  try {
+    await client.connect();
+    break;
+  } catch (err) {
+    await client.end().catch(() => {});
+    const retryable = err?.code === '57P03' || err?.code === 'ECONNREFUSED' || /starting up/i.test(String(err?.message));
+    if (!retryable || attempt === 20) throw err;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
 try {
   const res = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [dbName]);
   if (!res.rowCount) {
@@ -392,7 +426,7 @@ if ($LaunchMobile) {
     Write-Info 'Expo Metro is already listening on port 8081.'
   } else {
     Start-ServiceWindow 'Palito - Expo Mobile' (Join-Path $RepoRoot 'frontend\mobile') '$env:BROWSER = "none"; npx expo start --port 8081'
-    if (Wait-Http200 'http://127.0.0.1:8081/status' 35) {
+    if (Wait-Http200 'http://localhost:8081/status' 45) {
       Write-Info "Expo Metro is ready (exp://${lanIp}:8081)."
     } else {
       Write-Info 'Expo Metro launched in its own window (still warming up Metro bundler).'

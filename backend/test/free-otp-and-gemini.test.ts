@@ -49,7 +49,8 @@ test('Phase 2: RFC 6238 TOTP generation, anti-replay, URI, and AES-256-GCM secre
   assert.notEqual(encrypted, secret);
   assert.equal(decryptTotpSecret(pepper, encrypted), secret);
   // Tampered ciphertext must throw
-  assert.throws(() => decryptTotpSecret(pepper, `${encrypted.slice(0, -2)}00`));
+  const tampered = `${encrypted.slice(0, -1)}${encrypted.endsWith('0') ? '1' : '0'}`;
+  assert.throws(() => decryptTotpSecret(pepper, tampered));
 
   const now = 1_767_000_000_000;
   const step = Math.floor(now / 30_000);

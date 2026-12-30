@@ -1,13 +1,13 @@
 ======================================================================
   PALITO — LOCAL LIVE TESTING LOGIN INFO & OTP GUIDE (NO DEMO MODE)
-  (Local Firebase Auth Emulator + Local PostgreSQL 18.7 ONLY)
+  (Web :3000 + Mobile Expo :8081 + Backend :4000 + PostgreSQL 18.7)
 ======================================================================
 
 1. HOW TO START & STOP EVERYTHING
 ----------------------------------------------------------------------
-- Start all services : Double-click  start-palito.bat
+- Start Web + Mobile : Double-click  start-palito.bat
+- Start Web Only     : Run  start-palito.bat --no-mobile
 - Stop all services  : Double-click  stop-palito.bat
-- Start with Mobile  : Run  start-palito.bat --mobile
 
 
 2. IMPORTANT URLS
@@ -16,42 +16,45 @@
 - Staff Sign-In (Email + MFA)   : http://localhost:3000/identity/staff
 - Backend Health Ready          : http://127.0.0.1:4000/api/v1/health/ready
 - OpenAPI Docs JSON             : http://127.0.0.1:4000/api/openapi.json
+- Expo Mobile App               : Scan QR in "Palito - Expo Mobile" window
 
-WHERE TO WATCH FOR OTP / SMS VERIFICATION CODES:
-  Option A (Easiest — Open in a browser tab and refresh after clicking "Send code"):
-    http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes
+WHERE TO READ 6-DIGIT OTP CODES (LOCAL DEV MODE):
+  1) Free 6-Digit Email OTP (Farmer Email OTP & Staff Free Email MFA):
+     -> Printed directly in the "Palito - Backend API" terminal window:
+        [Palito Local Dev OTP] Email OTP for <email>: 123456
+     -> To send REAL emails to your Gmail/inbox instead of printing in
+        the console, set OTP_EMAIL_PROVIDER=smtp and your Gmail App
+        Password in backend/.env.
 
-  Option B (Console window):
-    Look at the "Palito - Firebase Auth Emulator" terminal window —
-    every 6-digit SMS code is printed directly in the logs there.
+  2) Firebase Phone SMS OTP (Farmer Phone SMS & Staff Firebase SMS MFA):
+     -> Browser URL (refresh after clicking "Send code"):
+        http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes
+     -> Or read the "Palito - Firebase Auth Emulator" terminal window.
 
 
-3. FARMER ACCOUNTS (Phone + SMS OTP)
+3. FARMER ACCOUNTS (SHARED BETWEEN WEB & MOBILE)
 ----------------------------------------------------------------------
-Sign in at: http://localhost:3000/identity
+Sign in at: http://localhost:3000/identity  (or Palito Mobile App)
 
-- Farmer 1 (Shapla Farm & animal "Shapla")
-    Phone : +8801700000101
+- Recommended (Works on BOTH Web & Expo Go Mobile):
+    Click "Email OTP" -> enter ANY email address (e.g. your email) ->
+    click "Send Email OTP" -> read the 6-digit code in the
+    "Palito - Backend API" window (or your real inbox if SMTP is set) ->
+    enter the code. Use the exact same email on both Web and Mobile!
 
-- Farmer 2 (Doyel Farm & animal "Doyel")
-    Phone : +8801700000102
-
-- Create a brand-new Farmer account:
-    Click "Create account" on http://localhost:3000/identity and use
-    any synthetic Bangladesh phone number (e.g. +8801700000199).
-
-Farmer Sign-In Steps:
-  1. Open http://localhost:3000/identity
-  2. Enter phone number (e.g. +8801700000101)
-  3. Check the SMS consent box and click "Send code"
-  4. Open 
-     and copy the 6-digit "code" for that phone number
-  5. Enter the 6-digit code and click "Verify"
+- Seeded Phone SMS Farmers (Firebase Auth Emulator):
+    Farmer 1 (Shapla Farm & animal "Shapla"): +8801700000101
+    Farmer 2 (Doyel Farm & animal "Doyel")  : +8801700000102
+    Steps:
+      1. Open http://localhost:3000/identity
+      2. Enter phone number (e.g. +8801700000101), check consent, click "Send code"
+      3. Open http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes
+      4. Copy the 6-digit "code" and click "Verify"
 
 
-4. STAFF ACCOUNTS (Email + Password + SMS MFA)
+4. STAFF ACCOUNTS (SHARED BETWEEN WEB & MOBILE)
 ----------------------------------------------------------------------
-Sign in at: http://localhost:3000/identity/staff
+Sign in at: http://localhost:3000/identity/staff  (or Mobile Staff MFA)
 
 Shared Local Staff Password (Emulator Only):
     PalitoLocalStaff#2026
@@ -66,7 +69,7 @@ Shared Local Staff Password (Emulator Only):
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000112
 
-- Bank Checker (Sample bank — Second reviewer for Maker-Checker Valuations)
+- Bank Checker (Sample bank — Second reviewer)
     Email     : bank2@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000115
@@ -76,48 +79,71 @@ Shared Local Staff Password (Emulator Only):
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000113
 
-- Insurer Checker (Sample insurer — Second reviewer for Maker-Checker Claims)
+- Insurer Checker (Sample insurer — Second reviewer)
     Email     : insurer2@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000116
 
-- Platform Administrator (Sample platform — Admin 1)
+- Platform Administrator 1
     Email     : admin@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000114
 
-- Platform Administrator 2 (Sample platform — Second Admin for Farmer Activations)
+- Platform Administrator 2
     Email     : admin2@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000117
 
-Staff Sign-In Steps:
-  1. Open http://localhost:3000/identity/staff
-  2. Enter the staff Email and Password (PalitoLocalStaff#2026) and click "Sign in"
-  3. FIRST TIME ONLY (MFA Enrollment):
-     - Enter the matching MFA Phone from the list above
-     - Click "Enroll SMS MFA"
-     - Read the 6-digit OTP from:
+Staff Sign-In Options:
+  Option A — Free Email / Authenticator MFA (Works on Web & Expo Go Mobile):
+    1. Click "Free Email / Authenticator MFA"
+    2. Enter Staff Email + PalitoLocalStaff#2026 -> click "Continue to Free MFA"
+    3. Choose "6-Digit Email OTP" (read code from "Palito - Backend API" window
+       or your real inbox if SMTP is configured) OR "Authenticator App (TOTP)"
+       (scan/enter key into Google Authenticator / Authy).
+    (Note: If a seeded staff account already enrolled Firebase SMS MFA earlier,
+     use Option B "SMS MFA (Firebase)" for that account.)
+
+  Option B — SMS MFA (Firebase Auth Emulator):
+    1. Click "SMS MFA (Firebase)"
+    2. Enter Staff Email + PalitoLocalStaff#2026 -> click "Sign in"
+    3. First time only: enter the matching MFA Phone above -> click "Enroll SMS MFA"
+    4. Read the 6-digit SMS code from:
        http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes
-     - Enter the code to finish MFA enrollment, then sign in again
-  4. NORMAL SIGN-IN (after MFA is enrolled):
-     - Enter Email + Password -> click "Sign in"
-     - Read the 6-digit MFA SMS code from the OTP URL above
-     - Enter the code -> click "Verify MFA code"
-     - Click "Open staff session"
+    5. Enter the code and complete sign-in.
 
 
-5. QUICK WORKSPACE LINKS (AFTER SIGNING IN)
+5. SWITCHING FROM LOCAL EMULATOR TO REAL EMAIL OTP / REAL FIREBASE
+----------------------------------------------------------------------
+- Real Free Gmail Email OTP (No Firebase needed for Farmers):
+    In backend/.env, set:
+      OTP_EMAIL_PROVIDER=smtp
+      SMTP_HOST=smtp.gmail.com
+      SMTP_PORT=465
+      SMTP_SECURE=true
+      SMTP_USER=yourgmail@gmail.com
+      SMTP_PASS=your-16-char-google-app-password
+      SMTP_FROM="Palito <yourgmail@gmail.com>"
+
+- Real Firebase Auth (Removes local Firebase Auth Emulator completely):
+    Create a free Firebase Spark project, enable Email/Password (and Phone
+    if desired), then update backend/.env (AUTH_MODE=firebase,
+    FIREBASE_PROJECT_ID=<your-project-id>) and
+    frontend/web/.env.development.local (NEXT_PUBLIC_AUTH_EMULATOR=false
+    plus your real NEXT_PUBLIC_FIREBASE_* keys).
+
+
+6. QUICK WORKSPACE LINKS (AFTER SIGNING IN)
 ----------------------------------------------------------------------
 - My Account Hub      : http://localhost:3000/identity
+- My Profile          : http://localhost:3000/profile
 - Farm & Care         : http://localhost:3000/care
 - Financial Services  : http://localhost:3000/finance
 - Inbox & Support     : http://localhost:3000/inbox
 - Admin Operations    : http://localhost:3000/operations
-- Identity Admin      : http://localhost:3000/identity/admin
 
 
-6. LOCAL SANDBOX IOT COLLAR PAIRING (CARE -> ANIMAL PASSPORT -> ANIMAL SENSOR)
+7. LOCAL SANDBOX IOT COLLAR PAIRING (CARE -> ANIMAL PASSPORT -> ANIMAL SENSOR)
 ----------------------------------------------------------------------
 - Device Serial      : PALITO-COLLAR-01
 - Device ID          : a0110000-0000-4000-8000-000000000090
