@@ -698,9 +698,9 @@ export default function CareScreen({
             />
           </View>
         )}
-        {(view.busy || view.notice) && (
+        {view.busy && (
           <Text accessibilityRole="alert" style={styles.alertBox}>
-            {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
+            অপেক্ষা করুন · Please wait…
           </Text>
         )}
         {!operations && view.profile?.features?.push && (
@@ -833,7 +833,7 @@ export default function CareScreen({
             paddingVertical: 10,
           }}
         >
-          <Text style={{ flex: 1, color: colors.surface, fontSize: 13, fontWeight: "600" }}>
+          <Text accessibilityRole="alert" style={{ flex: 1, color: colors.surface, fontSize: 13, fontWeight: "600" }}>
             {view.notice}
           </Text>
           <Pressable

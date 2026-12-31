@@ -448,9 +448,9 @@ export default function FinanceScreen() {
             }))}
           />
         )}
-        {(view.busy || !!view.notice) && (
+        {view.busy && (
           <Text accessibilityRole="alert" style={styles.statusBox}>
-            {view.busy ? "অপেক্ষা করুন · Please wait…" : view.notice}
+            অপেক্ষা করুন · Please wait…
           </Text>
         )}
         {view.evidence && (
@@ -531,7 +531,7 @@ export default function FinanceScreen() {
             paddingVertical: 10,
           }}
         >
-          <Text style={{ flex: 1, color: colors.surface, fontSize: 13, fontWeight: "600" }}>
+          <Text accessibilityRole="alert" style={{ flex: 1, color: colors.surface, fontSize: 13, fontWeight: "600" }}>
             {view.notice}
           </Text>
           <Pressable

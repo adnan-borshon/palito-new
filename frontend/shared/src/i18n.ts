@@ -484,15 +484,20 @@ function translateSegmentBn(seg: string): string {
   }
 
   // Compound labels with dynamic content
+  if (/^Account:\s*USER_WALLET:([a-z0-9-]+)$/i.test(out)) {
+    return out.replace(/^Account:\s*USER_WALLET:([a-z0-9-]+)$/i, (_, id) => `ওয়ালেট অ্যাকাউন্ট: #${id.slice(-8)}`);
+  }
   if (/^Account:\s*/i.test(out)) {
     out = out.replace(/^Account:\s*/i, "অ্যাকাউন্ট: ");
   }
-  if (/^Withdrawable:\s*No$/i.test(out)) return "উত্তোলনযোগ্য: না";
+  if (/^Withdrawable:\s*No$/i.test(out)) return "সমন্বিত লেজার অ্যাকাউন্ট";
   if (/^Withdrawable:\s*Yes$/i.test(out)) return "উত্তোলনযোগ্য: হ্যাঁ";
+  if (out === "CREDIT") return "জমা";
+  if (out === "DEBIT") return "ব্যয়";
   if (/^Recent ledger entries:\s*(\d+)$/i.test(out)) {
     return out.replace(
       /^Recent ledger entries:\s*(\d+)$/i,
-      (_, n) => `সাম্প্রতিক লেজার এন্ট্রি: ${toBanglaDigits(n)}`,
+      (_, n) => `সাম্প্রতিক লেনদেন: ${toBanglaDigits(n)}`,
     );
   }
   if (/^Payment intents:\s*(\d+)$/i.test(out)) {
@@ -502,7 +507,7 @@ function translateSegmentBn(seg: string): string {
     );
   }
   if (/^Sandbox ledger balance:\s*/i.test(out)) {
-    out = out.replace(/^Sandbox ledger balance:\s*/i, "স্যান্ডবক্স ব্যালেন্স: ");
+    out = out.replace(/^Sandbox ledger balance:\s*/i, "পালিতো ওয়ালেট ব্যালেন্স: ");
   }
   if (/^Farmer estimate \(non-authoritative\):\s*/i.test(out)) {
     out = out.replace(
@@ -549,23 +554,8 @@ function translateSegmentBn(seg: string): string {
   if (/^Estimated value:\s*/i.test(out)) {
     out = out.replace(/^Estimated value:\s*/i, "আনুমানিক বাজারমূল্য: ");
   }
-  if (/^Sandbox ledger balance:\s*/i.test(out)) {
-    out = out.replace(/^Sandbox ledger balance:\s*/i, "পালিতো ওয়ালেট ব্যালেন্স: ");
-  }
-  if (/^Account:\s*USER_WALLET:/i.test(out)) {
-    out = out.replace(/^Account:\s*USER_WALLET:([a-z0-9-]+)/i, (_, id) => `ওয়ালেট অ্যাকাউন্ট: #${id.slice(-8)}`);
-  }
-  if (/^Withdrawable:\s*No$/i.test(out)) {
-    return "সমন্বিত লেজার অ্যাকাউন্ট";
-  }
   if (/^Provider:\s*SANDBOX_SIMULATOR$/i.test(out)) {
     return "মাধ্যম: ডিজিটাল পেমেন্ট গেটওয়ে";
-  }
-  if (/^Recent ledger entries:\s*(\d+)$/i.test(out)) {
-    return out.replace(/^Recent ledger entries:\s*(\d+)$/i, (_, n) => `সাম্প্রতিক লেনদেন: ${toBanglaDigits(n)}`);
-  }
-  if (/^Payment intents:\s*(\d+)$/i.test(out)) {
-    return out.replace(/^Payment intents:\s*(\d+)$/i, (_, n) => `পেমেন্ট অনুরোধ: ${toBanglaDigits(n)}`);
   }
   if (/^(\d+)\s*yr\s*(\d+)\s*mo$/i.test(out)) {
     return out.replace(/^(\d+)\s*yr\s*(\d+)\s*mo$/i, (_, y, m) => `${toBanglaDigits(y)} বছর ${toBanglaDigits(m)} মাস`);
