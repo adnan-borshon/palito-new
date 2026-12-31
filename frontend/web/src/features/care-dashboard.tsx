@@ -80,7 +80,22 @@ const transport: CareTransport = async <T,>(path: string, request = {}) => {
     body:
       r?.raw ?? (r?.body === undefined ? undefined : JSON.stringify(r.body)),
   });
-  if (!response.ok) throw new CareFailure(response.status);
+  if (!response.ok) {
+    let detail: string | undefined;
+    try {
+      const payload = (await response.json()) as {
+        error?: { message?: string };
+        message?: string | string[];
+      } | null;
+      const rawMsg =
+        payload?.error?.message ??
+        (Array.isArray(payload?.message) ? payload.message[0] : payload?.message);
+      if (typeof rawMsg === 'string' && rawMsg.trim()) detail = rawMsg.trim();
+    } catch {
+      // Ignore non-JSON bodies
+    }
+    throw new CareFailure(response.status, detail);
+  }
   return (
     r?.binary ? await response.arrayBuffer() : await response.json()
   ) as T;
@@ -97,6 +112,7 @@ export function CareDashboard({
 }) {
   const session = useWorkspaceSession();
   const [view, setView] = useState<CareView>(() => careInitialView(inboxOnly));
+  const [dismissedNotice, setDismissedNotice] = useState('');
   const [workspace] = useState(
     () =>
       new (operations ? AdminWorkspace : CareWorkspace)(
@@ -1118,6 +1134,28 @@ export function CareDashboard({
             void workspace.act(() => workspace.openVetAdvisories());
           }}
         />
+      )}
+
+      {/* Floating viewport toast so scrolled actions (like Start Consultation) always give immediate feedback */}
+      {!view.busy && !!view.notice && view.notice !== dismissedNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-40 flex max-w-md items-start gap-3 rounded-[14px] border border-[#15803D]/25 bg-[#0A401E] px-4 py-3 text-sm font-medium text-white shadow-lg"
+        >
+          <WebIcon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-[#86EFAC]" />
+          <span className="min-w-0 flex-1 break-words">
+            {localizeText(view.notice, locale)}
+          </span>
+          <button
+            type="button"
+            aria-label={t(locale, 'বার্তা বন্ধ করুন', 'Dismiss notification')}
+            onClick={() => setDismissedNotice(view.notice)}
+            className="shrink-0 rounded-md p-1 text-white/75 hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <WebIcon name="close" className="h-4 w-4" />
+          </button>
+        </div>
       )}
     </WorkspaceLayout>
   );

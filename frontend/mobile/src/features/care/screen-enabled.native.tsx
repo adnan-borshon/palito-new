@@ -387,6 +387,7 @@ export default function CareScreen({
   const [view, setView] = useState<CareView>(() => careInitialView(inboxOnly));
   const [showMoreTools, setShowMoreTools] = useState(false);
   const [urgentModalOpen, setUrgentModalOpen] = useState(false);
+  const [dismissedNotice, setDismissedNotice] = useState("");
   const scroll = useRef<ScrollViewInstance>(null);
   const [workspace] = useState(
     () =>
@@ -819,6 +820,32 @@ export default function CareScreen({
           </Suspense>
         )}
       </ScrollView>
+      {!view.busy && !!view.notice && view.notice !== dismissedNotice && (
+        <View
+          accessibilityLiveRegion="polite"
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            backgroundColor: colors.brandDeep,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+          }}
+        >
+          <Text style={{ flex: 1, color: colors.surface, fontSize: 13, fontWeight: "600" }}>
+            {view.notice}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss notice"
+            onPress={() => setDismissedNotice(view.notice)}
+            style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+          >
+            <Text style={{ color: "#D8E9DE", fontWeight: "700", fontSize: 14 }}>✕</Text>
+          </Pressable>
+        </View>
+      )}
       <WorkspaceBottomNav area={area} profile={view.profile} />
       <UrgentVisitModal
         visible={urgentModalOpen}

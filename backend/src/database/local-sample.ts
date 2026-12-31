@@ -10,18 +10,48 @@ const sampleId = (number: number) => `a0110000-0000-4000-8000-${String(number).p
 const sha256Hex = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex');
 
 const farmers = [
-  { id: sampleId(1), uid: 'palito-local-farmer', displayName: 'স্থানীয় নমুনা খামারি · Sample farmer', phoneNumber: '+8801700000101', farm: 'Shapla Farm', animal: 'Shapla' },
-  { id: sampleId(2), uid: 'palito-local-other-farmer', displayName: 'Sample farmer 2', phoneNumber: '+8801700000102', farm: 'Doyel Farm', animal: 'Doyel' },
+  {
+    id: sampleId(1),
+    uid: 'palito-local-farmer',
+    displayName: 'মো. করিম উদ্দিন',
+    phoneNumber: '+8801700000101',
+    farm: 'শাপলা ডেইরি খামার · Shapla Dairy Farm',
+    district: 'Dhaka',
+    address: 'House 14, Dairy Farm Road, Savar, Dhaka',
+    areaAcres: '2.500',
+    animal: 'Shapla',
+    tag: 'DH-2401',
+    breed: 'Holstein Friesian Cross',
+    birthDate: '2022-03-15',
+    weightKg: '345.000',
+    estimateMinor: 12500000n,
+  },
+  {
+    id: sampleId(2),
+    uid: 'palito-local-other-farmer',
+    displayName: 'আব্দুল মালেক',
+    phoneNumber: '+8801700000102',
+    farm: 'দোয়েল এগ্রো ফার্ম · Doyel Agro Farm',
+    district: 'Gazipur',
+    address: 'Board Bazar, Sadar, Gazipur',
+    areaAcres: '1.800',
+    animal: 'Doyel',
+    tag: 'GZ-2402',
+    breed: 'Sahiwal Cross',
+    birthDate: '2022-08-10',
+    weightKg: '295.000',
+    estimateMinor: 9800000n,
+  },
 ];
 
 const staff = [
-  { userId: sampleId(10), orgId: sampleId(20), uid: 'palito-local-vet', displayName: 'Sample veterinarian', email: 'vet@palito.example', role: 'VET', kind: 'CLINIC', organization: 'Sample clinic' },
-  { userId: sampleId(11), orgId: sampleId(21), uid: 'palito-local-bank', displayName: 'Sample bank officer', email: 'bank@palito.example', role: 'BANK_STAFF', kind: 'BANK', organization: 'Sample bank' },
-  { userId: sampleId(12), orgId: sampleId(22), uid: 'palito-local-insurer', displayName: 'Sample insurer', email: 'insurer@palito.example', role: 'INSURER_STAFF', kind: 'INSURER', organization: 'Sample insurer' },
-  { userId: sampleId(13), orgId: sampleId(23), uid: 'palito-local-admin', displayName: 'Sample administrator', email: 'admin@palito.example', role: 'ADMIN', kind: 'PLATFORM', organization: 'Sample platform' },
-  { userId: sampleId(14), orgId: sampleId(21), uid: 'palito-local-bank-2', displayName: 'Sample bank checker', email: 'bank2@palito.example', role: 'BANK_STAFF', kind: 'BANK', organization: 'Sample bank' },
-  { userId: sampleId(15), orgId: sampleId(22), uid: 'palito-local-insurer-2', displayName: 'Sample insurer checker', email: 'insurer2@palito.example', role: 'INSURER_STAFF', kind: 'INSURER', organization: 'Sample insurer' },
-  { userId: sampleId(16), orgId: sampleId(23), uid: 'palito-local-admin-2', displayName: 'Sample administrator 2', email: 'admin2@palito.example', role: 'ADMIN', kind: 'PLATFORM', organization: 'Sample platform' },
+  { userId: sampleId(10), orgId: sampleId(20), uid: 'palito-local-vet', displayName: 'ডা. রাইসা রহমান', email: 'vet@palito.example', role: 'VET', kind: 'CLINIC', organization: 'Palito Vet Clinic, Savar' },
+  { userId: sampleId(11), orgId: sampleId(21), uid: 'palito-local-bank', displayName: 'তানভীর আহমেদ', email: 'bank@palito.example', role: 'BANK_STAFF', kind: 'BANK', organization: 'Krishi Unnayan Bank Ltd.' },
+  { userId: sampleId(12), orgId: sampleId(22), uid: 'palito-local-insurer', displayName: 'মাহমুদুল হাসান', email: 'insurer@palito.example', role: 'INSURER_STAFF', kind: 'INSURER', organization: 'Sabuj Livestock Insurance' },
+  { userId: sampleId(13), orgId: sampleId(23), uid: 'palito-local-admin', displayName: 'রাফিউজ্জামান চৌধুরী', email: 'admin@palito.example', role: 'ADMIN', kind: 'PLATFORM', organization: 'Palito Operations' },
+  { userId: sampleId(14), orgId: sampleId(21), uid: 'palito-local-bank-2', displayName: 'নুসরাত জাহান', email: 'bank2@palito.example', role: 'BANK_STAFF', kind: 'BANK', organization: 'Krishi Unnayan Bank Ltd.' },
+  { userId: sampleId(15), orgId: sampleId(22), uid: 'palito-local-insurer-2', displayName: 'ফারজানা আক্তার', email: 'insurer2@palito.example', role: 'INSURER_STAFF', kind: 'INSURER', organization: 'Sabuj Livestock Insurance' },
+  { userId: sampleId(16), orgId: sampleId(23), uid: 'palito-local-admin-2', displayName: 'তাসনিম ইসলাম', email: 'admin2@palito.example', role: 'ADMIN', kind: 'PLATFORM', organization: 'Palito Operations' },
 ] as const;
 
 const sampleContent = [
@@ -97,6 +127,9 @@ async function ensureAuthUser(auth: Auth, expected: CreateRequest & { uid: strin
   let user: UserRecord;
   try {
     user = await auth.getUser(expected.uid);
+    if (expected.displayName && user.displayName !== expected.displayName) {
+      user = await auth.updateUser(expected.uid, { displayName: expected.displayName });
+    }
   } catch (error) {
     if ((error as { code?: string }).code !== 'auth/user-not-found') throw error;
     try {
@@ -138,27 +171,33 @@ export async function seedLocalSample(prisma: PrismaClient) {
         const user = await tx.user.upsert({
           where: { id: farmer.id },
           create: { id: farmer.id, firebaseUid: farmer.uid, displayName: farmer.displayName, phoneE164: farmer.phoneNumber, status: 'ACTIVE' },
-          update: {},
+          update: { displayName: farmer.displayName },
         });
         if (user.firebaseUid !== farmer.uid || user.phoneE164 !== farmer.phoneNumber) throw new Error('Local sample farmer identity collision');
         const farm = await tx.farm.upsert({
           where: { id: farmId },
-          create: { id: farmId, ownerId: user.id, name: farmer.farm, district: 'Sample district', address: 'Local example only', areaAcres: '2.000' },
-          update: {},
+          create: { id: farmId, ownerId: user.id, name: farmer.farm, district: farmer.district, address: farmer.address, areaAcres: farmer.areaAcres },
+          update: { name: farmer.farm, district: farmer.district, address: farmer.address, areaAcres: farmer.areaAcres },
         });
         if (farm.ownerId !== user.id) throw new Error('Local sample farm ownership mismatch');
         const animal = await tx.animal.upsert({
           where: { id: animalId },
           create: {
-            id: animalId, farmId, ownerId: user.id, tag: `LOCAL-${index + 1}`, name: farmer.animal,
-            species: 'cattle', breed: 'Local', sex: 'female', birthDate: dateOnly('2022-01-01'),
-            weightKg: '320.000', estimateMinor: 9000000n,
+            id: animalId, farmId, ownerId: user.id, tag: farmer.tag, name: farmer.animal,
+            species: 'cattle', breed: farmer.breed, sex: 'female', birthDate: dateOnly(farmer.birthDate),
+            weightKg: farmer.weightKg, estimateMinor: farmer.estimateMinor,
           },
-          update: {},
+          update: {
+            tag: farmer.tag,
+            breed: farmer.breed,
+            birthDate: dateOnly(farmer.birthDate),
+            weightKg: farmer.weightKg,
+            estimateMinor: farmer.estimateMinor,
+          },
         });
         if (animal.ownerId !== user.id || animal.farmId !== farmId) throw new Error('Local sample animal ownership mismatch');
         await tx.ownershipHistory.createMany({
-          data: [{ id: sampleId(50 + index), animalId, toOwnerId: user.id, reason: 'Initial local sample registration' }],
+          data: [{ id: sampleId(50 + index), animalId, toOwnerId: user.id, reason: 'Initial farm herd registration' }],
           skipDuplicates: true,
         });
       }
@@ -167,13 +206,13 @@ export async function seedLocalSample(prisma: PrismaClient) {
         const user = await tx.user.upsert({
           where: { id: account.userId },
           create: { id: account.userId, firebaseUid: account.uid, displayName: account.displayName, emailNormalized: account.email, status: 'ACTIVE' },
-          update: {},
+          update: { displayName: account.displayName },
         });
         if (user.firebaseUid !== account.uid || user.emailNormalized !== account.email) throw new Error('Local sample staff identity collision');
         await tx.organization.upsert({
           where: { id: account.orgId },
           create: { id: account.orgId, kind: account.kind, name: account.organization, status: 'ACTIVE' },
-          update: {},
+          update: { name: account.organization },
         });
         await tx.membership.createMany({
           data: [{ organizationId: account.orgId, organizationKind: account.kind, userId: account.userId, role: account.role, status: 'ACTIVE' }],
@@ -181,24 +220,150 @@ export async function seedLocalSample(prisma: PrismaClient) {
         });
       }
 
-      await tx.vetCredential.createMany({
-        data: [{ userId: sampleId(10), registrationNumber: 'PALITO-LOCAL-VET', status: 'VERIFIED', reviewedById: sampleId(13), reviewedAt: new Date() }],
-        skipDuplicates: true,
+      await tx.vetCredential.upsert({
+        where: { userId: sampleId(10) },
+        create: { userId: sampleId(10), registrationNumber: 'BVC-2024-4821', status: 'VERIFIED', reviewedById: sampleId(13), reviewedAt: new Date() },
+        update: { registrationNumber: 'BVC-2024-4821' },
       });
 
       await tx.vetProfile.upsert({
         where: { vetId: sampleId(10) },
         create: {
           vetId: sampleId(10),
-          district: 'Sample district',
-          species: ['cattle', 'goat'],
-          bio: 'Dairy and large ruminant veterinary practice serving local farms.',
+          district: 'Dhaka',
+          species: ['cattle', 'goat', 'buffalo'],
+          bio: 'DVM (BAU) · Dairy cattle reproduction, preventive vaccination, and clinical care across Savar & Dhaka.',
         },
-        update: {},
+        update: {
+          district: 'Dhaka',
+          species: ['cattle', 'goat', 'buffalo'],
+          bio: 'DVM (BAU) · Dairy cattle reproduction, preventive vaccination, and clinical care across Savar & Dhaka.',
+        },
       });
 
-      // Ensure local sample veterinarian has open urgent & scheduled 30-min slots
+      // Seed authentic baseline health passport records (FMD & Anthrax vaccines + routine vet checkup)
       const now = Date.now();
+      const ninetyDaysAgo = new Date(now - 90 * 86400_000);
+      const thirtyDaysAgo = new Date(now - 30 * 86400_000);
+      const ninetyDaysAhead = new Date(now + 90 * 86400_000);
+      const sixMonthsAhead = new Date(now + 180 * 86400_000);
+
+      for (const [index, farmer] of farmers.entries()) {
+        const animalId = sampleId(40 + index);
+        const fmdRecordId = sampleId(110 + index * 10);
+        const anthraxRecordId = sampleId(111 + index * 10);
+        const checkupRecordId = sampleId(112 + index * 10);
+
+        await tx.healthRecord.upsert({
+          where: { id: fmdRecordId },
+          create: {
+            id: fmdRecordId,
+            animalId,
+            authorId: sampleId(10),
+            vetId: sampleId(10),
+            source: 'VET',
+            kind: 'vaccination',
+            note: 'FMD (খুরারোগ) trivalent vaccine administered subcutaneously. No adverse reaction observed; booster scheduled in 6 months.',
+            signedAt: ninetyDaysAgo,
+            createdAt: ninetyDaysAgo,
+          },
+          update: {},
+        });
+        await tx.vaccineEntry.upsert({
+          where: { recordId: fmdRecordId },
+          create: {
+            recordId: fmdRecordId,
+            animalId,
+            vaccine: 'FMD (খুরারোগ)',
+            administeredOn: ninetyDaysAgo,
+            nextDue: ninetyDaysAhead,
+          },
+          update: {},
+        });
+
+        await tx.healthRecord.upsert({
+          where: { id: anthraxRecordId },
+          create: {
+            id: anthraxRecordId,
+            animalId,
+            authorId: sampleId(10),
+            vetId: sampleId(10),
+            source: 'VET',
+            kind: 'vaccination',
+            note: 'Anthrax (তড়কা) preventive annual vaccination completed. Animal temperature 101.4°F, normal appetite.',
+            signedAt: thirtyDaysAgo,
+            createdAt: thirtyDaysAgo,
+          },
+          update: {},
+        });
+        await tx.vaccineEntry.upsert({
+          where: { recordId: anthraxRecordId },
+          create: {
+            recordId: anthraxRecordId,
+            animalId,
+            vaccine: 'Anthrax (তড়কা)',
+            administeredOn: thirtyDaysAgo,
+            nextDue: sixMonthsAhead,
+          },
+          update: {},
+        });
+
+        await tx.healthRecord.upsert({
+          where: { id: checkupRecordId },
+          create: {
+            id: checkupRecordId,
+            animalId,
+            authorId: sampleId(10),
+            vetId: sampleId(10),
+            source: 'VET',
+            kind: 'checkup',
+            note: `Routine dairy health assessment for ${farmer.animal} (${farmer.tag}): BCS 3.5/5, clear mucous membranes, normal rumination, deworming up to date. Fit for dairy production and institutional valuation.`,
+            signedAt: thirtyDaysAgo,
+            createdAt: thirtyDaysAgo,
+          },
+          update: {},
+        });
+      }
+
+      // Seed balanced opening wallet balance (৳15,000.00) for Farmer 1 so Wallet & Repayments work out of the box
+      const existingOpeningTx = await tx.ledgerTransaction.findUnique({
+        where: { idempotencyKey: 'palito-local-opening-wallet-farmer-1' },
+      });
+      if (!existingOpeningTx) {
+        let clearing = await tx.ledgerAccount.findFirst({
+          where: { accountKind: 'PROVIDER_CLEARING', ownerUserId: null, organizationId: null, currency: 'BDT' },
+        });
+        if (!clearing) {
+          clearing = await tx.ledgerAccount.create({
+            data: { accountKind: 'PROVIDER_CLEARING', ownerUserId: null, organizationId: null, currency: 'BDT' },
+          });
+        }
+        let walletAcc = await tx.ledgerAccount.findFirst({
+          where: { accountKind: 'USER_WALLET', ownerUserId: sampleId(1), organizationId: null, currency: 'BDT' },
+        });
+        if (!walletAcc) {
+          walletAcc = await tx.ledgerAccount.create({
+            data: { accountKind: 'USER_WALLET', ownerUserId: sampleId(1), organizationId: null, currency: 'BDT' },
+          });
+        }
+        const openingTx = await tx.ledgerTransaction.create({
+          data: {
+            idempotencyKey: 'palito-local-opening-wallet-farmer-1',
+            referenceKind: 'SANDBOX_TOPUP',
+            referenceId: sampleId(1),
+            currency: 'BDT',
+            description: 'Opening Palito Wallet balance (BDT 15,000.00)',
+          },
+        });
+        await tx.ledgerEntry.createMany({
+          data: [
+            { transactionId: openingTx.id, accountId: clearing.id, direction: 'DEBIT', amountMinor: 1500000n, currency: 'BDT' },
+            { transactionId: openingTx.id, accountId: walletAcc.id, direction: 'CREDIT', amountMinor: 1500000n, currency: 'BDT' },
+          ],
+        });
+      }
+
+      // Ensure veterinarian has open urgent & scheduled 30-min slots
       const openUpcoming = await tx.vetSlot.count({
         where: { vetId: sampleId(10), status: 'OPEN', startsAt: { gt: new Date(now + 2 * 60_000) } },
       });
@@ -264,7 +429,7 @@ export async function seedLocalSample(prisma: PrismaClient) {
         });
       }
 
-      // Sandbox IoT Collar ready for local pairing in Care -> Passport -> Animal sensor
+      // IoT Collar ready for pairing in Care -> Passport -> Animal sensor
       await tx.device.upsert({
         where: { serialNumber: 'PALITO-COLLAR-01' },
         create: {
@@ -272,7 +437,7 @@ export async function seedLocalSample(prisma: PrismaClient) {
           serialNumber: 'PALITO-COLLAR-01',
           secretHash: sha256Hex(LOCAL_SAMPLE_COLLAR_SECRET),
           telemetryProtocol: 'sandbox',
-          firmwareVersion: 'iot-sandbox-v1',
+          firmwareVersion: 'iot-v1',
           status: 'ACTIVE',
         },
         update: {},

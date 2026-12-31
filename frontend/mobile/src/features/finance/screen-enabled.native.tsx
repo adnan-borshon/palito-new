@@ -285,6 +285,7 @@ export default function FinanceScreen() {
   const scroll = useRef<ScrollViewInstance>(null);
   const [view, setView] = useState<FinanceView>(financeInitialView);
   const [pickerMode, setPickerMode] = useState<MobileFinancePickerMode | null>(null);
+  const [dismissedNotice, setDismissedNotice] = useState("");
   const [workspace] = useState(
     () => new FinanceWorkspace(mobileCareTransport, randomUUID, (v) => setView(v)),
   );
@@ -384,11 +385,6 @@ export default function FinanceScreen() {
             run: () => void workspace.refresh(),
           }}
         />
-        {view.disclosure ? (
-          <View style={styles.disclosure}>
-            <Text style={styles.text}>{view.disclosure}</Text>
-          </View>
-        ) : null}
         {view.paused && (
           <Text accessibilityRole="alert" style={styles.statusBox}>
             {SYNC_PAUSED}
@@ -516,7 +512,38 @@ export default function FinanceScreen() {
             <VoicePanel view={view} operations />
           </Suspense>
         )}
+        {view.disclosure ? (
+          <Text style={{ fontSize: 12, color: colors.muted, paddingTop: 4 }}>
+            {view.disclosure}
+          </Text>
+        ) : null}
       </ScrollView>
+      {!view.busy && !!view.notice && view.notice !== dismissedNotice && (
+        <View
+          accessibilityLiveRegion="polite"
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            backgroundColor: colors.brandDeep,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+          }}
+        >
+          <Text style={{ flex: 1, color: colors.surface, fontSize: 13, fontWeight: "600" }}>
+            {view.notice}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss notice"
+            onPress={() => setDismissedNotice(view.notice)}
+            style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+          >
+            <Text style={{ color: "#D8E9DE", fontWeight: "700", fontSize: 14 }}>✕</Text>
+          </Pressable>
+        </View>
+      )}
       <WorkspaceBottomNav area="finance" profile={view.profile} />
       <FinanceSelectionModal
         mode={pickerMode}

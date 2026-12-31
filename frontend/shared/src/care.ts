@@ -1,5 +1,6 @@
 import { WorkspaceSync } from "./workspace-sync.ts";
 import { asciiDigits } from "./farmer-auth.ts";
+import { formatDisplayBdt } from "./workspace-presentation.ts";
 export { WorkspaceSync, WORKSPACE_SYNC_MS, SYNC_PAUSED } from "./workspace-sync.ts";
 
 /** Real API projections. This module never imports or serializes DemoState. */
@@ -244,19 +245,21 @@ export type CareTransport = <T>(
 ) => Promise<T>;
 export class CareFailure extends Error {
   readonly status: number;
-  constructor(status: number) {
+  constructor(status: number, detail?: string) {
     super(
-      status === 409
-        ? "তথ্য বদলেছে · Details changed. Refresh and try again."
-        : status === 503
-          ? "সেবা সাময়িকভাবে বন্ধ · This service is unavailable or not enabled in this environment."
-          : status === 400
-            ? "তথ্য পরীক্ষা করুন · Check the form values."
-            : status === 429
-              ? "একটু অপেক্ষা করুন · Too many requests. Try again shortly."
-              : status >= 500
-                ? "সার্ভারে সমস্যা · The server could not load your records. Try again."
-                : "সেশন বা অনুমতি যাচাই করুন · Check sign-in and access.",
+      detail && detail.trim() && detail.trim().toLowerCase() !== "conflict"
+        ? detail.trim()
+        : status === 409
+          ? "তথ্য বদলেছে · Details changed. Refresh and try again."
+          : status === 503
+            ? "সেবা সাময়িকভাবে বন্ধ · This service is unavailable or not enabled in this environment."
+            : status === 400
+              ? "তথ্য পরীক্ষা করুন · Check the form values."
+              : status === 429
+                ? "একটু অপেক্ষা করুন · Too many requests. Try again shortly."
+                : status >= 500
+                  ? "সার্ভারে সমস্যা · The server could not load your records. Try again."
+                  : "সেশন বা অনুমতি যাচাই করুন · Check sign-in and access.",
     );
     this.status = status;
   }
@@ -1232,10 +1235,23 @@ export class CareWorkspace {
         {
           id,
           group: "পাসপোর্ট সারাংশ · Passport summary",
-          title: passport.animal.tag,
+          title: `${passport.animal.name} · ${passport.animal.tag}`,
           lines: [
-            `${owner.species} · ${owner.breed}`,
-            `Born ${owner.birthDate.slice(0, 10)} · ${owner.weightKg} kg`,
+            `${owner.species} · ${owner.breed} · ${owner.sex} · ${owner.status}`,
+            `Born ${owner.birthDate.slice(0, 10)} · ${(() => {
+              const months = Math.max(
+                0,
+                Math.floor(
+                  (Date.now() - Date.parse(owner.birthDate)) / (30.4375 * 86400000),
+                ),
+              );
+              const yrs = Math.floor(months / 12);
+              const rem = months % 12;
+              return yrs > 0 ? `${yrs} yr ${rem} mo` : `${rem} mo`;
+            })()} · ${owner.weightKg} kg`,
+            ...(owner.estimateMinor
+              ? [`Estimated value: ${formatDisplayBdt(owner.estimateMinor, { comma: true })}`]
+              : []),
             `${passport.farm.name} · ${passport.farm.district}`,
             passport.farm.address,
             ...(passport.calf
@@ -1915,6 +1931,10 @@ export class CareWorkspace {
                   row.version,
                 );
                 await this.home();
+                this.emit({
+                  notice:
+                    "চিকিৎসা শুরু হয়েছে — এখন টিকা রেকর্ড বা প্রেসক্রিপশন স্বাক্ষর করুন · Consultation started — record vaccination or sign prescription.",
+                });
               }),
             ]
           : []),

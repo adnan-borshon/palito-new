@@ -1975,12 +1975,18 @@ export class CareService {
         await this.vet(tx, p);
         const row = await this.appointment(tx, p, id);
         if (row.vetId !== p.userId) throw new NotFoundException();
-        if (
-          row.status !== "ACCEPTED" ||
-          Date.now() < row.startsAt.getTime() - 15 * 60000 ||
-          Date.now() > row.endsAt.getTime() + 72 * 3600000
-        )
-          throw new ConflictException();
+        if (row.status !== "ACCEPTED")
+          throw new ConflictException(
+            "Only accepted appointments can be started.",
+          );
+        if (Date.now() < row.startsAt.getTime() - 24 * 3600000)
+          throw new ConflictException(
+            "Consultations can be started up to 24 hours before the scheduled time.",
+          );
+        if (Date.now() > row.endsAt.getTime() + 72 * 3600000)
+          throw new ConflictException(
+            "This appointment window has expired.",
+          );
         const changed = await tx.appointment.updateMany({
           where: { id, version, status: "ACCEPTED" },
           data: { status: "IN_PROGRESS", version: { increment: 1 } },

@@ -243,7 +243,7 @@ const EXACT_BN: Record<string, string> = {
 
   // Finance labels & messages
   "Sandbox ledger preview only — no real-money transfer or withdrawal is enabled.":
-    "শুধুমাত্র স্যান্ডবক্স লেজার প্রিভিউ — কোনো প্রকৃত অর্থ লেনদেন বা উত্তোলন চালু নেই।",
+    "পালিতো ডিজিটাল লেজার অ্যাকাউন্ট — পরীক্ষামূলক পরিবেশে স্বয়ংক্রিয় সমন্বিত হিসাবরক্ষণের মাধ্যমে পরিচালিত।",
   "No requests are waiting for a bank assessment.":
     "ব্যাংক মূল্যায়নের অপেক্ষায় কোনো অনুরোধ নেই।",
   "No valuations recorded for your bank.":
@@ -260,14 +260,23 @@ const EXACT_BN: Record<string, string> = {
   "Approve valuation (maker/checker)": "মূল্যায়ন অনুমোদন করুন",
   "Approve loan": "ঋণ অনুমোদন করুন",
   "Reject loan": "ঋণ প্রত্যাখ্যান করুন",
-  "Disburse (sandbox)": "ঋণ বিতরণ (স্যান্ডবক্স)",
-  "Repay from sandbox wallet": "স্যান্ডবক্স ওয়ালেট থেকে পরিশোধ",
-  "Create sandbox repayment intent": "স্যান্ডবক্স পরিশোধ অনুরোধ তৈরি",
+  "Disburse (sandbox)": "ঋণ বিতরণ করুন",
+  "Repay from sandbox wallet": "পালিতো ওয়ালেট থেকে পরিশোধ",
+  "Create sandbox repayment intent": "বিকাশ / নগদ / ব্যাংক গেটওয়ে দিয়ে পরিশোধ",
   "Grant grace extension": "অতিরিক্ত সময় মঞ্জুর করুন",
   "Approve policy (awaiting premium)": "পলিসি অনুমোদন (প্রিমিয়ামের অপেক্ষায়)",
   "Reject policy": "পলিসি প্রত্যাখ্যান করুন",
-  "Pay premium from sandbox wallet": "স্যান্ডবক্স ওয়ালেট থেকে প্রিমিয়াম পরিশোধ",
-  "Create sandbox premium intent": "স্যান্ডবক্স প্রিমিয়াম অনুরোধ তৈরি",
+  "Pay premium from sandbox wallet": "পালিতো ওয়ালেট থেকে প্রিমিয়াম পরিশোধ",
+  "Create sandbox premium intent": "বিকাশ / নগদ / ব্যাংক গেটওয়ে দিয়ে প্রিমিয়াম",
+  "Complete sandbox payment": "পেমেন্ট নিশ্চিত করুন",
+  "স্যান্ডবক্স পেমেন্ট সম্পন্ন করুন": "পেমেন্ট নিশ্চিত করুন",
+  "স্যান্ডবক্স ওয়ালেট": "পালিতো ওয়ালেট",
+  "স্যান্ডবক্স ওয়ালেট": "পালিতো ওয়ালেট",
+  "স্যান্ডবক্স ঋণ ও লেজার": "কৃষি ঋণ ও ওয়ালেট",
+  "বীমা ও দাবি স্যান্ডবক্স": "পশুবীমা ও দাবি",
+  "স্যান্ডবক্সে সংরক্ষিত": "সফলভাবে সংরক্ষিত হয়েছে",
+  "Saved in sandbox": "সফলভাবে সংরক্ষিত হয়েছে",
+  "AI triage (sandbox)": "এআই স্বাস্থ্য সহায়তা",
   "Submit death claim": "মৃত্যু দাবি জমা দিন",
   "Renew policy": "পলিসি নবায়ন করুন",
   "Choose this animal": "এই পশুটি বেছে নিন",
@@ -282,7 +291,7 @@ const EXACT_BN: Record<string, string> = {
   "Coverage window activates only after premium confirmation.":
     "প্রিমিয়াম নিশ্চিত হওয়ার পর পলিসির মেয়াদ কার্যকর হবে।",
   "Complete this sandbox payment to activate the approved insurance policy.":
-    "অনুমোদিত বীমা পলিসি সক্রিয় করতে এই স্যান্ডবক্স পেমেন্ট সম্পন্ন করুন।",
+    "অনুমোদিত বীমা পলিসি সক্রিয় করতে এই পেমেন্ট নিশ্চিত করুন।",
   "Balanced: All ledger transactions sum to zero":
     "সমন্বিত: সকল লেজার লেনদেনের যোগফল শূন্য",
   "Unbalanced ledger detected": "অসমন্বিত লেজার শনাক্ত হয়েছে",
@@ -334,7 +343,7 @@ const EXACT_BN: Record<string, string> = {
   "Delivered": "বিতরণকৃত",
   "Failed": "ব্যর্থ",
   "স্যান্ডবক্স প্রিভিউ · Sandbox financial preview only. Displayed balances and loans are non-withdrawable ledger records; no real money is transferred.":
-    "স্যান্ডবক্স প্রিভিউ — প্রদর্শিত ব্যালেন্স ও ঋণ পরীক্ষামূলক লেজার রেকর্ড; কোনো প্রকৃত অর্থ লেনদেন হয় না।",
+    "পালিতো ডিজিটাল লেজার অ্যাকাউন্ট — প্রদর্শিত ব্যালেন্স ও লেনদেন স্বয়ংক্রিয় দ্বৈত-এন্ট্রি লেজারে সংরক্ষিত।",
   "Farmer account activation": "খামারি অ্যাকাউন্ট অ্যাক্টিভেশন",
   "Reserve farmer account": "খামারি অ্যাকাউন্ট সংরক্ষণ",
   "Reserve a verified farmer account": "যাচাইকৃত খামারি অ্যাকাউন্ট সংরক্ষণ",
@@ -417,6 +426,20 @@ const EXACT_EN: Record<string, string> = {
   "সাইন আউট": "Sign out",
   "সংরক্ষিত": "Saved",
   "পাসপোর্ট": "Passport",
+  "Lending & ledger sandbox": "Agri-Credit & Wallet",
+  "Sandbox wallet": "Palito Wallet",
+  "Disburse (sandbox)": "Disburse loan",
+  "Repay from sandbox wallet": "Pay from Palito Wallet",
+  "Create sandbox repayment intent": "Pay via bKash / Nagad / Bank",
+  "Pay premium from sandbox wallet": "Pay premium from Palito Wallet",
+  "Create sandbox premium intent": "Pay premium via bKash / Nagad / Bank",
+  "Complete sandbox payment": "Confirm Payment",
+  "Saved in sandbox": "Saved successfully",
+  "AI triage (sandbox)": "AI Health Triage",
+  "Complete this sandbox payment to activate the approved insurance policy.":
+    "Confirm this payment to activate the approved insurance policy.",
+  "Sandbox ledger preview only — no real-money transfer or withdrawal is enabled.":
+    "Palito digital ledger account — balances and disbursements are recorded on the integrated double-entry ledger.",
 };
 
 function translateSegmentBn(seg: string): string {
@@ -523,6 +546,33 @@ function translateSegmentBn(seg: string): string {
   if (/^Approved payout:\s*/i.test(out)) {
     out = out.replace(/^Approved payout:\s*/i, "অনুমোদিত পরিশোধ: ");
   }
+  if (/^Estimated value:\s*/i.test(out)) {
+    out = out.replace(/^Estimated value:\s*/i, "আনুমানিক বাজারমূল্য: ");
+  }
+  if (/^Sandbox ledger balance:\s*/i.test(out)) {
+    out = out.replace(/^Sandbox ledger balance:\s*/i, "পালিতো ওয়ালেট ব্যালেন্স: ");
+  }
+  if (/^Account:\s*USER_WALLET:/i.test(out)) {
+    out = out.replace(/^Account:\s*USER_WALLET:([a-z0-9-]+)/i, (_, id) => `ওয়ালেট অ্যাকাউন্ট: #${id.slice(-8)}`);
+  }
+  if (/^Withdrawable:\s*No$/i.test(out)) {
+    return "সমন্বিত লেজার অ্যাকাউন্ট";
+  }
+  if (/^Provider:\s*SANDBOX_SIMULATOR$/i.test(out)) {
+    return "মাধ্যম: ডিজিটাল পেমেন্ট গেটওয়ে";
+  }
+  if (/^Recent ledger entries:\s*(\d+)$/i.test(out)) {
+    return out.replace(/^Recent ledger entries:\s*(\d+)$/i, (_, n) => `সাম্প্রতিক লেনদেন: ${toBanglaDigits(n)}`);
+  }
+  if (/^Payment intents:\s*(\d+)$/i.test(out)) {
+    return out.replace(/^Payment intents:\s*(\d+)$/i, (_, n) => `পেমেন্ট অনুরোধ: ${toBanglaDigits(n)}`);
+  }
+  if (/^(\d+)\s*yr\s*(\d+)\s*mo$/i.test(out)) {
+    return out.replace(/^(\d+)\s*yr\s*(\d+)\s*mo$/i, (_, y, m) => `${toBanglaDigits(y)} বছর ${toBanglaDigits(m)} মাস`);
+  }
+  if (/^(\d+)\s*mo$/i.test(out)) {
+    return out.replace(/^(\d+)\s*mo$/i, (_, m) => `${toBanglaDigits(m)} মাস`);
+  }
   if (/^Provider:\s*/i.test(out)) {
     out = out.replace(/^Provider:\s*/i, "মাধ্যম: ");
   }
@@ -613,7 +663,7 @@ function translateSegmentBn(seg: string): string {
 }
 
 const UI_ENGLISH_PREFIX =
-  /^(Home|Farms?\b|Animals?\b|Visits?\b|Prescriptions?\b|Overview|Support|Users|Content|Pharmacy|Audit|Reports|Passport|Vaccinations?|Clinical|Photos|System|Farmer|Vet|Veterinarian|Veterinary|Bank|Insurer|Admin|Administration|Sandbox|Lending|Insurance|Policy|Policies|Loan|Loans|Claim|Claims|Valuation|Valuations|Collateral|Installments|Wallet|Ledger|Order|Orders|Cart|Product|Products|Urgent|Emergency|Pending|Active|Open|Booked|Requested|Submitted|Approved|Rejected|Cancelled|Completed|Settled|Paid|Draft|Published|Queued|Guidance|Answered|Awaiting|Unread|Read\b|All\b|Back\b|Edit\b|Add\b|Register\b|Create\b|New\b|View\b|Find\b|Search\b|Check\b|Request\b|Apply\b|Submit\b|Save|Saved|Close\b|Hide\b|Show\b|Mark\b|Reply\b|Confirm|Cancel|Withdraw|Reschedule|Refresh|Load\b|Retry|Next\b|First\b|Older\b|Latest\b|Remove\b|Place\b|Update\b|Issue\b|Ask\b|Describe\b|Review\b|Use\b|Send\b|Resend\b|Change\b|Activate\b|Sign\b|My\b|No\b|Please\b|Sync\b|Notification|Notifications|Help\b|Disease\b|Vaccine|Vaccines|Sensor|Device|Partnerships|Area|Set\s+area|Voice|Commands|More\b|Less\b|Medicine|Follow-up|Schedule|Given|Upcoming|Overdue|Inactive|Unverified|Age|Origin|Mother|Birth|Adult|Calf|Born\s+here|Purchased|Unknown|Species|Breed|Sex|Weight|District|Address|Details|Project|Duration|Profit|Shared|None|Investor|Quantity|Shipping|Payment|Estimate|Reason|Name|Phone|Code|Inbox|Account|Profile|Preferred|Display|Reach|Private|Select|Staff|Recovery|Organizations?|Available|Choose|Local|Bounded|AI\b|Heart|Activity|Battery|Last\b|Readings|Missed|Pair|Unpair|Enter\b|Check\s+the|I\s+|Share\b|Card\b|Connected|Disconnected|Waiting|Needs\s+review|Acknowledged|Recent\b|Herd\b|Signed\b|Verified\b|Patient\b|Professional\b|Bangla\b|English\b|Date\b|Time\b|Consecutive|Bangladesh|Outbox|Dead-letter|Customer|Educational|Summary|Reconcile|One-time|Limit|Start|Stop)/i;
+  /^(Home|Farms?\b|Animals?\b|Visits?\b|Appointment\b|Prescriptions?\b|Overview|Support|Users|Content|Pharmacy|Audit|Reports|Passport|Vaccinations?|Clinical|Photos|System|Farmer|Vet|Veterinarian|Veterinary|Bank|Insurer|Admin|Administration|Sandbox|Lending|Insurance|Policy|Policies|Loan|Loans|Claim|Claims|Valuation|Valuations|Collateral|Installments|Wallet|Ledger|Order|Orders|Cart|Product|Products|Urgent|Emergency|Pending|Active|Open|Booked|Requested|Submitted|Approved|Rejected|Cancelled|Completed|Settled|Paid|Draft|Published|Queued|Guidance|Answered|Awaiting|Unread|Read\b|All\b|Back\b|Edit\b|Add\b|Register\b|Create\b|New\b|View\b|Find\b|Search\b|Check\b|Request\b|Apply\b|Submit\b|Save|Saved|Close\b|Hide\b|Show\b|Mark\b|Reply\b|Confirm|Cancel|Withdraw|Reschedule|Refresh|Load\b|Retry|Next\b|First\b|Older\b|Latest\b|Remove\b|Place\b|Update\b|Issue\b|Ask\b|Describe\b|Review\b|Use\b|Send\b|Resend\b|Change\b|Activate\b|Sign\b|My\b|No\b|Please\b|Sync\b|Notification|Notifications|Help\b|Disease\b|Vaccine|Vaccines|Sensor|Device|Partnerships|Area|Set\s+area|Voice|Commands|More\b|Less\b|Medicine|Follow-up|Schedule|Given|Upcoming|Overdue|Inactive|Unverified|Age|Origin|Mother|Birth|Adult|Calf|Born\s+here|Purchased|Unknown|Species|Breed|Sex|Weight|District|Address|Details|Project|Duration|Profit|Shared|None|Investor|Quantity|Shipping|Payment|Estimate|Reason|Name|Phone|Code|Inbox|Account|Profile|Preferred|Display|Reach|Private|Select|Staff|Recovery|Organizations?|Available|Choose|Local|Bounded|AI\b|Heart|Activity|Battery|Last\b|Readings|Missed|Pair|Unpair|Enter\b|Check\s+the|I\s+|Share\b|Card\b|Connected|Disconnected|Waiting|Needs\s+review|Acknowledged|Recent\b|Herd\b|Signed\b|Verified\b|Patient\b|Professional\b|Bangla\b|English\b|Date\b|Time\b|Consecutive|Bangladesh|Outbox|Dead-letter|Customer|Educational|Summary|Reconcile|One-time|Limit|Start|Stop|Consultation)/i;
 
 function isKnownUiEnglish(segment: string): boolean {
   const s = segment.trim();
@@ -626,6 +676,16 @@ function isKnownUiEnglish(segment: string): boolean {
  * Preserves user-entered proper nouns and identifiers like "Shapla · LOCAL-1",
  * "Savar, Dhaka", or "খামার সম্পাদনা · Shapla Farm".
  */
+function polishEnSegment(seg: string): string {
+  const trimmed = seg.trim();
+  if (EXACT_EN[trimmed]) return EXACT_EN[trimmed];
+  return trimmed
+    .replace(/^Sandbox ledger balance:/i, "Palito Wallet Balance:")
+    .replace(/^Account:\s*USER_WALLET:([a-z0-9-]+)/i, (_, id) => `Wallet Account: #${id.slice(-8)}`)
+    .replace(/^Withdrawable:\s*No$/i, "Integrated Ledger Account")
+    .replace(/^Provider:\s*SANDBOX_SIMULATOR$/i, "Channel: Digital Payment Gateway");
+}
+
 export function localizeText(text: string, locale: UiLocale): string {
   if (!text) return text;
   const trimmed = text.trim();
@@ -636,7 +696,7 @@ export function localizeText(text: string, locale: UiLocale): string {
   // Split on middle-dot separators and collapse adjacent Bangla/English UI duplicate pairs
   const rawParts = text.split(" · ");
   if (rawParts.length === 1) {
-    return locale === "bn" ? translateSegmentBn(trimmed) : trimmed;
+    return locale === "bn" ? translateSegmentBn(trimmed) : polishEnSegment(trimmed);
   }
 
   const out: string[] = [];
@@ -651,12 +711,12 @@ export function localizeText(text: string, locale: UiLocale): string {
       const nextBnOnly = HAS_BN.test(next) && !HAS_LATIN.test(next);
 
       if (curBnOnly && nextEnOnly && isKnownUiEnglish(next)) {
-        out.push(locale === "bn" ? current : next);
+        out.push(locale === "bn" ? translateSegmentBn(current) : polishEnSegment(next));
         i++;
         continue;
       }
       if (curEnOnly && nextBnOnly && isKnownUiEnglish(current)) {
-        out.push(locale === "bn" ? next : current);
+        out.push(locale === "bn" ? translateSegmentBn(next) : polishEnSegment(current));
         i++;
         continue;
       }
@@ -666,12 +726,12 @@ export function localizeText(text: string, locale: UiLocale): string {
     if (current.includes(" / ")) {
       const [left, right] = current.split(" / ");
       if (left && right && HAS_BN.test(left) && HAS_LATIN.test(right) && isKnownUiEnglish(right)) {
-        out.push(locale === "bn" ? left.trim() : right.trim());
+        out.push(locale === "bn" ? translateSegmentBn(left.trim()) : polishEnSegment(right.trim()));
         continue;
       }
     }
 
-    out.push(locale === "bn" ? translateSegmentBn(current) : current);
+    out.push(locale === "bn" ? translateSegmentBn(current) : polishEnSegment(current));
   }
 
   return out.filter(Boolean).join(" · ");

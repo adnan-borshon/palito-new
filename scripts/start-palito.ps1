@@ -144,6 +144,18 @@ function Get-LanIPv4 {
   return '127.0.0.1'
 }
 
+function Find-FirebaseCliJs {
+  $npxCache = Join-Path $env:LOCALAPPDATA 'npm-cache\_npx'
+  if (Test-Path $npxCache) {
+    $found = Get-ChildItem -Path $npxCache -Directory -ErrorAction SilentlyContinue |
+      ForEach-Object { Join-Path $_.FullName 'node_modules\firebase-tools\lib\bin\firebase.js' } |
+      Where-Object { Test-Path $_ } |
+      Select-Object -First 1
+    if ($found) { return $found }
+  }
+  return $null
+}
+
 function Start-ServiceWindow([string]$Title, [string]$WorkingDir, [string]$InnerCommand) {
   $escapedDir = $WorkingDir.Replace("'", "''")
   $escapedPath = $env:PATH.Replace("'", "''")
@@ -322,11 +334,21 @@ if (Test-PortListening 9099) {
   if (Test-Path (Join-Path $RepoRoot 'backend\.firebase-local')) {
     $importFlag = '--import=backend/.firebase-local'
   }
-  $fbCmd = "npm exec --yes --ignore-scripts --package firebase-tools@15.36.0 -- firebase emulators:start --config backend/firebase.json --project demo-palito --only auth $importFlag --export-on-exit=backend/.firebase-local"
+  $cachedFirebaseJs = Find-FirebaseCliJs
+  $globalFirebase = Get-Command 'firebase' -ErrorAction SilentlyContinue
+  if ($cachedFirebaseJs) {
+    Write-Info "Using cached firebase-tools directly (instant offline startup)."
+    $fbCmd = "& node '$cachedFirebaseJs' emulators:start --config backend/firebase.json --project demo-palito --only auth $importFlag --export-on-exit=backend/.firebase-local"
+  } elseif ($globalFirebase) {
+    $fbCmd = "firebase emulators:start --config backend/firebase.json --project demo-palito --only auth $importFlag --export-on-exit=backend/.firebase-local"
+  } else {
+    Write-Info 'Downloading firebase-tools@15.36.0 via npm exec (first run may take 1-2 minutes)...'
+    $fbCmd = "npm exec --yes --ignore-scripts --package firebase-tools@15.36.0 -- firebase emulators:start --config backend/firebase.json --project demo-palito --only auth $importFlag --export-on-exit=backend/.firebase-local"
+  }
   Start-ServiceWindow 'Palito - Firebase Auth Emulator' $RepoRoot $fbCmd
 
-  if (-not (Wait-Http200 'http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes' 60)) {
-    throw 'Firebase Auth Emulator did not become ready on port 9099.'
+  if (-not (Wait-Http200 'http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes' 120)) {
+    throw 'Firebase Auth Emulator did not become ready on port 9099. Check the "Palito - Firebase Auth Emulator" window for details.'
   }
   Write-Info 'Firebase Auth Emulator is ready.'
 }
@@ -353,7 +375,7 @@ if (Test-PortListening 4000) {
 } else {
   $apiCmd = "`$env:HOST = '$apiHost'; node --env-file-if-exists=.env dist/main.js"
   Start-ServiceWindow 'Palito - Backend API' (Join-Path $RepoRoot 'backend') $apiCmd
-  if (-not (Wait-Http200 'http://127.0.0.1:4000/api/v1/health/ready' 45)) {
+  if (-not (Wait-Http200 'http://127.0.0.1:4000/api/v1/health/ready' 90)) {
     throw 'Backend API did not pass /api/v1/health/ready in time.'
   }
   Write-Info 'Backend API is healthy and connected to PostgreSQL.'
@@ -407,7 +429,7 @@ if (Test-PortListening 3000) {
     Write-Info 'Launching Next.js in fast precompiled mode (next start).'
   }
   Start-ServiceWindow 'Palito - Web Frontend' $RepoRoot $webStartCmd
-  if (-not (Wait-Http200 'http://localhost:3000/identity' 60)) {
+  if (-not (Wait-Http200 'http://localhost:3000/identity' 120)) {
     throw 'Next.js Web Frontend did not respond on http://localhost:3000/identity in time.'
   }
   if (-not $Fast) {
@@ -425,7 +447,8 @@ if ($LaunchMobile) {
   if (Test-PortListening 8081) {
     Write-Info 'Expo Metro is already listening on port 8081.'
   } else {
-    Start-ServiceWindow 'Palito - Expo Mobile' (Join-Path $RepoRoot 'frontend\mobile') '$env:BROWSER = "none"; npx expo start --port 8081'
+    $expoCmd = "`$env:BROWSER = 'none'; `$env:REACT_NATIVE_PACKAGER_HOSTNAME = '$lanIp'; npx expo start --host lan --port 8081"
+    Start-ServiceWindow 'Palito - Expo Mobile' (Join-Path $RepoRoot 'frontend\mobile') $expoCmd
     if (Wait-Http200 'http://localhost:8081/status' 45) {
       Write-Info "Expo Metro is ready (exp://${lanIp}:8081)."
     } else {
@@ -449,13 +472,13 @@ Write-Host '  OpenAPI JSON    : http://127.0.0.1:4000/api/openapi.json'
 Write-Host '  OTP Codes URL   : http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes'
 Write-Host '  PostgreSQL 18.7 : 127.0.0.1:5432 (db: palito_dev)'
 Write-Host ''
-Write-Host '  Seeded Sample Logins (Staff password: PalitoLocalStaff#2026):' -ForegroundColor Yellow
-Write-Host '    Farmer 1      : +8801700000101  (Shapla Farm)'
-Write-Host '    Farmer 2      : +8801700000102  (Doyel Farm)'
-Write-Host '    Veterinarian  : vet@palito.example      (MFA: +8801700000111)'
-Write-Host '    Bank Staff    : bank@palito.example     (MFA: +8801700000112)'
-Write-Host '    Insurer Staff : insurer@palito.example  (MFA: +8801700000113)'
-Write-Host '    Administrator : admin@palito.example    (MFA: +8801700000114)'
+Write-Host '  Local Accounts (Staff password: PalitoLocalStaff#2026):' -ForegroundColor Yellow
+Write-Host '    Farmer 1      : +8801700000101  (Md. Karim Uddin - Shapla Dairy Farm)'
+Write-Host '    Farmer 2      : +8801700000102  (Abdul Malek - Doyel Agro Farm)'
+Write-Host '    Veterinarian  : vet@palito.example      (Dr. Raisa Rahman - Palito Vet Clinic)'
+Write-Host '    Bank Staff    : bank@palito.example     (Tanvir Ahmed - Krishi Unnayan Bank)'
+Write-Host '    Insurer Staff : insurer@palito.example  (Mahmudul Hasan - Sabuj Livestock Insurance)'
+Write-Host '    Administrator : admin@palito.example    (Rafiuzzaman Chowdhury - Palito Operations)'
 Write-Host ''
 Write-Host '  To stop everything cleanly, double-click: stop-palito.bat' -ForegroundColor Cyan
 Write-Host ''

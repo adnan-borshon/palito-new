@@ -210,6 +210,21 @@ export default function IdentityPage() {
             'Activation could not be verified. Check the registered phone and activation code, or contact support.',
           ),
         );
+      } else if (
+        error instanceof IdentityRequestError &&
+        error.status === 403 &&
+        isEmailInput &&
+        !usePassword &&
+        step === 'input'
+      ) {
+        setUsePassword(true);
+        setMessage(
+          t(
+            locale,
+            'এটি একটি স্টাফ / অফিস অ্যাকাউন্ট। আপনার পাসওয়ার্ড লিখে এমএফএ যাচাই সম্পন্ন করুন।',
+            'This is a staff / organization account. Enter your password below to continue with MFA.',
+          ),
+        );
       } else if (error instanceof IdentityRequestError && error.status === 403) {
         setMessage(
           t(

@@ -251,7 +251,20 @@ export const mobileCareTransport: CareTransport = async <T,>(
   if (response.status === 401 && cred.source === 'server') {
     await clearMobileSessionToken();
   }
-  if (!response.ok) throw new CareFailure(response.status);
+  if (!response.ok) {
+    let detail: string | undefined;
+    try {
+      const payload = (await response.json()) as {
+        error?: { message?: string };
+        message?: string | string[];
+      } | null;
+      const rawMsg = payload?.error?.message ?? (Array.isArray(payload?.message) ? payload.message[0] : payload?.message);
+      if (typeof rawMsg === 'string' && rawMsg.trim()) detail = rawMsg.trim();
+    } catch {
+      // Ignore non-JSON error bodies
+    }
+    throw new CareFailure(response.status, detail);
+  }
   return (r.binary ? await response.arrayBuffer() : await response.json()) as T;
 };
 

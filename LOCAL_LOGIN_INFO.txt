@@ -43,8 +43,8 @@ Sign in at: http://localhost:3000/identity  (or Palito Mobile App)
     enter the code. Use the exact same email on both Web and Mobile!
 
 - Seeded Phone SMS Farmers (Firebase Auth Emulator):
-    Farmer 1 (Shapla Farm & animal "Shapla"): +8801700000101
-    Farmer 2 (Doyel Farm & animal "Doyel")  : +8801700000102
+    Farmer 1 (মো. করিম উদ্দিন — Shapla Dairy Farm, DH-2401): +8801700000101
+    Farmer 2 (আব্দুল মালেক — Doyel Agro Farm, GZ-2402)      : +8801700000102
     Steps:
       1. Open http://localhost:3000/identity
       2. Enter phone number (e.g. +8801700000101), check consent, click "Send code"
@@ -59,37 +59,37 @@ Sign in at: http://localhost:3000/identity/staff  (or Mobile Staff MFA)
 Shared Local Staff Password (Emulator Only):
     PalitoLocalStaff#2026
 
-- Veterinarian (Sample clinic)
+- Veterinarian (ডা. রাইসা রহমান — Palito Vet Clinic, Savar)
     Email     : vet@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000111
 
-- Bank Staff (Sample bank — Maker)
+- Bank Staff (তানভীর আহমেদ — Krishi Unnayan Bank Ltd., Maker)
     Email     : bank@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000112
 
-- Bank Checker (Sample bank — Second reviewer)
+- Bank Checker (নুসরাত জাহান — Krishi Unnayan Bank Ltd.)
     Email     : bank2@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000115
 
-- Insurer Staff (Sample insurer — Maker)
+- Insurer Staff (মাহমুদুল হাসান — Sabuj Livestock Insurance, Maker)
     Email     : insurer@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000113
 
-- Insurer Checker (Sample insurer — Second reviewer)
+- Insurer Checker (ফারজানা আক্তার — Sabuj Livestock Insurance)
     Email     : insurer2@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000116
 
-- Platform Administrator 1
+- Platform Administrator 1 (রাফিউজ্জামান চৌধুরী — Palito Operations)
     Email     : admin@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000114
 
-- Platform Administrator 2
+- Platform Administrator 2 (তাসনিম ইসলাম — Palito Operations)
     Email     : admin2@palito.example
     Password  : PalitoLocalStaff#2026
     MFA Phone : +8801700000117

@@ -215,3 +215,30 @@ test('card and action presentation classifiers assign icons, localized badges, a
   });
   assert.equal(destructiveAction.variant, 'danger');
 });
+
+test('localizeText strips Appointment leaks and polishes realistic finance & passport labels', () => {
+  assert.equal(
+    localizeText('ভিজিট · Appointment · Shapla · DH-2401', 'bn'),
+    'ভিজিট · Shapla · DH-2401',
+  );
+  assert.equal(
+    localizeText('ভিজিট · Appointment · Shapla · DH-2401', 'en'),
+    'Appointment · Shapla · DH-2401',
+  );
+  assert.equal(
+    localizeText('স্যান্ডবক্স ঋণ ও লেজার · Lending & ledger sandbox', 'bn'),
+    'কৃষি ঋণ ও ওয়ালেট',
+  );
+  assert.equal(
+    localizeText('স্যান্ডবক্স ঋণ ও লেজার · Lending & ledger sandbox', 'en'),
+    'Agri-Credit & Wallet',
+  );
+  assert.equal(
+    localizeText('স্যান্ডবক্স পেমেন্ট সম্পন্ন করুন · Complete sandbox payment', 'en'),
+    'Confirm Payment',
+  );
+  assert.equal(
+    localizeText('Estimated value: BDT 125,000.00', 'bn'),
+    'আনুমানিক বাজারমূল্য: ৳১২৫,০০০.০০',
+  );
+});

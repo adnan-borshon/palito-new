@@ -57,7 +57,22 @@ const transport: CareTransport = async <T,>(path: string, request = {}) => {
     cache: 'no-store',
     body: r?.body === undefined ? undefined : JSON.stringify(r.body),
   });
-  if (!response.ok) throw new CareFailure(response.status);
+  if (!response.ok) {
+    let detail: string | undefined;
+    try {
+      const payload = (await response.json()) as {
+        error?: { message?: string };
+        message?: string | string[];
+      } | null;
+      const rawMsg =
+        payload?.error?.message ??
+        (Array.isArray(payload?.message) ? payload.message[0] : payload?.message);
+      if (typeof rawMsg === 'string' && rawMsg.trim()) detail = rawMsg.trim();
+    } catch {
+      // Ignore non-JSON bodies
+    }
+    throw new CareFailure(response.status, detail);
+  }
   return (
     r?.binary ? await response.arrayBuffer() : await response.json()
   ) as T;
@@ -102,6 +117,7 @@ export default function FinancePage() {
   const [adminTab, setAdminTab] = useState<AdminFinanceTab>('lending');
   const [pickerMode, setPickerMode] = useState<FinancePickerMode | null>(null);
   const [showVoiceDrawer, setShowVoiceDrawer] = useState(false);
+  const [dismissedNotice, setDismissedNotice] = useState('');
 
   const preview = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -211,7 +227,7 @@ export default function FinancePage() {
     if (isInsurer) return t(locale, 'বীমা পলিসি ও দাবি ডেস্ক', 'Insurer Policy & Claims Desk');
     if (isVet) return t(locale, 'বীমা দাবি ক্লিনিক্যাল পর্যালোচনা', 'Vet Claim Clinical Reviews');
     if (isAdmin) return t(locale, 'আর্থিক লেজার ও সমন্বয়', 'Financial Ledger & Reconciliation');
-    return t(locale, 'আর্থিক সেবা (স্যান্ডবক্স)', 'Financial Services (Sandbox)');
+    return t(locale, 'কৃষি ঋণ ও ওয়ালেট', 'Agri-Credit & Wallet');
   }, [view.profile, isBank, isInsurer, isVet, isAdmin, locale]);
 
   // Detect drill-down detail views (Installments, Loan Settlements, Collateral & Risk)
@@ -483,18 +499,6 @@ export default function FinancePage() {
     >
       {hasVoice && showVoiceDrawer && (
         <BanglaVoice view={view} operations locale={locale} />
-      )}
-
-      {view.disclosure && (
-        <div
-          role="note"
-          className="flex items-start gap-3 rounded-[14px] border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-xs sm:text-sm font-medium text-[#92400E]"
-        >
-          <WebIcon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
-          <span className="min-w-0 break-words">
-            {localizeText(view.disclosure, locale)}
-          </span>
-        </div>
       )}
 
       {view.paused && !view.form && (
@@ -827,6 +831,39 @@ export default function FinancePage() {
           }}
         />
       )}
+      {view.disclosure && (
+        <p
+          role="note"
+          className="border-t border-[#E2E8F0] pt-3 text-xs text-[#64748B]"
+        >
+          {localizeText(view.disclosure, locale)}
+        </p>
+      )}
+
+      {/* Floating viewport toast so financial actions always give immediate visible feedback */}
+      {!view.busy &&
+        !!view.notice &&
+        !suppressRedundantNotice &&
+        view.notice !== dismissedNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-5 right-5 z-40 flex max-w-md items-start gap-3 rounded-[14px] border border-[#15803D]/25 bg-[#0A401E] px-4 py-3 text-sm font-medium text-white shadow-lg"
+          >
+            <WebIcon name="landmark" className="mt-0.5 h-4 w-4 shrink-0 text-[#86EFAC]" />
+            <span className="min-w-0 flex-1 break-words">
+              {localizeText(view.notice, locale)}
+            </span>
+            <button
+              type="button"
+              aria-label={t(locale, 'বার্তা বন্ধ করুন', 'Dismiss notification')}
+              onClick={() => setDismissedNotice(view.notice)}
+              className="shrink-0 rounded-md p-1 text-white/75 hover:bg-white/10 hover:text-white cursor-pointer"
+            >
+              <WebIcon name="close" className="h-4 w-4" />
+            </button>
+          </div>
+        )}
     </WorkspaceLayout>
   );
 }
