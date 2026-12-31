@@ -12,13 +12,14 @@ import {
 } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { randomUUID } from "expo-crypto";
+import { getFarmerPageVoiceGuide } from "@palito/shared/bangla-voice";
 import { SYNC_PAUSED, type CareForm } from "@palito/shared/care";
 import {
   FinanceWorkspace,
   financeInitialView,
   type FinanceView,
 } from "@palito/shared/finance-workspace";
-import { t } from "@palito/shared/i18n";
+import { localizeText, t } from "@palito/shared/i18n";
 import {
   classifyActionPresentation,
   formatDisplayBdt,
@@ -48,7 +49,8 @@ import {
 } from "./finance-selection-modal.native";
 import { colors, radii } from "@/theme";
 
-const VoicePanel = lazy(() => import("../care/voice.native"));
+import { NativeVoiceSpeakButton } from "../care/voice-speak.native";
+
 const DictationButton = lazy(() =>
   import("../care/voice.native").then((m) => ({ default: m.DictationButton })),
 );
@@ -179,6 +181,7 @@ function EntryForm({
           <View key={field.key} style={{ gap: 6 }}>
             {field.type !== "check" && <Text style={styles.text}>{field.label}</Text>}
             {!busy &&
+              (workspace.view.profile?.memberships?.length ?? 0) === 0 &&
               workspace.view.profile?.features?.voice &&
               ["text", "multiline", "number"].includes(field.type ?? "text") && (
                 <Suspense fallback={null}>
@@ -356,6 +359,16 @@ export default function FinanceScreen() {
   );
   const showFarmerQuickPickers =
     !!view.profile && !isInstitution && !view.form && !view.evidence;
+  const hasFarmerVoice =
+    !!view.profile && !isInstitution && !view.paused && !!view.profile.features?.voice;
+  const financeGuideKey = /Insurance|Claim|বীমা/i.test(view.title)
+    ? "finance:insurance"
+    : /Valuation|মূল্যায়ন/i.test(view.title)
+      ? "finance:valuations"
+      : "finance:lending";
+  const financeVoiceGuide = hasFarmerVoice
+    ? { id: `mobile-guide-${financeGuideKey}`, ...getFarmerPageVoiceGuide(financeGuideKey) }
+    : null;
 
   const pendingCount = view.cards.filter((card) =>
     /\b(SUBMITTED|PENDING|UNDER_REVIEW|REFERRED_TO_VET|APPROVED_AWAITING_PREMIUM)\b/i.test(
@@ -380,6 +393,7 @@ export default function FinanceScreen() {
           profile={view.profile}
           title={view.title}
           busy={controlsDisabled}
+          voiceGuide={financeVoiceGuide}
           refresh={{
             label: "তথ্য আনুন · Refresh financial services",
             run: () => void workspace.refresh(),
@@ -507,11 +521,6 @@ export default function FinanceScreen() {
             <WorkspaceRecords cards={view.cards} busy={controlsDisabled} />
           </>
         )}
-        {!view.paused && view.profile?.features?.voice && (
-          <Suspense fallback={null}>
-            <VoicePanel view={view} operations />
-          </Suspense>
-        )}
         {view.disclosure ? (
           <Text style={{ fontSize: 12, color: colors.muted, paddingTop: 4 }}>
             {view.disclosure}
@@ -534,6 +543,16 @@ export default function FinanceScreen() {
           <Text accessibilityRole="alert" style={{ flex: 1, color: colors.surface, fontSize: 13, fontWeight: "600" }}>
             {view.notice}
           </Text>
+          {hasFarmerVoice && (
+            <NativeVoiceSpeakButton
+              id={`mobile-finance-toast-${view.notice}`}
+              textBn={localizeText(view.notice, "bn")}
+              textEn={localizeText(view.notice, "en")}
+              locale={session.locale}
+              variant="icon"
+              dark
+            />
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Dismiss notice"

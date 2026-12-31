@@ -44,11 +44,12 @@ export function PersistentWorkspaceShell({
   const paused = session.paused;
   const shellBusy = session.shellBusy;
   const [aiOpen, setAiOpen] = useState(false);
-  const aiEnabled = !!session.profile?.features?.aiChat;
 
   const links = workspaceLinks(profile);
   const admin = profile?.memberships.some((member) => member.role === 'ADMIN');
   const roleMeta = resolveLiveRoleMeta(profile);
+  const aiEnabled =
+    roleMeta.key === 'farmer' && !!session.profile?.features?.aiChat;
   const roleLabel = formatLiveRoleLabel(roleMeta, locale);
   const roleSubtitle = formatLiveRoleSubtitle(roleMeta, locale);
   const initial = (profile?.displayName?.trim() || 'P').slice(0, 1).toUpperCase();
@@ -410,12 +411,14 @@ export function PersistentWorkspaceShell({
         </div>
       </div>
 
-      <AiAssistantDrawer
-        open={aiOpen}
-        onClose={() => setAiOpen(false)}
-        profile={session.profile}
-        locale={locale}
-      />
+      {aiEnabled && (
+        <AiAssistantDrawer
+          open={aiOpen}
+          onClose={() => setAiOpen(false)}
+          profile={session.profile}
+          locale={locale}
+        />
+      )}
     </PersistentShellProvider>
   );
 }

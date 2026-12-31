@@ -362,6 +362,41 @@ test('Phase 3: AiChatService enforces ownership, daily quota, PII redaction, and
     service.sendMessage(farmer, { message: 'One more question', locale: 'en' }, runner),
     /limit \(30\/day\) reached/,
   );
+
+  // 5. Non-farmer stakeholders (Vet/Bank/Insurer/Admin) are forbidden from AI Assistant
+  const vetPrincipal: AccountPrincipal = {
+    ...farmer,
+    userId: 'vet-1',
+    memberships: [{ id: 'm-1', organizationId: 'org-1', role: 'VET' }],
+  };
+  await assert.rejects(
+    service.listThreads(vetPrincipal),
+    /farmer accounts only/i,
+  );
+  await assert.rejects(
+    service.sendMessage(vetPrincipal, { message: 'Hello', locale: 'en' }, runner),
+    /farmer accounts only/i,
+  );
+
+  // 6. Banglish fever query in local-grounded mode returns urgent fever guidance without leaking backend/.env
+  savedCount = 0;
+  const localConfig = testConfig({
+    AUTH_MODE: 'emulator',
+    FIREBASE_PROJECT_ID: 'demo-palito',
+    FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099',
+    AI_ADVISORY_PROVIDER: 'disabled',
+    AI_CHAT_ENABLED: 'true',
+  });
+  const localService = new AiChatService(mockDb, localConfig, createLogger(localConfig));
+  const banglishReply = await localService.sendMessage(farmer, {
+    animalId: 'animal-own',
+    message: 'gorom hoye jacche or shorir',
+    locale: 'bn',
+  });
+  assert.equal(banglishReply.assistantMessage.urgency, 'urgent_vet');
+  assert.ok(banglishReply.suggestedActions.includes('urgent_visit'));
+  assert.match(banglishReply.assistantMessage.content, /জ্বরের লক্ষণ|জরুরি ভিজিট/);
+  assert.ok(!banglishReply.assistantMessage.content.includes('backend/.env'));
 });
 
 test('Phase 1-3 HTTP harness: /auth/methods works, OTP requires CSRF, batch collateral & AI chat fail closed with 401', async () => {

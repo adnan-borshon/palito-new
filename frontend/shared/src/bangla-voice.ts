@@ -1,4 +1,5 @@
-import type { CareView } from "./care.ts";
+import type { CareCard, CareView } from "./care.ts";
+import { localizeText } from "./i18n.ts";
 
 /** Commands only open screens or drafts. Saving always uses the normal form. */
 export const voiceCommands = [
@@ -282,4 +283,113 @@ export function dictatedNumber(text: string) {
   if (/^\d+(\.\d+)?$/.test(cleaned)) return cleaned;
   const word = spokenNumberWords[cleaned.toLowerCase()];
   return word;
+}
+
+export type FarmerVoicePageKey =
+  | "care:home"
+  | "care:animals"
+  | "care:visits"
+  | "care:prescriptions"
+  | "care:passport"
+  | "care:subview"
+  | "finance:lending"
+  | "finance:valuations"
+  | "finance:insurance"
+  | "inbox"
+  | "profile";
+
+const FARMER_PAGE_VOICE_GUIDES: Record<FarmerVoicePageKey, { bn: string; en: string }> = {
+  "care:home": {
+    bn: "এটি আপনার খামার ড্যাশবোর্ড। জরুরি পশুচিকিৎসার জন্য উপরের লাল 'জরুরি ভিজিট' বোতামে চাপ দিন। যেকোনো কার্ড, সতর্কতা বা ডাক্তারের বার্তা শুনতে কার্ডের ডান পাশের স্পিকার আইকনে চাপ দিন।",
+    en: "This is your Farm Dashboard. Tap the red Urgent Visit button for emergency veterinary care, or tap the speaker icon beside any card to hear that notification or vet update aloud.",
+  },
+  "care:animals": {
+    bn: "এখানে আপনার সব খামার ও পশুর তালিকা রয়েছে। নতুন খামার, গরু বা বাছুর যোগ করতে উপরের সবুজ বোতাম ব্যবহার করুন, আর টিকা ও স্বাস্থ্য ইতিহাস দেখতে পশুর পাসপোর্ট খুলুন।",
+    en: "Here are all your registered farms and animals. Use the green buttons above to add a farm, animal, or calf, and open any Animal Passport to view vaccinations and health history.",
+  },
+  "care:visits": {
+    bn: "এখানে পশুচিকিৎসকের সাথে আপনার চলমান ও আগের ভিজিটগুলো দেখা যাচ্ছে। ডাক্তারের সময়, অবস্থা বা পরামর্শ শুনতে যেকোনো ভিজিট কার্ডের পাশের স্পিকার আইকনে চাপ দিন।",
+    en: "Here are your upcoming and past veterinary visits. Tap the speaker icon beside any visit card to hear the appointment time, status, and veterinarian's notes.",
+  },
+  "care:prescriptions": {
+    bn: "এখানে পশুচিকিৎসকের স্বাক্ষরিত প্রেসক্রিপশন ও ওষুধের তালিকা আছে। কোন ওষুধ কীভাবে খাওয়াবেন তা শুনতে প্রেসক্রিপশন খুলে স্পিকার আইকনে চাপ দিন।",
+    en: "Here are your veterinarian-signed prescriptions. Open any prescription and tap the speaker icon to hear the medicine names, dosage, and care instructions.",
+  },
+  "care:passport": {
+    bn: "এটি আপনার পশুর ডিজিটাল স্বাস্থ্য পাসপোর্ট। এখানে পশুর বয়স, ওজন, টিকার তারিখ ও চিকিৎসার ইতিহাস রয়েছে। প্রতিটি তথ্য শুনতে কার্ডের পাশের স্পিকার আইকনে চাপ দিন।",
+    en: "This is your animal's Digital Health Passport showing age, weight, verified vaccinations, and clinical records. Tap the speaker icon on any card to listen to its details.",
+  },
+  "care:subview": {
+    bn: "এখানে আপনি এলাকার রোগের সতর্কতা, পশুচিকিৎসক তালিকা, তথ্যভাণ্ডার বা ফার্মেসি দেখতে পারবেন। যেকোনো বার্তা বা গাইড শুনতে কার্ডের পাশের স্পিকার আইকনে চাপ দিন।",
+    en: "Here you can explore area disease alerts, verified veterinarians, knowledge guides, or pharmacy items. Tap the speaker icon beside any card to hear it read aloud.",
+  },
+  "finance:lending": {
+    bn: "এখানে আপনার পালিতো ওয়ালেট ব্যালেন্স ও কৃষি ঋণের হিসাব রয়েছে। ঋণের আবেদন করতে প্রথমে পশুর ব্যাংক মূল্যায়ন করান, তারপর জামানত ও ঋণ কোট বোতামে চাপ দিন।",
+    en: "Here you can check your Palito Wallet balance and agricultural loans. To request a loan, first request a bank valuation for your animal, then tap Collateral and Quote.",
+  },
+  "finance:valuations": {
+    bn: "ব্যাংক থেকে ঋণ পেতে হলে আগে আপনার সুস্থ পশুর মূল্যায়নের অনুরোধ পাঠাতে হয়। ব্যাংক কর্মকর্তা মূল্যায়ন অনুমোদন করলে আপনি মূল্যের ৭০ শতাংশ পর্যন্ত ঋণ কোট পাবেন।",
+    en: "To unlock livestock loans, submit a bank valuation request for an active animal here. Once approved by the bank, you can request a loan quote up to 70 percent of the value.",
+  },
+  "finance:insurance": {
+    bn: "এখান থেকে আপনার সক্রিয় পশুর জন্য নতুন বীমা পলিসির আবেদন করতে পারবেন এবং কোনো দুর্ঘটনা ঘটলে প্রমাণ ছবিসহ বীমা দাবি জমা দিতে পারবেন।",
+    en: "Apply for a new livestock insurance policy for your active animals here, or submit an insurance claim with photo evidence if a covered incident occurs.",
+  },
+  inbox: {
+    bn: "এখানে ডাক্তারের বার্তা, টিকার রিমাইন্ডার এবং ব্যাংকের বিজ্ঞপ্তি আসে। যেকোনো বিজ্ঞপ্তি বা বার্তা শুনতে তার ডান পাশের স্পিকার আইকনে চাপ দিন।",
+    en: "Your inbox shows veterinarian updates, vaccination reminders, and financial notifications. Tap the speaker icon on the right side of any notification to hear it read aloud.",
+  },
+  profile: {
+    bn: "এখান থেকে আপনার নাম, বাংলা বা ইংরেজি ভাষা এবং মোবাইল নম্বর নিরাপত্তা সেটিংস পরিবর্তন করতে পারবেন।",
+    en: "Here you can update your display name, switch between Bangla and English, and manage your account security settings.",
+  },
+};
+
+export function getFarmerPageVoiceGuide(key: FarmerVoicePageKey): {
+  bn: string;
+  en: string;
+} {
+  return FARMER_PAGE_VOICE_GUIDES[key];
+}
+
+function cleanSpeechText(text: string, locale: "bn" | "en"): string {
+  const localized = localizeText(text, locale);
+  if (locale === "bn") {
+    return banglaDigits(
+      localized
+        .replaceAll(" · ", ", ")
+        .replaceAll("৳", " টাকা ")
+        .replace(/\bBDT\b/g, "টাকা")
+        .replace(/\s+/g, " ")
+        .trim(),
+    );
+  }
+  return localized
+    .replaceAll(" · ", ", ")
+    .replaceAll("৳", "BDT ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Formats a single Care/Finance/Inbox card for on-demand farmer speech playback.
+ * Returns null for `privateLines` cards so private support transcripts are never spoken aloud.
+ */
+export function narrateCardForFarmer(
+  card: Pick<CareCard, "title" | "lines" | "privateLines">,
+): { bn: string; en: string } | null {
+  if (card.privateLines) return null;
+  const safeLines = card.lines.filter(
+    (line): line is string => typeof line === "string" && line.trim().length > 0,
+  );
+  const bn = [card.title, ...safeLines]
+    .map((part) => cleanSpeechText(part, "bn"))
+    .filter(Boolean)
+    .join("। ");
+  const en = [card.title, ...safeLines]
+    .map((part) => cleanSpeechText(part, "en"))
+    .filter(Boolean)
+    .join(". ");
+  if (!bn && !en) return null;
+  return { bn, en };
 }

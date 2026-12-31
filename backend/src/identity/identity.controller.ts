@@ -68,15 +68,16 @@ export class IdentityController {
   }
   @Get('me') me(@Req() request: AuthRequest) { const { firebaseUid: _uid, ...safe } = request.principal; void _uid;
     const c = this.config;
+    const isFarmer = request.principal.memberships.length === 0;
     return { ...safe, features: {
       push: pushEnabled(c), calves: c.CALVES_ENABLED, vaccines: c.VACCINES_ENABLED, alerts: c.AREA_ALERTS_ENABLED,
-      partnerships: c.PARTNERSHIPS_ENABLED, voice: c.BANGLA_VOICE_ENABLED,
+      partnerships: c.PARTNERSHIPS_ENABLED, voice: isFarmer && c.BANGLA_VOICE_ENABLED,
       financeSandbox: c.FINANCE_SANDBOX_ENABLED,
       appointmentBooking: c.HEALTHCARE_NO_CHARGE_PILOT,
       extensionsSandbox: c.EXTENSIONS_SANDBOX_ENABLED,
       educationalContent: true,
       vetAdvisory: c.AI_ADVISORY_PROVIDER === 'openai' || c.AI_ADVISORY_PROVIDER === 'gemini',
-      aiChat: c.AI_CHAT_ENABLED,
+      aiChat: isFarmer && c.AI_CHAT_ENABLED,
       aiProvider: c.AI_ADVISORY_PROVIDER,
       emailOtp: c.OTP_EMAIL_PROVIDER !== 'disabled',
       telegramOtp: !!c.TELEGRAM_BOT_TOKEN,

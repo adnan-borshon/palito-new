@@ -13,6 +13,7 @@ import {
   type FinanceView,
 } from '@palito/shared/finance-workspace';
 import { resolveLiveRoleMeta } from '@palito/shared/workspace-presentation';
+import { getFarmerPageVoiceGuide } from '@palito/shared/bangla-voice';
 import {
   formatLocaleNumber,
   localizeText,
@@ -28,7 +29,7 @@ import {
   WebIcon,
 } from '@/components/ui';
 import { WorkbenchForm } from '@/components/workbench-form';
-import { BanglaVoice } from '@/features/bangla-voice';
+import { VoiceSpeakButton } from '@/features/bangla-voice';
 import {
   FinanceSelectionModal,
   type FinancePickerMode,
@@ -116,7 +117,6 @@ export default function FinancePage() {
   const [insurerTab, setInsurerTab] = useState<InsurerFinanceTab>('all');
   const [adminTab, setAdminTab] = useState<AdminFinanceTab>('lending');
   const [pickerMode, setPickerMode] = useState<FinancePickerMode | null>(null);
-  const [showVoiceDrawer, setShowVoiceDrawer] = useState(false);
   const [dismissedNotice, setDismissedNotice] = useState('');
 
   const preview = useRef<HTMLHeadingElement>(null);
@@ -218,7 +218,14 @@ export default function FinancePage() {
       card.id.startsWith('intent-') || card.id.startsWith('premium-intent-'),
   ).length;
 
-  const hasVoice = !view.paused && !!activeProfile?.features?.voice;
+  const hasVoice = isFarmer && !view.paused && !!activeProfile?.features?.voice;
+  const financeVoiceGuide = getFarmerPageVoiceGuide(
+    farmerTab === 'valuations'
+      ? 'finance:valuations'
+      : farmerTab === 'insurance'
+        ? 'finance:insurance'
+        : 'finance:lending',
+  );
 
   // Consistent unified title per stakeholder (never jolts to a completely foreign screen!)
   const pageTitle = useMemo(() => {
@@ -480,15 +487,13 @@ export default function FinancePage() {
             </>
           )}
           {hasVoice && (
-            <Button
-              variant={showVoiceDrawer ? 'primary' : 'outline'}
-              icon="radio"
-              className={showVoiceDrawer ? 'min-h-11' : 'min-h-11 bg-white'}
-              aria-expanded={showVoiceDrawer}
-              onClick={() => setShowVoiceDrawer((open) => !open)}
-            >
-              {t(locale, 'বাংলা কণ্ঠ', 'Voice')}
-            </Button>
+            <VoiceSpeakButton
+              id={`guide-finance-${farmerTab}`}
+              textBn={financeVoiceGuide.bn}
+              textEn={financeVoiceGuide.en}
+              locale={locale}
+              variant="guide"
+            />
           )}
         </>
       }
@@ -497,10 +502,6 @@ export default function FinancePage() {
         run: () => void workspace.refresh(),
       }}
     >
-      {hasVoice && showVoiceDrawer && (
-        <BanglaVoice view={view} operations locale={locale} />
-      )}
-
       {view.paused && !view.form && (
         <div
           role="alert"
@@ -854,6 +855,16 @@ export default function FinancePage() {
             <span className="min-w-0 flex-1 break-words">
               {localizeText(view.notice, locale)}
             </span>
+            {hasVoice && (
+              <VoiceSpeakButton
+                id={`finance-toast-${view.notice}`}
+                textBn={localizeText(view.notice, 'bn')}
+                textEn={localizeText(view.notice, 'en')}
+                locale={locale}
+                variant="icon"
+                dark
+              />
+            )}
             <button
               type="button"
               aria-label={t(locale, 'বার্তা বন্ধ করুন', 'Dismiss notification')}

@@ -14,7 +14,7 @@ const farmers = [
     id: sampleId(1),
     uid: 'palito-local-farmer',
     displayName: 'মো. করিম উদ্দিন',
-    phoneNumber: '+8801700000101',
+    phoneNumber: '+8801714829310',
     farm: 'শাপলা ডেইরি খামার · Shapla Dairy Farm',
     district: 'Dhaka',
     address: 'House 14, Dairy Farm Road, Savar, Dhaka',
@@ -30,7 +30,7 @@ const farmers = [
     id: sampleId(2),
     uid: 'palito-local-other-farmer',
     displayName: 'আব্দুল মালেক',
-    phoneNumber: '+8801700000102',
+    phoneNumber: '+8801827641950',
     farm: 'দোয়েল এগ্রো ফার্ম · Doyel Agro Farm',
     district: 'Gazipur',
     address: 'Board Bazar, Sadar, Gazipur',
@@ -127,8 +127,15 @@ async function ensureAuthUser(auth: Auth, expected: CreateRequest & { uid: strin
   let user: UserRecord;
   try {
     user = await auth.getUser(expected.uid);
+    const updates: { displayName?: string; phoneNumber?: string } = {};
     if (expected.displayName && user.displayName !== expected.displayName) {
-      user = await auth.updateUser(expected.uid, { displayName: expected.displayName });
+      updates.displayName = expected.displayName;
+    }
+    if (expected.phoneNumber && user.phoneNumber !== expected.phoneNumber) {
+      updates.phoneNumber = expected.phoneNumber;
+    }
+    if (Object.keys(updates).length > 0) {
+      user = await auth.updateUser(expected.uid, updates);
     }
   } catch (error) {
     if ((error as { code?: string }).code !== 'auth/user-not-found') throw error;
@@ -171,7 +178,7 @@ export async function seedLocalSample(prisma: PrismaClient) {
         const user = await tx.user.upsert({
           where: { id: farmer.id },
           create: { id: farmer.id, firebaseUid: farmer.uid, displayName: farmer.displayName, phoneE164: farmer.phoneNumber, status: 'ACTIVE' },
-          update: { displayName: farmer.displayName },
+          update: { displayName: farmer.displayName, phoneE164: farmer.phoneNumber },
         });
         if (user.firebaseUid !== farmer.uid || user.phoneE164 !== farmer.phoneNumber) throw new Error('Local sample farmer identity collision');
         const farm = await tx.farm.upsert({

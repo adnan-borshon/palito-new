@@ -25,6 +25,7 @@ import {
   t,
   type UiLocale,
 } from '@palito/shared/i18n';
+import { narrateCardForFarmer } from '@palito/shared/bangla-voice';
 import {
   Badge,
   Button,
@@ -32,6 +33,7 @@ import {
   WebIcon,
   type IconName,
 } from '@/components/ui';
+import { VoiceSpeakButton } from './bangla-voice';
 import { PersistentWorkspaceShell } from './persistent-shell';
 import {
   useInsidePersistentShell,
@@ -495,6 +497,11 @@ export function WorkspaceRecords({
 }) {
   const session = useWorkspaceSession();
   const activeLocale = locale ?? session.locale;
+  const activeProfile = session.profile;
+  const isFarmerVoice =
+    !!activeProfile &&
+    activeProfile.memberships.length === 0 &&
+    !!activeProfile.features?.voice;
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   if (!cards.length) return null;
 
@@ -540,6 +547,9 @@ export function WorkspaceRecords({
                   : card.lines;
               const hasOverflow = card.lines.length > 4;
               const isExpanded = !!expandedCards[card.id];
+              const cardVoice = isFarmerVoice
+                ? narrateCardForFarmer(card)
+                : null;
               return (
                 <article
                   key={card.id}
@@ -573,11 +583,22 @@ export function WorkspaceRecords({
                           {localizeText(card.title, activeLocale)}
                         </h3>
                       </div>
-                      {statusBadge && (
-                        <span aria-hidden="true" className="shrink-0">
-                          <Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>
-                        </span>
-                      )}
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {statusBadge && (
+                          <span aria-hidden="true" className="shrink-0">
+                            <Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>
+                          </span>
+                        )}
+                        {cardVoice && (
+                          <VoiceSpeakButton
+                            id={`card-${card.id}`}
+                            textBn={cardVoice.bn}
+                            textEn={cardVoice.en}
+                            locale={activeLocale}
+                            variant="icon"
+                          />
+                        )}
+                      </div>
                     </div>
 
                     {visibleLines.length > 0 && (

@@ -7,6 +7,7 @@ import {
   View,
   type ImageSourcePropType,
 } from "react-native";
+import { narrateCardForFarmer } from "@palito/shared/bangla-voice";
 import type {
   CareAction,
   CareCard,
@@ -35,6 +36,7 @@ import {
   type IconName,
   type Tone,
 } from "@/components/ui";
+import { NativeVoiceSpeakButton } from "@/features/care/voice-speak.native";
 import { useMobileSession } from "@/features/mobile-session-provider";
 import { colors, fonts, radii, spacing } from "@/theme";
 
@@ -190,18 +192,22 @@ export function WorkspaceHeader({
   title,
   refresh,
   busy,
+  voiceGuide,
 }: {
   area: WorkspaceArea;
   profile: WorkspaceNavProfile | null;
   title: string;
   refresh: CareAction;
   busy: boolean;
+  voiceGuide?: { id: string; bn: string; en: string } | null;
 }) {
   const session = useMobileSession();
   const locale = profile?.locale ? normalizeLocale(profile.locale) : session.locale;
   const roleMeta = resolveLiveRoleMeta(profile);
   const roleLabel = formatLiveRoleLabel(roleMeta, locale);
-  const aiEnabled = !!session.profile?.features?.aiChat;
+  const isFarmer = roleMeta.key === "farmer";
+  const aiEnabled = isFarmer && !!session.profile?.features?.aiChat;
+  const voiceEnabled = isFarmer && !!(profile?.features?.voice ?? session.profile?.features?.voice);
   const avatar =
     roleMeta.key === "vet"
       ? vetAvatar
@@ -293,14 +299,25 @@ export function WorkspaceHeader({
             {title}
           </AppText>
         </View>
-        <Button
-          title={refresh.label}
-          variant="secondary"
-          icon="refresh-outline"
-          style={styles.compactRefresh}
-          disabled={busy}
-          onPress={refresh.run}
-        />
+        <View style={styles.heroActionsRow}>
+          {voiceEnabled && voiceGuide && (
+            <NativeVoiceSpeakButton
+              id={voiceGuide.id}
+              textBn={voiceGuide.bn}
+              textEn={voiceGuide.en}
+              locale={locale}
+              variant="guide"
+            />
+          )}
+          <Button
+            title={refresh.label}
+            variant="secondary"
+            icon="refresh-outline"
+            style={styles.compactRefresh}
+            disabled={busy}
+            onPress={refresh.run}
+          />
+        </View>
       </View>
     </>
   );
@@ -431,6 +448,15 @@ export function WorkspaceRecords({
   cards: readonly CareCard[];
   busy: boolean;
 }) {
+  const session = useMobileSession();
+  const activeProfile = session.profile;
+  const locale = activeProfile?.locale
+    ? normalizeLocale(activeProfile.locale)
+    : session.locale;
+  const isFarmerVoice =
+    !!activeProfile &&
+    activeProfile.memberships.length === 0 &&
+    !!activeProfile.features?.voice;
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   if (!cards.length) return null;
 
@@ -466,6 +492,9 @@ export function WorkspaceRecords({
             const isExpanded = !!expanded[record.id];
             const visibleLines =
               hasOverflow && !isExpanded ? record.lines.slice(0, 4) : record.lines;
+            const cardVoice = isFarmerVoice
+              ? narrateCardForFarmer(record)
+              : null;
             return (
               <Card
                 key={record.id}
@@ -503,11 +532,22 @@ export function WorkspaceRecords({
                       {record.title}
                     </AppText>
                   </View>
-                  {statusBadge && (
-                    <Badge tone={nativeTone(statusBadge.tone)}>
-                      {statusBadge.label}
-                    </Badge>
-                  )}
+                  <View style={styles.recordTrailing}>
+                    {statusBadge && (
+                      <Badge tone={nativeTone(statusBadge.tone)}>
+                        {statusBadge.label}
+                      </Badge>
+                    )}
+                    {cardVoice && (
+                      <NativeVoiceSpeakButton
+                        id={`mobile-card-${record.id}`}
+                        textBn={cardVoice.bn}
+                        textEn={cardVoice.en}
+                        locale={locale}
+                        variant="icon"
+                      />
+                    )}
+                  </View>
                 </View>
                 {visibleLines.length > 0 && (
                   <View style={styles.recordBody}>
@@ -608,6 +648,17 @@ const styles = StyleSheet.create({
   },
   heroCopy: {
     gap: 2,
+  },
+  heroActionsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.xs,
+  },
+  recordTrailing: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
   compactRefresh: {
     minHeight: 44,

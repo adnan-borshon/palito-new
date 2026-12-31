@@ -473,8 +473,8 @@ Write-Host '  OTP Codes URL   : http://127.0.0.1:9099/emulator/v1/projects/demo-
 Write-Host '  PostgreSQL 18.7 : 127.0.0.1:5432 (db: palito_dev)'
 Write-Host ''
 Write-Host '  Local Accounts (Staff password: PalitoLocalStaff#2026):' -ForegroundColor Yellow
-Write-Host '    Farmer 1      : +8801700000101  (Md. Karim Uddin - Shapla Dairy Farm)'
-Write-Host '    Farmer 2      : +8801700000102  (Abdul Malek - Doyel Agro Farm)'
+Write-Host '    Farmer 1      : +8801714829310  (Md. Karim Uddin - Shapla Dairy Farm)'
+Write-Host '    Farmer 2      : +8801827641950  (Abdul Malek - Doyel Agro Farm)'
 Write-Host '    Veterinarian  : vet@palito.example      (Dr. Raisa Rahman - Palito Vet Clinic)'
 Write-Host '    Bank Staff    : bank@palito.example     (Tanvir Ahmed - Krishi Unnayan Bank)'
 Write-Host '    Insurer Staff : insurer@palito.example  (Mahmudul Hasan - Sabuj Livestock Insurance)'

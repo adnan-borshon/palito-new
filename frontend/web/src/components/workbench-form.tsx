@@ -155,6 +155,7 @@ export function WorkbenchForm({
                 {displayLabel}
               </label>
               {!busy &&
+                (profile?.memberships?.length ?? 0) === 0 &&
                 profile?.features?.voice &&
                 ['text', 'multiline', 'number'].includes(
                   field.type ?? 'text',
@@ -162,6 +163,7 @@ export function WorkbenchForm({
                   <Dictate
                     label={displayLabel}
                     numeric={field.type === 'number'}
+                    locale={locale}
                     onValue={(value) =>
                       setValues((previous) => ({
                         ...previous,

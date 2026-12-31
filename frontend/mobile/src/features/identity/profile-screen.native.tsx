@@ -1,12 +1,14 @@
 import { Link, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { getFarmerPageVoiceGuide } from '@palito/shared/bangla-voice';
 import { t } from '@palito/shared/i18n';
 import {
   formatLiveRoleLabel,
   resolveLiveRoleMeta,
 } from '@palito/shared/workspace-presentation';
 import { AppText, Badge, Button, Card } from '@/components/ui';
+import { NativeVoiceSpeakButton } from '@/features/care/voice-speak.native';
 import { useMobileSession } from '@/features/mobile-session-provider';
 import { mobileAuthedRequest } from '@/lib/mobile-session';
 import { colors, radii, spacing } from '@/theme';
@@ -78,6 +80,15 @@ export default function MobileProfileScreen() {
           <AppText variant="caption" color="#D8E9DE">
             {profile ? `${profile.displayName} · ${roleLabel}` : t(locale, 'সাইন ইন করুন', 'Not signed in')}
           </AppText>
+          {profile && isFarmer && !!profile.features?.voice && (
+            <NativeVoiceSpeakButton
+              id="mobile-guide-profile"
+              textBn={getFarmerPageVoiceGuide('profile').bn}
+              textEn={getFarmerPageVoiceGuide('profile').en}
+              locale={locale}
+              variant="guide"
+            />
+          )}
         </View>
 
         {!profile ? (

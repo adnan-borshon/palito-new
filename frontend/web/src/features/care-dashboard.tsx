@@ -21,6 +21,10 @@ import {
   partitionWorkspaceActions,
 } from '@palito/shared/workspace-presentation';
 import {
+  getFarmerPageVoiceGuide,
+  type FarmerVoicePageKey,
+} from '@palito/shared/bangla-voice';
+import {
   formatLocaleNumber,
   localizeText,
   normalizeLocale,
@@ -35,7 +39,7 @@ import {
   WebIcon,
 } from '@/components/ui';
 import { WorkbenchForm } from '@/components/workbench-form';
-import { BanglaVoice } from './bangla-voice';
+import { VoiceSpeakButton } from './bangla-voice';
 import { UrgentVisitModal } from './urgent-visit-modal';
 import {
   WorkspaceActions,
@@ -123,12 +127,11 @@ export function CareDashboard({
       ),
   );
 
-  // Local UI state for search, filters, voice panel drawer, and guided Urgent Visit modal
+  // Local UI state for search, filters, and guided Urgent Visit modal
   const [searchQuery, setSearchQuery] = useState('');
   const [speciesFilter, setSpeciesFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [visitFilter, setVisitFilter] = useState<string>('all');
-  const [showVoiceDrawer, setShowVoiceDrawer] = useState(false);
   const [urgentModalOpen, setUrgentModalOpen] = useState(false);
   const [vetTab, setVetTab] = useState<VetActiveTab>('home');
 
@@ -355,8 +358,28 @@ export function CareDashboard({
     return true;
   });
 
+  const isFarmerAccount =
+    !!activeProfile && activeProfile.memberships.length === 0;
   const hasVoice =
-    !view.paused && !view.privateCode && !!activeProfile?.features?.voice;
+    isFarmerAccount &&
+    !view.paused &&
+    !view.privateCode &&
+    !!activeProfile?.features?.voice;
+
+  const voicePageKey: FarmerVoicePageKey = inboxOnly
+    ? 'inbox'
+    : view.section === 'animals'
+      ? 'care:animals'
+      : view.section === 'visits'
+        ? 'care:visits'
+        : view.section === 'prescriptions'
+          ? 'care:prescriptions'
+          : view.section === null
+            ? /Passport|পাসপোর্ট/i.test(view.title)
+              ? 'care:passport'
+              : 'care:subview'
+            : 'care:home';
+  const pageVoiceGuide = getFarmerPageVoiceGuide(voicePageKey);
 
   // Keep Urgent Visit accessible across Farmer Care tabs whenever booking is enabled
   const canOpenUrgentModal =
@@ -551,15 +574,13 @@ export function CareDashboard({
             </Button>
           )}
           {hasVoice && (
-            <Button
-              variant={showVoiceDrawer ? 'primary' : 'outline'}
-              icon="radio"
-              className={showVoiceDrawer ? 'min-h-11' : 'min-h-11 bg-white'}
-              aria-expanded={showVoiceDrawer}
-              onClick={() => setShowVoiceDrawer((open) => !open)}
-            >
-              {t(locale, 'বাংলা কণ্ঠ', 'Voice')}
-            </Button>
+            <VoiceSpeakButton
+              id={`guide-${voicePageKey}`}
+              textBn={pageVoiceGuide.bn}
+              textEn={pageVoiceGuide.en}
+              locale={locale}
+              variant="guide"
+            />
           )}
         </>
       }
@@ -572,17 +593,6 @@ export function CareDashboard({
         run: () => void workspace.refresh(),
       }}
     >
-      {/* Collapsible Compact Voice Bar (No permanent 4-column right rail!) */}
-      {hasVoice && showVoiceDrawer && (
-        <BanglaVoice
-          workspace={workspace}
-          view={view}
-          operations={operations || inboxOnly}
-          isVet={isVet}
-          locale={locale}
-        />
-      )}
-
       {view.paused && !view.form && (
         <div
           role="alert"
@@ -1147,6 +1157,16 @@ export function CareDashboard({
           <span className="min-w-0 flex-1 break-words">
             {localizeText(view.notice, locale)}
           </span>
+          {hasVoice && (
+            <VoiceSpeakButton
+              id={`toast-${view.notice}`}
+              textBn={localizeText(view.notice, 'bn')}
+              textEn={localizeText(view.notice, 'en')}
+              locale={locale}
+              variant="icon"
+              dark
+            />
+          )}
           <button
             type="button"
             aria-label={t(locale, 'বার্তা বন্ধ করুন', 'Dismiss notification')}

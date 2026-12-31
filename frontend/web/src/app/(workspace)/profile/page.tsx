@@ -9,6 +9,7 @@ import {
   resolveLiveRoleMeta,
 } from '@palito/shared/workspace-presentation';
 import { workspaceLinks } from '@palito/shared/workspace-navigation';
+import { getFarmerPageVoiceGuide } from '@palito/shared/bangla-voice';
 import {
   formatLocaleNumber,
   normalizeLocale,
@@ -17,6 +18,7 @@ import {
 import { Badge, Button, KpiCard, WebIcon } from '@/components/ui';
 import { ProfileSettings } from '@/app/identity/profile-settings';
 import { AccountSecurityPanel } from '@/features/account-security-panel';
+import { VoiceSpeakButton } from '@/features/bangla-voice';
 import { useWorkspaceSession } from '@/features/workspace-session';
 import { WorkspaceTabs } from '@/features/workspace-layout';
 
@@ -141,15 +143,26 @@ export default function ProfilePage() {
             <p className="text-xs sm:text-sm text-[#0F602D]">{roleSubtitle}</p>
           </div>
         </div>
-        <Button
-          variant="outline"
-          icon="close"
-          className="min-h-11 bg-white text-[#BE123C] border-[#FECDD3] hover:bg-[#FFF1F2]"
-          disabled={session.shellBusy}
-          onClick={() => void session.signOut()}
-        >
-          {t(locale, 'সাইন আউট', 'Sign out')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {!isStaff && !!profile.features?.voice && (
+            <VoiceSpeakButton
+              id="guide-profile"
+              textBn={getFarmerPageVoiceGuide('profile').bn}
+              textEn={getFarmerPageVoiceGuide('profile').en}
+              locale={locale}
+              variant="guide"
+            />
+          )}
+          <Button
+            variant="outline"
+            icon="close"
+            className="min-h-11 bg-white text-[#BE123C] border-[#FECDD3] hover:bg-[#FFF1F2]"
+            disabled={session.shellBusy}
+            onClick={() => void session.signOut()}
+          >
+            {t(locale, 'সাইন আউট', 'Sign out')}
+          </Button>
+        </div>
       </div>
 
       {/* Role-Specific Account Summary Metrics */}

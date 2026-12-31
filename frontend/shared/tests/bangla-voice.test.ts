@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   narrate,
   narrateEnglish,
+  narrateCardForFarmer,
+  getFarmerPageVoiceGuide,
   parseVoiceCommand,
   banglaDigits,
   dictatedNumber,
@@ -89,4 +91,29 @@ test("Bangla and English voice navigation handles fuzzy phrasing without interpr
   assert.equal(dictatedNumber("পাঁচ"), "5");
   assert.equal(dictatedNumber("৩ বা ৪"), undefined);
   assert.ok(voiceCommandExamples.length >= 10);
+});
+
+test("narrateCardForFarmer and getFarmerPageVoiceGuide produce clean farmer audio and skip privateLines", () => {
+  const spoken = narrateCardForFarmer({
+    title: "ভিজিট · Appointment · Shapla · DH-2401",
+    lines: ["ACCEPTED", "ডা. রাইসা রহমান · Dr. Raisa Rahman", "Balance: BDT 15000.00"],
+  });
+  assert.ok(spoken);
+  assert.match(spoken.bn, /ভিজিট/);
+  assert.match(spoken.bn, /১৫০০০/);
+  assert.ok(!spoken.bn.includes("Appointment"));
+  assert.match(spoken.en, /Shapla/);
+
+  assert.equal(
+    narrateCardForFarmer({
+      title: "উত্তর এসেছে · Answered",
+      privateLines: true,
+      lines: ["Private support text"],
+    }),
+    null,
+  );
+
+  const guide = getFarmerPageVoiceGuide("inbox");
+  assert.match(guide.bn, /স্পিকার আইকনে/);
+  assert.match(guide.en, /speaker icon/i);
 });

@@ -16,6 +16,11 @@ import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { randomUUID } from "expo-crypto";
 import {
+  getFarmerPageVoiceGuide,
+  type FarmerVoicePageKey,
+} from "@palito/shared/bangla-voice";
+import { localizeText } from "@palito/shared/i18n";
+import {
   SYNC_PAUSED,
   careDisplayGroups,
   careSections,
@@ -51,10 +56,10 @@ import {
   WorkspaceTabs,
 } from "../workspace-layout.native";
 import { UrgentVisitModal } from "./urgent-visit-modal.native";
+import { NativeVoiceSpeakButton } from "./voice-speak.native";
 const PushDevice = lazy(() => import("./push.native"));
 const PushRefresh = lazy(() => import("./push.native").then((module) => ({ default: module.PushRefresh })));
 const ConsultationVideo = lazy(() => import("./consultation-video.native"));
-const VoicePanel = lazy(() => import("./voice.native"));
 const DictationButton = lazy(() =>
   import("./voice.native").then((m) => ({ default: m.DictationButton })),
 );
@@ -235,6 +240,7 @@ function EntryForm({
       <View key={field.key} style={{ gap: 6 }}>
         {field.type !== "check" && <Text style={styles.text}>{field.label}</Text>}
         {!busy &&
+          (workspace.view.profile?.memberships?.length ?? 0) === 0 &&
           workspace.view.profile?.features?.voice &&
           ["text", "multiline", "number"].includes(field.type ?? "text") && (
             <Suspense fallback={null}>
@@ -514,6 +520,26 @@ export default function CareScreen({
   const { urgentActions, otherActions, urgentCards, otherCards } = careDisplayGroups(view);
   const controlsDisabled = view.busy || !!view.paused || !!view.form;
   const isVet = !!view.profile?.memberships.some((m) => m.role === "VET");
+  const isFarmerAccount =
+    !!view.profile && view.profile.memberships.length === 0;
+  const hasFarmerVoice =
+    isFarmerAccount && !view.paused && !view.privateCode && !!view.profile?.features?.voice;
+  const voicePageKey: FarmerVoicePageKey = inboxOnly
+    ? "inbox"
+    : view.section === "animals"
+      ? "care:animals"
+      : view.section === "visits"
+        ? "care:visits"
+        : view.section === "prescriptions"
+          ? "care:prescriptions"
+          : view.section === null
+            ? /Passport|পাসপোর্ট/i.test(view.title)
+              ? "care:passport"
+              : "care:subview"
+            : "care:home";
+  const pageVoiceGuide = hasFarmerVoice
+    ? { id: `mobile-guide-${voicePageKey}`, ...getFarmerPageVoiceGuide(voicePageKey) }
+    : null;
   const area = operations ? "operations" : inboxOnly ? "inbox" : "care";
   const { tabActions, otherActions: remainingActions } = partitionWorkspaceActions(
     area,
@@ -575,6 +601,7 @@ export default function CareScreen({
           profile={view.profile}
           title={view.title}
           busy={controlsDisabled}
+          voiceGuide={pageVoiceGuide}
           refresh={{
             label: operations
               ? "তথ্য আনুন · Refresh administration"
@@ -809,16 +836,6 @@ export default function CareScreen({
             )}
           </>
         )}
-        {!view.paused && !view.privateCode && view.profile?.features?.voice && (
-          <Suspense fallback={null}>
-            <VoicePanel
-              view={view}
-              workspace={workspace}
-              operations={operations || inboxOnly}
-              isVet={isVet}
-            />
-          </Suspense>
-        )}
       </ScrollView>
       {!view.busy && !!view.notice && view.notice !== dismissedNotice && (
         <View
@@ -836,6 +853,16 @@ export default function CareScreen({
           <Text accessibilityRole="alert" style={{ flex: 1, color: colors.surface, fontSize: 13, fontWeight: "600" }}>
             {view.notice}
           </Text>
+          {hasFarmerVoice && (
+            <NativeVoiceSpeakButton
+              id={`mobile-toast-${view.notice}`}
+              textBn={localizeText(view.notice, "bn")}
+              textEn={localizeText(view.notice, "en")}
+              locale={session.locale}
+              variant="icon"
+              dark
+            />
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Dismiss notice"

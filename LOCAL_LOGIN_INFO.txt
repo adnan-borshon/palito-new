@@ -43,11 +43,11 @@ Sign in at: http://localhost:3000/identity  (or Palito Mobile App)
     enter the code. Use the exact same email on both Web and Mobile!
 
 - Seeded Phone SMS Farmers (Firebase Auth Emulator):
-    Farmer 1 (মো. করিম উদ্দিন — Shapla Dairy Farm, DH-2401): +8801700000101
-    Farmer 2 (আব্দুল মালেক — Doyel Agro Farm, GZ-2402)      : +8801700000102
+    Farmer 1 (মো. করিম উদ্দিন — Shapla Dairy Farm, DH-2401): +8801714829310
+    Farmer 2 (আব্দুল মালেক — Doyel Agro Farm, GZ-2402)      : +8801827641950
     Steps:
       1. Open http://localhost:3000/identity
-      2. Enter phone number (e.g. +8801700000101), check consent, click "Send code"
+      2. Enter phone number (e.g. +8801714829310), check consent, click "Continue"
       3. Open http://127.0.0.1:9099/emulator/v1/projects/demo-palito/verificationCodes
       4. Copy the 6-digit "code" and click "Verify"
 
@@ -62,37 +62,37 @@ Shared Local Staff Password (Emulator Only):
 - Veterinarian (ডা. রাইসা রহমান — Palito Vet Clinic, Savar)
     Email     : vet@palito.example
     Password  : PalitoLocalStaff#2026
-    MFA Phone : +8801700000111
+    MFA Phone : +8801913584720
 
 - Bank Staff (তানভীর আহমেদ — Krishi Unnayan Bank Ltd., Maker)
     Email     : bank@palito.example
     Password  : PalitoLocalStaff#2026
-    MFA Phone : +8801700000112
+    MFA Phone : +8801718492635
 
 - Bank Checker (নুসরাত জাহান — Krishi Unnayan Bank Ltd.)
     Email     : bank2@palito.example
     Password  : PalitoLocalStaff#2026
-    MFA Phone : +8801700000115
+    MFA Phone : +8801624739180
 
 - Insurer Staff (মাহমুদুল হাসান — Sabuj Livestock Insurance, Maker)
     Email     : insurer@palito.example
     Password  : PalitoLocalStaff#2026
-    MFA Phone : +8801700000113
+    MFA Phone : +8801819374625
 
 - Insurer Checker (ফারজানা আক্তার — Sabuj Livestock Insurance)
     Email     : insurer2@palito.example
     Password  : PalitoLocalStaff#2026
-    MFA Phone : +8801700000116
+    MFA Phone : +8801926815340
 
 - Platform Administrator 1 (রাফিউজ্জামান চৌধুরী — Palito Operations)
     Email     : admin@palito.example
     Password  : PalitoLocalStaff#2026
-    MFA Phone : +8801700000114
+    MFA Phone : +8801516294830
 
 - Platform Administrator 2 (তাসনিম ইসলাম — Palito Operations)
     Email     : admin2@palito.example
     Password  : PalitoLocalStaff#2026
-    MFA Phone : +8801700000117
+    MFA Phone : +8801317946285
 
 Staff Sign-In Options:
   Option A — Free Email / Authenticator MFA (Works on Web & Expo Go Mobile):
@@ -113,17 +113,29 @@ Staff Sign-In Options:
     5. Enter the code and complete sign-in.
 
 
-5. SWITCHING FROM LOCAL EMULATOR TO REAL EMAIL OTP / REAL FIREBASE
+5. SWITCHING FROM LOCAL EMULATOR TO REAL EMAIL OTP & LIVE GEMINI AI ($0)
 ----------------------------------------------------------------------
 - Real Free Gmail Email OTP (No Firebase needed for Farmers):
-    In backend/.env, set:
-      OTP_EMAIL_PROVIDER=smtp
-      SMTP_HOST=smtp.gmail.com
-      SMTP_PORT=465
-      SMTP_SECURE=true
-      SMTP_USER=yourgmail@gmail.com
-      SMTP_PASS=your-16-char-google-app-password
-      SMTP_FROM="Palito <yourgmail@gmail.com>"
+    1. Turn ON 2-Step Verification in your Google Account:
+       https://myaccount.google.com/security
+    2. Create a 16-character App Password named "Palito":
+       https://myaccount.google.com/apppasswords
+    3. In backend/.env, set (without spaces in SMTP_PASS):
+         OTP_EMAIL_PROVIDER=smtp
+         SMTP_HOST=smtp.gmail.com
+         SMTP_PORT=465
+         SMTP_SECURE=true
+         SMTP_USER=yourgmail@gmail.com
+         SMTP_PASS=your16charapppassword
+         SMTP_FROM=Palito <yourgmail@gmail.com>
+
+- Real Live Google Gemini AI Multimodal Assistant ($0 Free Tier):
+    1. Create a free API key at: https://aistudio.google.com/apikey
+    2. In backend/.env, uncomment and set:
+         AI_ADVISORY_PROVIDER=gemini
+         GEMINI_API_KEY=AIzaSyYourRealGoogleAiStudioKey
+         GEMINI_MODEL=gemini-helium
+    3. Restart with stop-palito.bat -> start-palito.bat.
 
 - Real Firebase Auth (Removes local Firebase Auth Emulator completely):
     Create a free Firebase Spark project, enable Email/Password (and Phone

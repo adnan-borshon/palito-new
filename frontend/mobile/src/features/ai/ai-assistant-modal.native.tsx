@@ -13,6 +13,9 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { File } from 'expo-file-system';
+import { randomUUID } from 'expo-crypto';
 import {
   formatLocaleNumber,
   localizeText,
@@ -22,7 +25,8 @@ import {
 import type { Profile } from '@palito/shared/profile';
 import { resolveLiveRoleMeta } from '@palito/shared/workspace-presentation';
 import { AppText, Badge, Button, Icon } from '@/components/ui';
-import { mobileAuthedRequest } from '@/lib/mobile-session';
+import { NativeVoiceSpeakButton } from '@/features/care/voice-speak.native';
+import { mobileAuthedRequest, mobileCareTransport } from '@/lib/mobile-session';
 import { colors, radii, spacing } from '@/theme';
 
 interface ChatThreadSummary {
@@ -52,12 +56,6 @@ interface AnimalOption {
   status: string;
 }
 
-interface AnimalPhotoOption {
-  id: string;
-  purpose: string;
-  createdAt: string;
-}
-
 export function AiAssistantModal({
   visible,
   onClose,
@@ -72,22 +70,21 @@ export function AiAssistantModal({
   const router = useRouter();
   const roleMeta = resolveLiveRoleMeta(profile);
   const isFarmer = roleMeta.key === 'farmer';
+  const voiceEnabled = isFarmer && !!profile?.features?.voice;
 
   const [threads, setThreads] = useState<ChatThreadSummary[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
-  const [provider, setProvider] = useState<string>(
-    profile?.features?.aiProvider === 'gemini' ? 'gemini' : 'local-grounded',
-  );
-  const [modelName, setModelName] = useState<string>('gemini-helium');
   const [remainingToday, setRemainingToday] = useState<number>(30);
-  const [dailyLimit, setDailyLimit] = useState<number>(30);
   const [disclaimer, setDisclaimer] = useState<string>('');
 
   const [animals, setAnimals] = useState<AnimalOption[]>([]);
   const [selectedAnimalId, setSelectedAnimalId] = useState<string>('');
-  const [animalPhotos, setAnimalPhotos] = useState<AnimalPhotoOption[]>([]);
-  const [selectedPhotoId, setSelectedPhotoId] = useState<string>('');
+  const [attachedPhoto, setAttachedPhoto] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const [draft, setDraft] = useState('');
   const [loadingThreads, setLoadingThreads] = useState(false);
@@ -101,23 +98,17 @@ export function AiAssistantModal({
     setLoadingThreads(true);
     try {
       const data = await mobileAuthedRequest<{
-        provider: string;
-        model: string;
-        dailyLimit: number;
         remainingToday: number;
         items: ChatThreadSummary[];
       }>('/ai/chat/threads');
-      setProvider(data.provider);
-      setModelName(data.model);
-      setDailyLimit(data.dailyLimit);
       setRemainingToday(data.remainingToday);
       setThreads(data.items ?? []);
     } catch {
       setError(
         t(
           locale,
-          'এআই সহায়ক লোড করা যায়নি। পুনরায় চেষ্টা করুন।',
-          'Could not load AI Assistant. Please try again.',
+          'সহায়ক লোড করা যায়নি। পুনরায় চেষ্টা করুন।',
+          'Could not load Farm Assistant. Please try again.',
         ),
       );
     } finally {
@@ -126,42 +117,25 @@ export function AiAssistantModal({
   }, [locale]);
 
   useEffect(() => {
-    if (!visible || !profile) return;
+    if (!visible || !profile || !isFarmer) return;
     let active = true;
     void Promise.resolve().then(() => loadThreads());
-    if (isFarmer) {
-      void mobileAuthedRequest<{ items?: AnimalOption[] }>('/animals?limit=25')
-        .then((page) => {
-          if (!active) return;
-          setAnimals((page.items ?? []).filter((a) => a.status === 'ACTIVE'));
-        })
-        .catch(() => {});
-    }
+    void mobileAuthedRequest<{ items?: AnimalOption[] }>('/animals?limit=25')
+      .then((page) => {
+        if (!active) return;
+        const activeAnimals = (page.items ?? []).filter(
+          (a) => a.status === 'ACTIVE',
+        );
+        setAnimals(activeAnimals);
+        if (activeAnimals.length === 1) {
+          setSelectedAnimalId(activeAnimals[0]!.id);
+        }
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, [visible, profile, isFarmer, loadThreads]);
-
-  useEffect(() => {
-    if (!visible || !selectedAnimalId) return;
-    let active = true;
-    void mobileAuthedRequest<{ items?: AnimalPhotoOption[] }>(
-      `/animals/${selectedAnimalId}/files?limit=20`,
-    )
-      .then((page) => {
-        if (!active) return;
-        setAnimalPhotos(
-          (page.items ?? []).filter((f) => f.purpose === 'animal-photo'),
-        );
-        setSelectedPhotoId('');
-      })
-      .catch(() => {
-        if (active) setAnimalPhotos([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [visible, selectedAnimalId]);
 
   async function openThread(threadId: string) {
     setError('');
@@ -174,13 +148,14 @@ export function AiAssistantModal({
       }>(`/ai/chat/threads/${threadId}`);
       setActiveThreadId(data.id);
       setSelectedAnimalId(data.animalId ?? '');
+      setAttachedPhoto(null);
       setMessages(data.messages ?? []);
     } catch {
       setError(
         t(
           locale,
-          'আলাপচারিতার ইতিহাস লোড করা যায়নি।',
-          'Could not open chat conversation.',
+          'আগের আলাপ লোড করা যায়নি।',
+          'Could not open saved conversation.',
         ),
       );
     }
@@ -189,22 +164,86 @@ export function AiAssistantModal({
   function startNewChat() {
     setActiveThreadId(null);
     setMessages([]);
-    setSelectedPhotoId('');
+    setAttachedPhoto(null);
     setError('');
     setShowHistory(false);
   }
 
+  async function pickAndUploadPhoto() {
+    const targetAnimalId = selectedAnimalId || animals[0]?.id;
+    if (!targetAnimalId) {
+      setError(
+        t(
+          locale,
+          'ছবি যুক্ত করতে আগে খামারে অন্তত একটি পশু নিবন্ধন করুন।',
+          'Register an animal first before attaching a photo.',
+        ),
+      );
+      return;
+    }
+    setError('');
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.7,
+        exif: false,
+        allowsMultipleSelection: false,
+      });
+      if (picked.canceled || !picked.assets[0]) return;
+      const asset = picked.assets[0];
+      const file = new File(asset.uri);
+      if (file.size > 1_048_576) {
+        setError(
+          t(locale, 'ছবির সাইজ ১ এমবি-র কম হতে হবে।', 'Photo must be under 1 MB.'),
+        );
+        return;
+      }
+      setUploadingPhoto(true);
+      const bytes = await file.bytes();
+      const contentType =
+        asset.mimeType === 'image/png' ? 'image/png' : 'image/jpeg';
+      const uploaded = await mobileCareTransport<{ id: string }>(
+        `/animals/${targetAnimalId}/files`,
+        {
+          method: 'POST',
+          key: randomUUID(),
+          contentType,
+          raw: bytes.buffer.slice(
+            bytes.byteOffset,
+            bytes.byteOffset + bytes.byteLength,
+          ) as ArrayBuffer,
+        },
+      );
+      setSelectedAnimalId(targetAnimalId);
+      setAttachedPhoto({
+        id: uploaded.id,
+        name: asset.fileName ?? t(locale, 'পশুর ছবি', 'Animal photo'),
+      });
+    } catch {
+      setError(
+        t(
+          locale,
+          'ছবি আপলোড করা যায়নি। আবার চেষ্টা করুন।',
+          'Could not upload photo. Please try again.',
+        ),
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
   async function sendMessage(textOverride?: string) {
     const text = (textOverride ?? draft).trim();
-    if (!text || sending) return;
+    if (!text || sending || uploadingPhoto) return;
     setError('');
     setSending(true);
     seqRef.current += 1;
+    const photoIdToSend = attachedPhoto?.id;
     const optimistic: ChatMessageItem = {
       id: `local-${seqRef.current}`,
       sender: 'USER',
       content: text,
-      mediaFileId: selectedPhotoId || null,
+      mediaFileId: photoIdToSend ?? null,
       createdAt: '',
     };
     setMessages((prev) => [...prev, optimistic]);
@@ -213,8 +252,6 @@ export function AiAssistantModal({
     try {
       const data = await mobileAuthedRequest<{
         threadId: string;
-        provider: string;
-        model: string;
         remainingToday: number;
         suggestedActions: string[];
         disclaimer: string;
@@ -225,17 +262,15 @@ export function AiAssistantModal({
         body: JSON.stringify({
           ...(activeThreadId ? { threadId: activeThreadId } : {}),
           ...(selectedAnimalId ? { animalId: selectedAnimalId } : {}),
-          ...(selectedPhotoId ? { mediaFileId: selectedPhotoId } : {}),
+          ...(photoIdToSend ? { mediaFileId: photoIdToSend } : {}),
           message: text,
           locale,
         }),
       });
       setActiveThreadId(data.threadId);
-      setProvider(data.provider);
-      setModelName(data.model);
       setRemainingToday(data.remainingToday);
       setDisclaimer(data.disclaimer);
-      setSelectedPhotoId('');
+      setAttachedPhoto(null);
       setMessages((prev) => [
         ...prev,
         {
@@ -251,7 +286,7 @@ export function AiAssistantModal({
       setError(
         err instanceof Error
           ? err.message
-          : t(locale, 'এআই উত্তর পাওয়া যায়নি।', 'Failed to get AI response.'),
+          : t(locale, 'উত্তর পাওয়া যায়নি।', 'Failed to get response.'),
       );
     } finally {
       setSending(false);
@@ -260,38 +295,51 @@ export function AiAssistantModal({
 
   function handleSuggestedAction(action: string) {
     onClose();
-    if (action === 'urgent_visit' || action === 'book_vet' || action === 'vaccine_check') {
+    if (
+      action === 'urgent_visit' ||
+      action === 'book_vet' ||
+      action === 'vaccine_check'
+    ) {
       router.push('/care');
     } else if (action === 'finance_quote' || action === 'insurance_claim') {
       router.push('/finance');
     }
   }
 
-  const quickPrompts = isFarmer
-    ? [
-        t(
-          locale,
-          'আমার গরুর জ্বর ও খাওয়া কম — প্রাথমিক করণীয় কী?',
-          'My cow has fever and low appetite — what should I do?',
-        ),
-        t(
-          locale,
-          'গবাদি পশুর জরুরি টিকার সময়সূচী বলুন',
-          'Explain the core livestock vaccination schedule',
-        ),
-        t(
-          locale,
-          '৭০% জামানত ঋণ কোট কীভাবে হিসাব হয়?',
-          'How does the 70% collateral loan cap work?',
-        ),
-      ]
-    : [
-        t(
-          locale,
-          'আজকের অগ্রাধিকারমূলক কাজের চেকলিস্ট সাজান',
-          'Summarize my role workflow priorities',
-        ),
-      ];
+  const quickPrompts = [
+    {
+      label: t(locale, 'শরীর গরম বা জ্বর', 'Fever or hot body'),
+      prompt: t(
+        locale,
+        'আমার গরুর শরীর গরম হয়ে যাচ্ছে ও জ্বর মনে হচ্ছে — এখন কী করব?',
+        'My cow feels hot and may have a fever — what should I do first?',
+      ),
+    },
+    {
+      label: t(locale, 'খাবার খাচ্ছে না', 'Not eating well'),
+      prompt: t(
+        locale,
+        'আমার গরু ঠিকমতো খাবার খাচ্ছে না — প্রাথমিক কী করণীয়?',
+        'My cow is not eating well — what should I check first?',
+      ),
+    },
+    {
+      label: t(locale, 'টিকার সময়সূচি', 'Vaccination schedule'),
+      prompt: t(
+        locale,
+        'গবাদি পশুর জরুরি টিকার সময়সূচি সহজ করে বলুন',
+        'Explain the core livestock vaccination schedule simply',
+      ),
+    },
+    {
+      label: t(locale, 'ঋণ ও বীমা সহায়তা', 'Loans & insurance'),
+      prompt: t(
+        locale,
+        'পশুর জন্য ব্যাংক ঋণ ও বীমা কীভাবে পাব?',
+        'How do I apply for a livestock loan or insurance?',
+      ),
+    },
+  ];
 
   const actionLabel = (action: string) => {
     switch (action) {
@@ -310,7 +358,7 @@ export function AiAssistantModal({
     }
   };
 
-  if (!visible || !profile) return null;
+  if (!visible || !profile || !isFarmer) return null;
 
   return (
     <Modal
@@ -327,23 +375,19 @@ export function AiAssistantModal({
         <View style={styles.header}>
           <View style={styles.headerText}>
             <AppText variant="heading" color={colors.brandDeep}>
-              {t(locale, 'পালিতো এআই সহায়ক', 'Palito AI Assistant')}
+              {t(locale, 'পালিতো খামার সহায়ক', 'Palito Farm Assistant')}
             </AppText>
             <AppText variant="caption" color={colors.muted}>
-              {provider === 'gemini'
-                ? `Gemini AI · ${modelName}`
-                : t(locale, 'স্থানীয় গ্রাউন্ডেড মোড', 'Local Grounded Mode')}{' '}
-              ·{' '}
               {t(
                 locale,
-                `বাকি ${formatLocaleNumber(remainingToday, locale)}/${formatLocaleNumber(dailyLimit, locale)}`,
-                `${remainingToday}/${dailyLimit} left`,
+                'পশুর লক্ষণ, টিকা, খাবার বা ছবি দিয়ে সহজ পরামর্শ পান',
+                'Simple guidance for symptoms, vaccines, nutrition & photos',
               )}
             </AppText>
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t(locale, 'বন্ধ করুন', 'Close AI Assistant')}
+            accessibilityLabel={t(locale, 'বন্ধ করুন', 'Close Farm Assistant')}
             onPress={onClose}
             style={styles.closeBtn}
           >
@@ -356,7 +400,7 @@ export function AiAssistantModal({
           <Button
             title={t(
               locale,
-              `ইতিহাস (${formatLocaleNumber(threads.length, locale)})`,
+              `আগের আলাপ (${formatLocaleNumber(threads.length, locale)})`,
               `History (${threads.length})`,
             )}
             variant="secondary"
@@ -379,7 +423,11 @@ export function AiAssistantModal({
               <ActivityIndicator color={colors.brand} />
             ) : threads.length === 0 ? (
               <AppText variant="small" color={colors.muted}>
-                {t(locale, 'কোনো সংরক্ষিত আলাপ নেই।', 'No saved conversations yet.')}
+                {t(
+                  locale,
+                  'কোনো সংরক্ষিত আলাপ নেই।',
+                  'No saved conversations yet.',
+                )}
               </AppText>
             ) : (
               threads.slice(0, 8).map((th) => (
@@ -400,72 +448,50 @@ export function AiAssistantModal({
           </View>
         )}
 
-        {/* Animal & Photo Grounding Chips */}
-        {isFarmer && animals.length > 0 && (
-          <View style={styles.contextStrip}>
-            <AppText variant="caption" color={colors.brandDeep}>
-              {t(locale, 'পশুর পাসপোর্ট যুক্ত করুন:', 'Ground with Animal Passport:')}
-            </AppText>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              <Pressable
-                onPress={() => {
-                  setSelectedAnimalId('');
-                  setAnimalPhotos([]);
-                  setSelectedPhotoId('');
-                }}
-                style={[styles.chip, !selectedAnimalId && styles.chipActive]}
+        {/* Compact Animal Chips */}
+        {animals.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+            style={styles.chipScroll}
+          >
+            <Pressable
+              onPress={() => {
+                setSelectedAnimalId('');
+                setAttachedPhoto(null);
+              }}
+              style={[styles.chip, !selectedAnimalId && styles.chipActive]}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  !selectedAnimalId && styles.chipTextActive,
+                ]}
               >
-                <Text style={[styles.chipText, !selectedAnimalId && styles.chipTextActive]}>
-                  {t(locale, 'সাধারণ', 'General')}
-                </Text>
-              </Pressable>
-              {animals.map((a) => {
-                const selected = selectedAnimalId === a.id;
-                return (
-                  <Pressable
-                    key={a.id}
-                    onPress={() => setSelectedAnimalId(a.id)}
-                    style={[styles.chip, selected && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, selected && styles.chipTextActive]}>
-                      {a.name} · {a.tag} ({localizeText(a.species, locale)})
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
-            {selectedAnimalId !== '' && animalPhotos.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+                {t(locale, 'সাধারণ প্রশ্ন', 'General')}
+              </Text>
+            </Pressable>
+            {animals.map((a) => {
+              const selected = selectedAnimalId === a.id;
+              return (
                 <Pressable
-                  onPress={() => setSelectedPhotoId('')}
-                  style={[styles.chip, !selectedPhotoId && styles.chipActive]}
+                  key={a.id}
+                  onPress={() => {
+                    setSelectedAnimalId(a.id);
+                    setAttachedPhoto(null);
+                  }}
+                  style={[styles.chip, selected && styles.chipActive]}
                 >
-                  <Text style={[styles.chipText, !selectedPhotoId && styles.chipTextActive]}>
-                    {t(locale, 'ছবি ছাড়া', 'No photo')}
+                  <Text
+                    style={[styles.chipText, selected && styles.chipTextActive]}
+                  >
+                    {a.name} · {a.tag} ({localizeText(a.species, locale)})
                   </Text>
                 </Pressable>
-                {animalPhotos.map((ph, idx) => {
-                  const selected = selectedPhotoId === ph.id;
-                  return (
-                    <Pressable
-                      key={ph.id}
-                      onPress={() => setSelectedPhotoId(ph.id)}
-                      style={[styles.chip, selected && styles.chipActive]}
-                    >
-                      <Text style={[styles.chipText, selected && styles.chipTextActive]}>
-                        {t(
-                          locale,
-                          `ছবি #${formatLocaleNumber(idx + 1, locale)}`,
-                          `Photo #${idx + 1}`,
-                        )}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            )}
-          </View>
+              );
+            })}
+          </ScrollView>
         )}
 
         {/* Messages Feed */}
@@ -480,19 +506,19 @@ export function AiAssistantModal({
               <AppText variant="body" color={colors.text} style={styles.emptyTitle}>
                 {t(
                   locale,
-                  'পশুস্বাস্থ্য, টিকা, খাবার বা খামার সম্পর্কে প্রশ্ন করুন',
-                  'Ask about livestock health, vaccines, nutrition, or workflows',
+                  'কীভাবে সাহায্য করতে পারি?',
+                  'How can I help your farm today?',
                 )}
               </AppText>
               <View style={styles.promptWrap}>
                 {quickPrompts.map((p) => (
                   <Pressable
-                    key={p}
+                    key={p.label}
                     disabled={sending}
-                    onPress={() => void sendMessage(p)}
+                    onPress={() => void sendMessage(p.prompt)}
                     style={styles.promptChip}
                   >
-                    <Text style={styles.promptText}>{p}</Text>
+                    <Text style={styles.promptText}>{p.label}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -505,28 +531,54 @@ export function AiAssistantModal({
                   key={msg.id}
                   style={[styles.bubble, isUser ? styles.userBubble : styles.aiBubble]}
                 >
-                  {!isUser && msg.urgency && (
-                    <View style={styles.badgeWrap}>
-                      <Badge
-                        tone={
-                          msg.urgency === 'urgent_vet'
-                            ? 'danger'
-                            : msg.urgency === 'consult_vet'
-                              ? 'warning'
-                              : 'success'
-                        }
-                      >
-                        {msg.urgency === 'urgent_vet'
-                          ? t(locale, 'জরুরি পশুচিকিৎসক প্রয়োজন', 'Urgent Vet Needed')
-                          : msg.urgency === 'consult_vet'
-                            ? t(locale, 'পশুচিকিৎসকের পরামর্শ নিন', 'Consult a Vet')
-                            : t(locale, 'সাধারণ পরামর্শ', 'Routine Guidance')}
-                      </Badge>
+                  {!isUser && (
+                    <View style={styles.aiHeaderRow}>
+                      <View>
+                        {msg.urgency && (
+                          <Badge
+                            tone={
+                              msg.urgency === 'urgent_vet'
+                                ? 'danger'
+                                : msg.urgency === 'consult_vet'
+                                  ? 'warning'
+                                  : 'success'
+                            }
+                          >
+                            {msg.urgency === 'urgent_vet'
+                              ? t(
+                                  locale,
+                                  'জরুরি পশুচিকিৎসক প্রয়োজন',
+                                  'Urgent Vet Needed',
+                                )
+                              : msg.urgency === 'consult_vet'
+                                ? t(
+                                    locale,
+                                    'পশুচিকিৎসকের পরামর্শ নিন',
+                                    'Consult a Vet',
+                                  )
+                                : t(locale, 'সাধারণ পরামর্শ', 'Routine Guidance')}
+                          </Badge>
+                        )}
+                      </View>
+                      {voiceEnabled && (
+                        <NativeVoiceSpeakButton
+                          id={`mobile-ai-${msg.id}`}
+                          textBn={msg.content}
+                          textEn={msg.content}
+                          locale={locale}
+                          variant="icon"
+                        />
+                      )}
                     </View>
                   )}
                   <Text style={isUser ? styles.userText : styles.aiText}>
                     {msg.content}
                   </Text>
+                  {isUser && msg.mediaFileId && (
+                    <Text style={styles.photoTag}>
+                      {t(locale, '📷 ছবি সংযুক্ত', '📷 Photo attached')}
+                    </Text>
+                  )}
                   {!isUser &&
                     msg.suggestedActions &&
                     msg.suggestedActions.length > 0 && (
@@ -543,7 +595,8 @@ export function AiAssistantModal({
                             <Text
                               style={[
                                 styles.actionChipText,
-                                act === 'urgent_visit' && styles.actionChipUrgentText,
+                                act === 'urgent_visit' &&
+                                  styles.actionChipUrgentText,
                               ]}
                             >
                               {actionLabel(act)}
@@ -560,11 +613,27 @@ export function AiAssistantModal({
             <View style={styles.loadingRow}>
               <ActivityIndicator size="small" color={colors.brand} />
               <AppText variant="small" color={colors.muted}>
-                {t(locale, 'এআই বিশ্লেষণ করছে…', 'Analyzing with AI…')}
+                {t(locale, 'পরামর্শ তৈরি হচ্ছে…', 'Preparing guidance…')}
               </AppText>
             </View>
           )}
         </ScrollView>
+
+        {attachedPhoto && (
+          <View style={styles.attachedRow}>
+            <Icon name="camera-outline" size={16} color={colors.brandDeep} />
+            <Text numberOfLines={1} style={styles.attachedText}>
+              {attachedPhoto.name}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(locale, 'ছবি সরান', 'Remove photo')}
+              onPress={() => setAttachedPhoto(null)}
+            >
+              <Icon name="close-circle-outline" size={18} color={colors.muted} />
+            </Pressable>
+          </View>
+        )}
 
         {!!error && (
           <Text accessibilityRole="alert" style={styles.errorBox}>
@@ -572,10 +641,25 @@ export function AiAssistantModal({
           </Text>
         )}
 
-        {/* Composer */}
+        {/* Composer with Direct Photo Picker */}
         <View style={styles.composer}>
+          {animals.length > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(locale, 'ছবি যুক্ত করুন', 'Attach animal photo')}
+              disabled={sending || uploadingPhoto || remainingToday <= 0}
+              onPress={() => void pickAndUploadPhoto()}
+              style={styles.photoBtn}
+            >
+              {uploadingPhoto ? (
+                <ActivityIndicator size="small" color={colors.brand} />
+              ) : (
+                <Icon name="camera-outline" size={20} color={colors.brandDeep} />
+              )}
+            </Pressable>
+          )}
           <TextInput
-            accessibilityLabel={t(locale, 'এআই প্রশ্ন লিখুন', 'Type your question')}
+            accessibilityLabel={t(locale, 'প্রশ্ন লিখুন', 'Type your question')}
             style={styles.input}
             value={draft}
             editable={!sending && remainingToday > 0}
@@ -583,18 +667,20 @@ export function AiAssistantModal({
             onChangeText={setDraft}
             placeholder={t(
               locale,
-              'লক্ষণ, টিকা বা খামার সম্পর্কে প্রশ্ন লিখুন…',
-              'Ask about symptoms, vaccines, or farm care…',
+              'লক্ষণ লিখুন (যেমন: গরুর জ্বর হয়েছে)…',
+              'Type symptoms or ask a question…',
             )}
             placeholderTextColor={colors.muted}
             returnKeyType="send"
             onSubmitEditing={() => void sendMessage()}
           />
           <Button
-            title={t(locale, 'পাঠান', 'Ask')}
+            title={t(locale, 'পাঠান', 'Send')}
             variant="primary"
             style={styles.sendBtn}
-            disabled={sending || !draft.trim() || remainingToday <= 0}
+            disabled={
+              sending || uploadingPhoto || !draft.trim() || remainingToday <= 0
+            }
             onPress={() => void sendMessage()}
           />
         </View>
@@ -602,8 +688,8 @@ export function AiAssistantModal({
           {disclaimer ||
             t(
               locale,
-              'এটি প্রাথমিক এআই সহায়ক পরামর্শ। চূড়ান্ত রোগ নির্ণয় ও চিকিৎসার জন্য নিবন্ধিত পশুচিকিৎসকের পরামর্শ নিন।',
-              'AI advisory guidance only. Always consult a verified veterinarian for diagnosis or treatment.',
+              'এটি প্রাথমিক সহায়ক পরামর্শ। চূড়ান্ত রোগ নির্ণয় ও চিকিৎসার জন্য নিবন্ধিত পশুচিকিৎসকের পরামর্শ নিন।',
+              'Preliminary guidance only. Always consult a verified veterinarian for diagnosis or treatment.',
             )}
         </Text>
       </KeyboardAvoidingView>
@@ -617,7 +703,7 @@ const styles = StyleSheet.create({
   headerText: { flex: 1, gap: 2 },
   closeBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   controlsRow: { flexDirection: 'row', gap: 8 },
-  smallBtn: { flex: 1, minHeight: 42, paddingVertical: 8 },
+  smallBtn: { flex: 1, minHeight: 40, paddingVertical: 6 },
   historyBox: {
     backgroundColor: colors.surface,
     borderRadius: radii.md,
@@ -635,14 +721,7 @@ const styles = StyleSheet.create({
   },
   historyItemActive: { borderColor: colors.brand, backgroundColor: colors.brandPale },
   historyTitle: { fontSize: 13, fontWeight: '600', color: colors.text },
-  contextStrip: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 10,
-    gap: 8,
-  },
+  chipScroll: { flexGrow: 0 },
   chipRow: { gap: 6, paddingVertical: 2 },
   chip: {
     paddingHorizontal: 12,
@@ -650,7 +729,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.background,
+    backgroundColor: colors.surface,
   },
   chipActive: { borderColor: colors.brand, backgroundColor: colors.brandPale },
   chipText: { fontSize: 12, fontWeight: '600', color: colors.text },
@@ -664,11 +743,12 @@ const styles = StyleSheet.create({
   },
   feedContent: { padding: 12, gap: 10 },
   emptyBox: { paddingVertical: 16, gap: 12 },
-  emptyTitle: { textAlign: 'center', fontWeight: '600' },
-  promptWrap: { gap: 8 },
+  emptyTitle: { textAlign: 'center', fontWeight: '700' },
+  promptWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   promptChip: {
-    padding: 12,
-    borderRadius: radii.md,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: '#D8E9DE',
     backgroundColor: colors.brandPale,
@@ -682,9 +762,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  badgeWrap: { alignSelf: 'flex-start' },
+  aiHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   userText: { color: colors.surface, fontSize: 14, lineHeight: 20 },
   aiText: { color: colors.text, fontSize: 14, lineHeight: 20 },
+  photoTag: { fontSize: 11, color: '#D8E9DE', fontWeight: '600' },
   actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   actionChip: {
     paddingHorizontal: 10,
@@ -698,6 +784,19 @@ const styles = StyleSheet.create({
   actionChipText: { fontSize: 12, fontWeight: '700', color: colors.brandDeep },
   actionChipUrgentText: { color: colors.danger },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  attachedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.brandPale,
+    borderWidth: 1,
+    borderColor: '#D8E9DE',
+  },
+  attachedText: { maxWidth: 180, fontSize: 12, fontWeight: '600', color: colors.brandDeep },
   errorBox: {
     padding: 10,
     borderRadius: radii.md,
@@ -707,9 +806,19 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   composer: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  photoBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   input: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 46,
     borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.border,
@@ -718,6 +827,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.text,
   },
-  sendBtn: { minHeight: 48, paddingHorizontal: 16 },
+  sendBtn: { minHeight: 46, paddingHorizontal: 14 },
   disclaimer: { fontSize: 11, color: colors.muted, lineHeight: 15 },
 });

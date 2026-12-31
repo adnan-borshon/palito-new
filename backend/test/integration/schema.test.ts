@@ -685,8 +685,8 @@ if(process.env.FIREBASE_AUTH_EMULATOR_HOST) test('staff invitation, official emu
   }
   assert.equal(await prisma.user.count({ where: { firebaseUid: { startsWith: 'palito-local-' } } }), 9);
   for (const [phoneNumber, expectedFarm] of [
-    ['+8801700000101', 'Shapla Farm'],
-    ['+8801700000102', 'Doyel Farm'],
+    ['+8801714829310', 'শাপলা ডেইরি খামার · Shapla Dairy Farm'],
+    ['+8801827641950', 'দোয়েল এগ্রো ফার্ম · Doyel Agro Farm'],
   ] as const) {
     const { sessionInfo } = await rest(endpoint('sendVerificationCode'), { phoneNumber });
     const farmer = await rest(endpoint('signInWithPhoneNumber'), { sessionInfo, code: await code(sessionInfo) });
@@ -696,10 +696,10 @@ if(process.env.FIREBASE_AUTH_EMULATOR_HOST) test('staff invitation, official emu
 
   let reviewer = '';
   for (const [name, phone, role] of [
-    ['vet', '+8801700000111', 'VET'],
-    ['bank', '+8801700000112', 'BANK_STAFF'],
-    ['insurer', '+8801700000113', 'INSURER_STAFF'],
-    ['admin', '+8801700000114', 'ADMIN'],
+    ['vet', '+8801913584720', 'VET'],
+    ['bank', '+8801718492635', 'BANK_STAFF'],
+    ['insurer', '+8801819374625', 'INSURER_STAFF'],
+    ['admin', '+8801516294830', 'ADMIN'],
   ] as const) {
     const account = await identity(`${name}@palito.example`, phone, true);
     const primary = await request(server).get('/api/v1/me').set('Authorization', `Bearer ${account.primary}`).expect(200);

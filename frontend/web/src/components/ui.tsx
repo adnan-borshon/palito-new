@@ -18,6 +18,7 @@ import {
   Bell,
   BookOpen,
   Calendar,
+  Camera,
   CheckCircle2,
   ChevronRight,
   Clock,
@@ -27,6 +28,7 @@ import {
   Landmark,
   LayoutDashboard,
   MapPin,
+  Mic,
   PawPrint,
   Phone,
   Plus,
@@ -39,10 +41,13 @@ import {
   ShieldCheck,
   ShoppingBag,
   Smartphone,
+  Sparkles,
+  Square,
   Stethoscope,
   Trash2,
   User,
   Users,
+  Volume2,
   Wallet,
   X,
 } from 'lucide-react';
@@ -56,7 +61,12 @@ export type IconName =
   | 'chevron-right'
   | 'external'
   | 'copy'
-  | 'map-pin';
+  | 'map-pin'
+  | 'volume'
+  | 'stop'
+  | 'mic'
+  | 'camera'
+  | 'sparkles';
 
 export function WebIcon({
   name,
@@ -134,6 +144,16 @@ export function WebIcon({
       return <Copy className={className} aria-hidden="true" />;
     case 'map-pin':
       return <MapPin className={className} aria-hidden="true" />;
+    case 'volume':
+      return <Volume2 className={className} aria-hidden="true" />;
+    case 'stop':
+      return <Square className={className} aria-hidden="true" />;
+    case 'mic':
+      return <Mic className={className} aria-hidden="true" />;
+    case 'camera':
+      return <Camera className={className} aria-hidden="true" />;
+    case 'sparkles':
+      return <Sparkles className={className} aria-hidden="true" />;
   }
 }
 

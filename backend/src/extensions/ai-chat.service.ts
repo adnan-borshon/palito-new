@@ -2,6 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -107,17 +108,30 @@ function buildLocalGroundedFallback(input: {
   hasPhoto: boolean;
 }): z.infer<typeof chatResponseSchema> {
   const text = input.message.toLowerCase();
-  const isUrgent =
-    /(fever|জ্বর|bleed|রক্ত|breath|শ্বাস|collapse|পড়ে|dying|মারা|emergency|জরুরি|bloat|পেট ফোলা|seizure|খিঁচুনি|convulsion)/i.test(
+  const isFever =
+    /(fever|জ্বর|gorom|shorir gorom|body hot|tapmatra|তাপমাত্রা|\bjor\b|\bjwor\b)/i.test(
       text,
     );
-  const mentionsVaccine = /(vaccine|টিকা|immun|বুস্টার)/i.test(text);
-  const mentionsLoan = /(loan|ঋণ|valuation|মূল্যায়ন|collateral|জামানত)/i.test(text);
-  const mentionsInsurance = /(insurance|বীমা|claim|দাবি|policy|পলিসি)/i.test(text);
+  const isUrgent =
+    isFever ||
+    /(bleed|রক্ত|rokto|breath|শ্বাস|shash|collapse|পড়ে|pore geche|dying|মারা|emergency|জরুরি|joruri|bloat|পেট ফোলা|pet fola|seizure|খিঁচুনি|convulsion|khura|খুরা|lala|লালা)/i.test(
+      text,
+    );
+  const mentionsAppetiteOrDigest =
+    /(eat|appetite|খাচ্ছে না|খায় না|khacche na|khay na|khabar|diarrhea|পাতলা পায়খানা|patla|paykhana|vomiting|বমি|dudh kom|দুধ কম|milk drop)/i.test(
+      text,
+    );
+  const mentionsSkinOrWound =
+    /(cough|কাশি|kashi|lump|গোটা|gota|lsd|wound|ক্ষত|ghaa|ঘা|sick|অসুস্থ|oshustho)/i.test(
+      text,
+    );
+  const mentionsVaccine = /(vaccine|টিকা|tika|immun|বুস্টার|booster)/i.test(text);
+  const mentionsLoan = /(loan|ঋণ|\brin\b|valuation|মূল্যায়ন|mullayon|collateral|জামানত|jamanot)/i.test(text);
+  const mentionsInsurance = /(insurance|বীমা|bima|claim|দাবি|dabi|policy|পলিসি)/i.test(text);
 
   const urgency: (typeof URGENCY_LEVELS)[number] = isUrgent
     ? "urgent_vet"
-    : input.hasPhoto || /(sick|অসুস্থ|cough|কাশি|diarrhea|পাতলা পায়খানা|eat|খাচ্ছে না|lump|গোটা|wound|ক্ষত)/i.test(text)
+    : input.hasPhoto || mentionsAppetiteOrDigest || mentionsSkinOrWound
       ? "consult_vet"
       : "routine";
 
@@ -134,36 +148,44 @@ function buildLocalGroundedFallback(input: {
   if (input.locale === "bn") {
     const parts: string[] = [];
     if (input.animalSummary) {
-      parts.push(`নির্বাচিত পশুর তথ্য: ${input.animalSummary}`);
+      parts.push(`পশু: ${input.animalSummary}`);
     }
-    if (isUrgent) {
+    if (isFever) {
       parts.push(
-        "আপনার বর্ণিত লক্ষণগুলো জরুরি হতে পারে। দেরি না করে নিচের 'জরুরি ভিজিট' বোতাম থেকে একজন নিবন্ধিত পশুচিকিৎসকের সহায়তা নিন এবং পশুটিকে আলাদা ও শান্ত জায়গায় রাখুন।",
+        "শরীর গরম বা জ্বরের লক্ষণ গুরুত্বসহকারে দেখা দরকার। প্রাথমিক করণীয়:\n• পশুটিকে ছায়াযুক্ত ও বাতাস চলাচলকারী আলাদা জায়গায় রাখুন।\n• পরিষ্কার ঠান্ডা পানি ও ওরাল ইলেকট্রোলাইট দিন এবং কপালে বা শরীরে ভেজা কাপড় দিয়ে মুছে দিন।\n• নিবন্ধিত পশুচিকিৎসকের পরামর্শ ছাড়া নিজে কোনো অ্যান্টিবায়োটিক বা ইনজেকশন দেবেন না।\n• নিচের 'জরুরি ভিজিট খুলুন' বোতাম থেকে দ্রুত পশুচিকিৎসক ডাকুন।",
+      );
+    } else if (isUrgent) {
+      parts.push(
+        "আপনার বর্ণিত লক্ষণগুলো জরুরি হতে পারে। দেরি না করে নিচের 'জরুরি ভিজিট খুলুন' বোতাম থেকে একজন নিবন্ধিত পশুচিকিৎসকের সহায়তা নিন এবং পশুটিকে আলাদা ও শান্ত জায়গায় রাখুন।",
+      );
+    } else if (mentionsAppetiteOrDigest) {
+      parts.push(
+        "খাওয়া কমে যাওয়া বা পেটের সমস্যায় প্রাথমিক করণীয়:\n• শুকনো খড়ের বদলে পর্যাপ্ত পরিষ্কার পানি ও ওরাল ইলেকট্রোলাইট দিন।\n• পশুর জাবর কাটা (রুমিনেশন), গোবরের ধরন ও শরীরের তাপমাত্রা লক্ষ্য করুন।\n• ১২ ঘণ্টার বেশি খাবার না খেলে দ্রুত নিবন্ধিত পশুচিকিৎসকের পরামর্শ নিন।",
+      );
+    } else if (mentionsSkinOrWound) {
+      parts.push(
+        "ত্বকের গোটা, ক্ষত বা কাশির লক্ষণ দেখা দিলে আক্রান্ত পশুটিকে সুস্থ পশু থেকে আলাদা রাখুন, ক্ষত পরিষ্কার রাখুন এবং সঠিক চিকিৎসার জন্য নিবন্ধিত পশুচিকিৎসকের ভিজিট বুক করুন।",
       );
     } else if (mentionsVaccine) {
       parts.push(
-        "নিয়মিত টিকা (খুরা রোগ, তড়কা, বাদলা, লাম্পি স্কিন) সময়মতো দেওয়া অত্যন্ত জরুরি। আপনার খামার ও পশু বিভাগ থেকে টিকা কার্ড ও রিমাইন্ডার যাচাই করে নিবন্ধিত পশুচিকিৎসকের পরামর্শ নিন।",
+        "নিয়মিত টিকা (খুরারোগ/FMD, তড়কা/Anthrax, বাদলা, লাম্পি স্কিন) সময়মতো দেওয়া জরুরি। আপনার খামার ও পশু বিভাগ থেকে পশুর পাসপোর্ট খুলে টিকার পরবর্তী তারিখ যাচাই করুন।",
       );
     } else if (mentionsLoan) {
       parts.push(
-        "পালিতো আর্থিক সেবায় ব্যাংক অনুমোদিত মূল্যায়নের সর্বোচ্চ ৭০% পর্যন্ত ঋণ কোট পাওয়া যায়। আগে ব্যাংক মূল্যায়নের অনুরোধ পাঠান এবং অনুমোদনের পর ঋণ কোট দেখুন।",
+        "কৃষি ঋণের জন্য প্রথমে আর্থিক সেবা → মূল্যায়নের অনুরোধ থেকে পশুর ব্যাংক মূল্যায়ন করান। ব্যাংক অনুমোদন করলে অনুমোদিত মূল্যের সর্বোচ্চ ৭০% পর্যন্ত ঋণ কোট দেখতে পারবেন।",
       );
     } else if (mentionsInsurance) {
       parts.push(
-        "সক্রিয় পশুর জন্য আর্থিক সেবা বিভাগ থেকে বীমা পলিসির আবেদন করা যায়। কোনো দুর্ঘটনা বা ক্ষতির ক্ষেত্রে প্রমাণ ছবিসহ বীমা দাবি জমা দিন।",
+        "আর্থিক সেবা → বীমা ও দাবি বিভাগ থেকে সক্রিয় পশুর জন্য নতুন বীমা পলিসির আবেদন করা যায়। কোনো দুর্ঘটনা বা ক্ষতির ক্ষেত্রে প্রমাণ ছবিসহ বীমা দাবি জমা দিন।",
       );
     } else {
       parts.push(
-        "পশুটির খাওয়া-দাওয়া, পানি পান, তাপমাত্রা ও চলাফেরার পরিবর্তন নোট করে রাখুন। সঠিক রোগ নির্ণয় ও চিকিৎসার জন্য নিবন্ধিত পশুচিকিৎসকের সাথে পরামর্শ করুন।",
+        "পশুটির খাওয়া-দাওয়া, পানি পান, তাপমাত্রা ও চলাফেরার পরিবর্তন লক্ষ্য রাখুন। নির্দিষ্ট লক্ষণ লিখে বা ছবি যুক্ত করে প্রশ্ন করলে আরও স্পষ্ট পরামর্শ দেওয়া যাবে।",
       );
     }
     if (input.hasPhoto) {
       parts.push(
-        "ছবিটি সংযুক্ত হয়েছে। পূর্ণাঙ্গ জেমিনি (Gemini) ভিজ্যুয়াল বিশ্লেষণের জন্য সার্ভার এনভায়রনমেন্টে GEMINI_API_KEY ও AI_ADVISORY_PROVIDER=gemini সেট করুন।",
-      );
-    } else {
-      parts.push(
-        "(স্থানীয় গ্রাউন্ডেড মোড সক্রিয় — লাইভ জেমিনি এআই উত্তরের জন্য backend/.env ফাইলে GEMINI_API_KEY যোগ করুন।)",
+        "আপনার পাঠানো ছবিটি সংযুক্ত হয়েছে। নিবন্ধিত পশুচিকিৎসকের সাথে ভিজিট বুক করলে তিনিও এই ছবিটি সরাসরি দেখতে পারবেন।",
       );
     }
     return {
@@ -175,36 +197,44 @@ function buildLocalGroundedFallback(input: {
 
   const parts: string[] = [];
   if (input.animalSummary) {
-    parts.push(`Selected animal context: ${input.animalSummary}`);
+    parts.push(`Animal: ${input.animalSummary}`);
   }
-  if (isUrgent) {
+  if (isFever) {
     parts.push(
-      "The signs you described may require urgent veterinary attention. Please use 'Urgent Visit' below right away, keep the animal calm and isolated with clean water, and wait for a verified veterinarian.",
+      "A hot body or fever in livestock should be checked promptly. Immediate safe steps:\n• Move the animal to a cool, shaded, well-ventilated area separate from the herd.\n• Offer clean drinking water and oral electrolytes, and sponge the body gently with cool water.\n• Do not give antibiotics or injections without a verified veterinarian's prescription.\n• Tap 'Open Urgent Visit' below to request a veterinarian right away.",
+    );
+  } else if (isUrgent) {
+    parts.push(
+      "The signs you described may require urgent veterinary attention. Please use 'Open Urgent Visit' below right away, keep the animal calm and isolated with clean water, and wait for a verified veterinarian.",
+    );
+  } else if (mentionsAppetiteOrDigest) {
+    parts.push(
+      "For reduced appetite or digestive upset:\n• Ensure continuous access to clean water and oral electrolytes.\n• Monitor rumination, stool consistency, and body temperature.\n• Book a verified veterinarian if the animal refuses feed for more than 12 hours.",
+    );
+  } else if (mentionsSkinOrWound) {
+    parts.push(
+      "If you notice skin nodules, wounds, or coughing, isolate the animal from healthy livestock, keep any wound clean, and book a verified veterinarian visit for proper clinical care.",
     );
   } else if (mentionsVaccine) {
     parts.push(
-      "Keeping core vaccinations (FMD, Anthrax, Black Quarter, LSD) on schedule protects herd health. Check your animal's vaccine records and consult a verified veterinarian for booster timing.",
+      "Keeping core vaccinations (FMD, Anthrax, Black Quarter, LSD) on schedule protects herd health. Open your animal's Digital Health Passport to check booster due dates.",
     );
   } else if (mentionsLoan) {
     parts.push(
-      "Palito lending quotes are capped at 70% LTV of an independent bank-approved valuation. Request a bank valuation first from Financial Services.",
+      "To apply for livestock credit, first request a bank valuation under Financial Services → Valuation Requests. Once approved, you can view loan quotes up to 70% of the approved valuation.",
     );
   } else if (mentionsInsurance) {
     parts.push(
-      "Active animals can be enrolled in livestock insurance under Financial Services. Attach verified photo evidence when submitting any claim.",
+      "Active animals can be enrolled in livestock insurance under Financial Services → Insurance & Claims. Attach clear photo evidence whenever submitting a claim.",
     );
   } else {
     parts.push(
-      "Monitor feed intake, hydration, temperature, and mobility, and record changes for your veterinarian. Only a verified veterinarian can diagnose or prescribe medication.",
+      "Monitor feed intake, hydration, temperature, and mobility, and note any changes for your veterinarian. Share specific symptoms or attach a photo for more tailored guidance.",
     );
   }
   if (input.hasPhoto) {
     parts.push(
-      "Photo attached. Set GEMINI_API_KEY and AI_ADVISORY_PROVIDER=gemini in backend/.env to enable full Gemini visual photo analysis.",
-    );
-  } else {
-    parts.push(
-      "(Local grounded mode active — add GEMINI_API_KEY in backend/.env to enable live Gemini AI responses.)",
+      "Your photo is attached. If you book a veterinary visit, your veterinarian can also review your animal's uploaded photos.",
     );
   }
   return {
@@ -226,14 +256,17 @@ export class AiChatService {
     this.privateFiles = new PrivateFileStorage(config);
   }
 
-  private ensureEnabled(): void {
+  private ensureEnabled(principal: AccountPrincipal): void {
     if (!this.config.AI_CHAT_ENABLED) {
       throw new ServiceUnavailableException("AI Assistant is not enabled on this server.");
+    }
+    if (principal.memberships.length > 0) {
+      throw new ForbiddenException("AI Assistant is available for farmer accounts only.");
     }
   }
 
   async listThreads(principal: AccountPrincipal) {
-    this.ensureEnabled();
+    this.ensureEnabled(principal);
     const threads = await this.db.prisma.aiChatThread.findMany({
       where: { ownerId: principal.userId },
       orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
@@ -279,7 +312,7 @@ export class AiChatService {
   }
 
   async getThread(principal: AccountPrincipal, threadId: string) {
-    this.ensureEnabled();
+    this.ensureEnabled(principal);
     const thread = await this.db.prisma.aiChatThread.findFirst({
       where: { id: threadId, ownerId: principal.userId },
       select: {
@@ -457,7 +490,7 @@ export class AiChatService {
     },
     geminiRunner?: GeminiInteractionRunner,
   ) {
-    this.ensureEnabled();
+    this.ensureEnabled(principal);
     const role = resolveRoleContext(principal);
     const locale: "bn" | "en" = input.locale === "en" ? "en" : "bn";
     const sanitizedMessage = stripPii(input.message);
