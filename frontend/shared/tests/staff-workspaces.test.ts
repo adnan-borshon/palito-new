@@ -4,6 +4,11 @@ import { AdminWorkspace } from "../src/admin-workspace.ts";
 import { narrate } from "../src/bangla-voice.ts";
 import type { CareRequest, CareTransport } from "../src/care.ts";
 import { FinanceWorkspace } from "../src/finance-workspace.ts";
+import { localizeText } from "../src/i18n.ts";
+import {
+  humanizeHealthKey,
+  partitionWorkspaceActions,
+} from "../src/workspace-presentation.ts";
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -151,4 +156,68 @@ test("admin dashboard protects draft access and publishes a versioned draft thro
   assert.ok(calls.some(({ path, request }) =>
     path === "/content/draft/publication" && request?.version === 2 && request.key === "test-audit-key",
   ));
+});
+
+test("admin organization roster supports suspend/restore and operations back actions are never captured as tabs", async () => {
+  const writes: { path: string; body: unknown }[] = [];
+  const transport: CareTransport = async <T>(path: string, request?: CareRequest) => {
+    if (path === "/admin/exports" && request?.method === "POST") {
+      return { id: "exp-1" } as T;
+    }
+    if (request?.method === "POST") {
+      writes.push({ path, body: request.body });
+      return {} as T;
+    }
+    if (path === "/me") return { userId: "admin", displayName: "Admin", memberships: [{ role: "ADMIN" }] } as T;
+    if (path === "/admin/system-health")
+      return {
+        deploymentTier: "test",
+        workerEnabled: true,
+        outbox: { pending: 1, processing: 0, completed: 9, deadLetter: 2, staleLeases: 1 },
+      } as T;
+    if (path === "/staff/organizations") return [{ id: "clinic-1", name: "Dhaka Vet Clinic", kind: "CLINIC" }] as T;
+    if (path === "/staff/organizations/clinic-1/memberships")
+      return [{
+        id: "mem-1",
+        role: "VET",
+        status: "ACTIVE",
+        user: { id: "vet-1", displayName: "Dr. Karim", status: "ACTIVE", vetCredential: { status: "VERIFIED" } },
+      }] as T;
+    if (path === "/admin/reports") return { generatedAt: new Date().toISOString(), aggregates: { users: 10 } } as T;
+    if (path === "/admin/exports") return { id: "exp-1" } as T;
+    if (path === "/admin/exports/exp-1/download") return { payload: { users: 10 }, expiresAt: new Date().toISOString() } as T;
+    return { items: [], nextCursor: null } as T;
+  };
+  const workspace = new AdminWorkspace(transport, () => "roster-test", () => {});
+  const press = async (label: string) => {
+    const { cards, actions } = workspace.view;
+    [...actions, ...cards.flatMap((c) => c.actions)].find((a) => a.label.includes(label))!.run();
+    await tick();
+  };
+
+  await workspace.home();
+  assert.equal(humanizeHealthKey("staleLeases"), "Stale Leases");
+  assert.equal(localizeText("Stale Leases", "bn"), "স্থবির লিজ (Stale Leases)");
+  assert.equal(
+    localizeText("Balanced: All ledger transactions sum to zero", "bn"),
+    "সমন্বিত: সকল লেজার লেনদেনের যোগফল শূন্য",
+  );
+
+  await press("Users & access");
+  await press("Staff organizations");
+  await press("View staff");
+  const actionLabels = workspace.view.cards[0]!.actions.map((a) => a.label);
+  assert.ok(actionLabels.includes("Revoke membership"));
+  assert.ok(actionLabels.includes("Suspend account"));
+  await press("Suspend account");
+  await workspace.submit({ confirm: "true" });
+  assert.deepEqual(writes, [{ path: "/staff/users/vet-1/status", body: { status: "SUSPENDED" } }]);
+
+  await press("Back to organizations");
+  await press("Back to users");
+  await press("Reports");
+  await press("Open audited summary export");
+  const partitioned = partitionWorkspaceActions("operations", workspace.view.actions);
+  assert.equal(partitioned.tabActions.length, 0);
+  assert.equal(partitioned.otherActions[0]?.label, "Back to reports");
 });

@@ -105,6 +105,8 @@ const EXACT_BN: Record<string, string> = {
   "Back to insurance": "বীমা বিভাগে ফিরে যান",
   "Back to valuations": "মূল্যায়নে ফিরে যান",
   "Back to users": "ব্যবহারকারীদের তালিকায় ফিরে যান",
+  "Back to organizations": "সংস্থা তালিকায় ফিরে যান",
+  "Back to reports": "প্রতিবেদনে ফিরে যান",
   "Back to review": "পর্যালোচনায় ফিরে যান",
   "Back to inbox": "ইনবক্সে ফিরে যান",
   "Back to sign-in": "সাইন ইনে ফিরে যান",
@@ -355,6 +357,65 @@ const EXACT_BN: Record<string, string> = {
   "Support case reference": "সহায়তা কেস নম্বর",
   "Suspend account": "অ্যাকাউন্ট স্থগিত করুন",
   "Restore suspended account": "স্থগিত অ্যাকাউন্ট পুনরুদ্ধার",
+  "Approve organization": "সংস্থা অনুমোদন করুন",
+  "Organization name": "সংস্থার নাম",
+  "Organization type": "সংস্থার ধরন",
+  "View staff": "স্টাফ দেখুন",
+  "Invite staff": "স্টাফ আমন্ত্রণ",
+  "Invitee email": "আমন্ত্রিত ইমেইল",
+  "Revoke membership": "সদস্যপদ বাতিল",
+  "Verify reviewed vet credential": "যাচাইকৃত চিকিৎসক সনদ অনুমোদন",
+  "Approve recovery": "পুনরুদ্ধার অনুমোদন",
+  "Reject recovery": "পুনরুদ্ধার প্রত্যাখ্যান",
+  "Verify the requester through the support process before approving.":
+    "অনুমোদনের আগে সহায়তা প্রক্রিয়ার মাধ্যমে অনুরোধকারীকে যাচাই করুন।",
+  "I checked the organization, role and recipient email.":
+    "আমি সংস্থা, ভূমিকা এবং প্রাপকের ইমেইল যাচাই করেছি।",
+  "Administration": "প্রশাসন",
+  "Overview": "সিস্টেম",
+  "Users & access": "ব্যবহারকারী ও অ্যাক্সেস",
+  "Content": "শিক্ষামূলক কন্টেন্ট",
+  "Pharmacy & orders": "ফার্মেসি ও অর্ডার",
+  "Audit log": "অডিট লগ",
+  "Reports": "প্রতিবেদন",
+  "Support inbox": "সহায়তা ইনবক্স",
+  "Staff organizations": "স্টাফ সংস্থা",
+  "Recovery review": "পুনরুদ্ধার পর্যালোচনা",
+  "System status": "সিস্টেম অবস্থা",
+  "System health": "সিস্টেম হেলথ",
+  "Dead-letter jobs": "ব্যর্থ কাজসমূহ",
+  "System report": "সিস্টেম প্রতিবেদন",
+  "Audited summary export": "অডিটকৃত সারসংক্ষেপ এক্সপোর্ট",
+  "Summary": "সারসংক্ষেপ",
+  "No records to show.": "কোনো রেকর্ড পাওয়া যায়নি।",
+  "Next page": "পরের পাতা",
+  "New draft": "নতুন খসড়া",
+  "Edit article": "নিবন্ধ সম্পাদনা",
+  "Publish": "প্রকাশ করুন",
+  "Create educational draft": "নতুন শিক্ষামূলক খসড়া তৈরি",
+  "Edit educational article": "শিক্ষামূলক নিবন্ধ সম্পাদনা",
+  "Add pharmacy product": "নতুন ফার্মেসি পণ্য যোগ",
+  "Provision IoT collar": "স্যান্ডবক্স আইওটি কলার যুক্ত করুন",
+  "Customer orders": "গ্রাহক অর্ডার",
+  "Pharmacy catalog": "ফার্মেসি পণ্য",
+  "SKU (letters, numbers, hyphens)": "SKU (অক্ষর, সংখ্যা, হাইফেন)",
+  "English name": "ইংরেজি নাম",
+  "Requires signed vet prescription": "স্বাক্ষরিত চিকিৎসক প্রেসক্রিপশন প্রয়োজন",
+  "Matched medicine name (if Rx required)": "ওষুধের নাম (প্রেসক্রিপশন লাগলে)",
+  "Unit price (poisha; 100 = BDT 1)": "একক মূল্য (টাকা)",
+  "Initial stock quantity": "প্রাথমিক মজুদ সংখ্যা",
+  "Device serial number": "ডিভাইস সিরিয়াল নম্বর",
+  "Provision this sandbox collar and display its one-time pairing secret":
+    "এই স্যান্ডবক্স কলার যুক্ত করুন এবং একবার ব্যবহারযোগ্য পেয়ারিং কোড দেখুন",
+  "Completed": "সম্পন্ন",
+  "Stale Leases": "স্থবির লিজ (Stale Leases)",
+  "Accepted by the phone provider": "ফোন প্রোভাইডার কর্তৃক গৃহীত",
+  "Push receipts in the last 48 hours": "গত ৪৮ ঘণ্টার পুশ রসিদ",
+  "Admin ledger reconciliation": "লেজার সমন্বয় যাচাই",
+  "Next loans": "পরবর্তী ঋণসমূহ",
+  "First loans": "প্রথম পাতার ঋণ",
+  "First policies": "প্রথম পাতার পলিসি",
+  "First claims": "প্রথম পাতার দাবি",
   "Retry failed job": "ব্যর্থ কাজ পুনরায় চালান",
   "Open audited summary export": "অডিটকৃত সারসংক্ষেপ এক্সপোর্ট",
   "Prescription required": "প্রেসক্রিপশন প্রয়োজন",
@@ -580,6 +641,26 @@ function translateSegmentBn(seg: string): string {
   if (/^Stock:\s*(\d+)$/i.test(out)) {
     return out.replace(/^Stock:\s*(\d+)$/i, (_, n) => `মজুদ: ${toBanglaDigits(n)}`);
   }
+  if (/^Transactions:\s*(\d+)$/i.test(out)) {
+    return out.replace(/^Transactions:\s*(\d+)$/i, (_, n) => `লেনদেন: ${toBanglaDigits(n)}`);
+  }
+  if (/^Entries:\s*(\d+)$/i.test(out)) {
+    return out.replace(/^Entries:\s*(\d+)$/i, (_, n) => `এন্ট্রি: ${toBanglaDigits(n)}`);
+  }
+  if (/^Total debits:\s*/i.test(out)) {
+    out = out.replace(/^Total debits:\s*/i, "মোট ডেবিট: ");
+  }
+  if (/^Total credits:\s*/i.test(out)) {
+    out = out.replace(/^Total credits:\s*/i, "মোট ক্রেডিট: ");
+  }
+  if (/^Credential:\s*/i.test(out)) {
+    out = out.replace(/^Credential:\s*/i, "সনদপত্র: ");
+  }
+  if (/^Expiry$/i.test(out)) return "মেয়াদ";
+  if (/^Pending account$/i.test(out)) return "অপেক্ষমাণ অ্যাকাউন্ট";
+  if (/^Phone ending\s+(\d+)$/i.test(out)) {
+    return out.replace(/^Phone ending\s+(\d+)$/i, (_, digits) => `ফোনের শেষাংশ ${toBanglaDigits(digits)}`);
+  }
   if (/^Description:\s*/i.test(out)) {
     out = out.replace(/^Description:\s*/i, "বিবরণ: ");
   }
@@ -653,7 +734,7 @@ function translateSegmentBn(seg: string): string {
 }
 
 const UI_ENGLISH_PREFIX =
-  /^(Home|Farms?\b|Animals?\b|Visits?\b|Appointment\b|Prescriptions?\b|Overview|Support|Users|Content|Pharmacy|Audit|Reports|Passport|Vaccinations?|Clinical|Photos|System|Farmer|Vet|Veterinarian|Veterinary|Bank|Insurer|Admin|Administration|Sandbox|Lending|Insurance|Policy|Policies|Loan|Loans|Claim|Claims|Valuation|Valuations|Collateral|Installments|Wallet|Ledger|Order|Orders|Cart|Product|Products|Urgent|Emergency|Pending|Active|Open|Booked|Requested|Submitted|Approved|Rejected|Cancelled|Completed|Settled|Paid|Draft|Published|Queued|Guidance|Answered|Awaiting|Unread|Read\b|All\b|Back\b|Edit\b|Add\b|Register\b|Create\b|New\b|View\b|Find\b|Search\b|Check\b|Request\b|Apply\b|Submit\b|Save|Saved|Close\b|Hide\b|Show\b|Mark\b|Reply\b|Confirm|Cancel|Withdraw|Reschedule|Refresh|Load\b|Retry|Next\b|First\b|Older\b|Latest\b|Remove\b|Place\b|Update\b|Issue\b|Ask\b|Describe\b|Review\b|Use\b|Send\b|Resend\b|Change\b|Activate\b|Sign\b|My\b|No\b|Please\b|Sync\b|Notification|Notifications|Help\b|Disease\b|Vaccine|Vaccines|Sensor|Device|Partnerships|Area|Set\s+area|Voice|Commands|More\b|Less\b|Medicine|Follow-up|Schedule|Given|Upcoming|Overdue|Inactive|Unverified|Age|Origin|Mother|Birth|Adult|Calf|Born\s+here|Purchased|Unknown|Species|Breed|Sex|Weight|District|Address|Details|Project|Duration|Profit|Shared|None|Investor|Quantity|Shipping|Payment|Estimate|Reason|Name|Phone|Code|Inbox|Account|Profile|Preferred|Display|Reach|Private|Select|Staff|Recovery|Organizations?|Available|Choose|Local|Bounded|AI\b|Heart|Activity|Battery|Last\b|Readings|Missed|Pair|Unpair|Enter\b|Check\s+the|I\s+|Share\b|Card\b|Connected|Disconnected|Waiting|Needs\s+review|Acknowledged|Recent\b|Herd\b|Signed\b|Verified\b|Patient\b|Professional\b|Bangla\b|English\b|Date\b|Time\b|Consecutive|Bangladesh|Outbox|Dead-letter|Customer|Educational|Summary|Reconcile|One-time|Limit|Start|Stop|Consultation)/i;
+  /^(Home|Farms?\b|Animals?\b|Visits?\b|Appointment\b|Prescriptions?\b|Overview|Support|Users|Content|Pharmacy|Audit|Reports|Passport|Vaccinations?|Clinical|Photos|System|Farmer|Vet|Veterinarian|Veterinary|Bank|Insurer|Admin|Administration|Sandbox|Lending|Insurance|Policy|Policies|Loan|Loans|Claim|Claims|Valuation|Valuations|Collateral|Installments|Wallet|Ledger|Order|Orders|Cart|Product|Products|Urgent|Emergency|Pending|Processing|Stale|Active|Open|Booked|Requested|Submitted|Approved|Rejected|Cancelled|Completed|Settled|Paid|Draft|Published|Queued|Guidance|Answered|Awaiting|Unread|Read\b|All\b|Back\b|Edit\b|Add\b|Register\b|Create\b|New\b|View\b|Find\b|Search\b|Check\b|Request\b|Apply\b|Submit\b|Save|Saved|Close\b|Hide\b|Show\b|Mark\b|Reply\b|Confirm|Cancel|Withdraw|Reschedule|Refresh|Load\b|Retry|Next\b|First\b|Older\b|Latest\b|Remove\b|Place\b|Update\b|Issue\b|Ask\b|Describe\b|Review\b|Use\b|Send\b|Resend\b|Change\b|Activate\b|Sign\b|My\b|No\b|Please\b|Sync\b|Notification|Notifications|Help\b|Disease\b|Vaccine|Vaccines|Sensor|Device|Partnerships|Area|Set\s+area|Voice|Commands|More\b|Less\b|Medicine|Follow-up|Schedule|Given|Upcoming|Overdue|Inactive|Unverified|Age|Origin|Mother|Birth|Adult|Calf|Born\s+here|Purchased|Unknown|Species|Breed|Sex|Weight|District|Address|Details|Project|Duration|Profit|Shared|None|Investor|Quantity|Shipping|Payment|Estimate|Reason|Name|Phone|Code|Inbox|Account|Profile|Preferred|Display|Reach|Private|Select|Staff|Recovery|Organizations?|Available|Choose|Local|Bounded|AI\b|Heart|Activity|Battery|Last\b|Readings|Missed|Pair|Unpair|Enter\b|Check\s+the|I\s+|Share\b|Card\b|Connected|Disconnected|Waiting|Needs\s+review|Acknowledged|Recent\b|Herd\b|Signed\b|Verified\b|Patient\b|Professional\b|Bangla\b|English\b|Date\b|Time\b|Consecutive|Bangladesh|Outbox|Dead-letter|Dead\s+Letter|Customer|Educational|Summary|Reconcile|One-time|Limit|Start|Stop|Consultation|Transactions|Entries|Total|Balanced|Unbalanced|Revoke|Suspend|Restore|Reserve|Approve|Invite|Invitee|Provision|SKU|Unit|Initial|Matched|Expiry|Credential|Environment|Worker|Attempts|Stock|Push)/i;
 
 function isKnownUiEnglish(segment: string): boolean {
   const s = segment.trim();

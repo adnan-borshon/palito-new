@@ -739,10 +739,15 @@ export default function FinanceScreen() {
     !!view.profile && isFarmer && farmerTab === "loans" && !isDetailSubView;
   const showGenericView =
     !!view.profile && !showFarmerWalletView && !showFarmerLoansView;
-  const { otherActions: financeContextActions } = partitionWorkspaceActions(
+  const { otherActions: rawFinanceContextActions } = partitionWorkspaceActions(
     "finance",
     view.actions,
   );
+  const financeContextActions = isAdmin
+    ? rawFinanceContextActions.filter(
+        (action) => !/^Back to finance/i.test(action.label.trim()),
+      )
+    : rawFinanceContextActions;
 
   return (
     <View style={styles.shell}>
@@ -1128,7 +1133,7 @@ export default function FinanceScreen() {
                 locale={locale}
               />
             )}
-            {!isDetailSubView && (
+            {!isDetailSubView && !(isAdmin && adminTab === "reconcile") && (
               <View style={styles.filterBox}>
                 <TextInput
                   style={styles.input}

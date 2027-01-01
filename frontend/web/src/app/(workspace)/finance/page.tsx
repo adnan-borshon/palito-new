@@ -1434,7 +1434,7 @@ export default function FinancePage() {
       {showGenericView && (
         <div className="space-y-3.5">
           {/* Unified Search + Contextual Sub-Filter Toolbar */}
-          {!isDetailSubView && (
+          {!isDetailSubView && !(isAdmin && adminTab === 'reconcile') && (
             <div className="flex flex-col gap-2.5 rounded-[14px] border border-[#E2E8F0] bg-white p-3 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
               <div className="relative flex-1 min-w-0 max-w-md">
                 <label htmlFor="finance-records-search" className="sr-only">
@@ -1591,6 +1591,29 @@ export default function FinancePage() {
             locale={locale}
             compact
           />
+
+          {(() => {
+            const paginationActions = view.actions.filter((action) =>
+              /^(Next |First |পরবর্তী|প্রথম)/i.test(action.label.trim()),
+            );
+            if (!paginationActions.length) return null;
+            return (
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                {paginationActions.map((action) => (
+                  <Button
+                    key={action.label}
+                    variant="outline"
+                    size="sm"
+                    className="min-h-10"
+                    disabled={controlsDisabled}
+                    onClick={action.run}
+                  >
+                    {localizeText(action.label, locale)}
+                  </Button>
+                ))}
+              </div>
+            );
+          })()}
         </div>
       )}
 

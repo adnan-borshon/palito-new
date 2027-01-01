@@ -59,12 +59,21 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
   const [queue, setQueue] = useState<Recovery[] | null>(null);
   const [showRecovery, setShowRecovery] = useState(false);
   const [token, setToken] = useState('');
+  const [copiedToken, setCopiedToken] = useState(false);
+  const [staffQuery, setStaffQuery] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const loaded = queue !== null;
   const selected = orgs.find((organization) => organization.id === org);
   const members = staff?.organizationId === selected?.id ? staff?.members : undefined;
+  const filteredMembers = members?.filter((member) => {
+    const q = staffQuery.trim().toLowerCase();
+    if (!q) return true;
+    return `${member.user.displayName} ${member.role} ${member.status} ${member.user.status} ${member.user.vetCredential?.registrationNumber ?? ''}`
+      .toLowerCase()
+      .includes(q);
+  });
   const generation = useRef(0);
 
   useAdminReader(readers, async (signal) => {
@@ -229,6 +238,7 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
       </div>
 
       <section
+        data-kpi-strip=""
         aria-label={t(locale, 'প্রশাসন সারসংক্ষেপ', 'Identity governance overview')}
         className="grid grid-cols-2 lg:grid-cols-4 gap-3"
       >
@@ -255,7 +265,7 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
         />
         <KpiCard
           label={t(locale, 'নিরাপত্তা স্তর', 'Access Mode')}
-          value={t(locale, 'এসএমএস এমএফএ', 'SMS MFA')}
+          value={t(locale, 'এমএফএ যাচাইকৃত', 'MFA Verified')}
           icon="shield-check"
           tone="success"
         />
@@ -372,7 +382,9 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
                 generation.current++;
                 setOrg(event.target.value);
                 setStaff(null);
+                setStaffQuery('');
                 setToken('');
+                setCopiedToken(false);
                 setEmail('');
                 setMessage('');
               }}
@@ -427,9 +439,32 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
                 className="font-mono text-xs"
                 value={token}
               />
-              <button type="button" onClick={() => setToken('')}>
-                {t(locale, 'কোড লুকান', 'Hide invitation')}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="identity-primary !w-auto"
+                  onClick={() => {
+                    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                      void navigator.clipboard.writeText(token).then(() => {
+                        setCopiedToken(true);
+                      });
+                    }
+                  }}
+                >
+                  {copiedToken
+                    ? t(locale, 'কোড কপি হয়েছে', 'Copied')
+                    : t(locale, 'কোড কপি করুন', 'Copy code')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToken('');
+                    setCopiedToken(false);
+                  }}
+                >
+                  {t(locale, 'কোড লুকান', 'Hide invitation')}
+                </button>
+              </div>
             </div>
           )}
         </form>
@@ -465,8 +500,35 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
             )}
           </p>
         )}
+        {members && members.length > 0 && (
+          <div className="max-w-md">
+            <label htmlFor="staff-roster-search" className="sr-only">
+              {t(locale, 'স্টাফ খুঁজুন', 'Search staff roster')}
+            </label>
+            <input
+              id="staff-roster-search"
+              type="search"
+              value={staffQuery}
+              onChange={(event) => setStaffQuery(event.target.value)}
+              placeholder={t(
+                locale,
+                'নাম, ভূমিকা বা অবস্থা দিয়ে স্টাফ খুঁজুন…',
+                'Search staff by name, role, or status…',
+              )}
+            />
+          </div>
+        )}
+        {members && members.length > 0 && filteredMembers?.length === 0 && (
+          <p className="text-sm text-[#64748B]">
+            {t(
+              locale,
+              'এই অনুসন্ধানে কোনো স্টাফ পাওয়া যায়নি।',
+              'No staff match your search.',
+            )}
+          </p>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {members?.map((member) => {
+          {filteredMembers?.map((member) => {
             const nextStatus = member.user.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
             const statusAction =
               nextStatus === 'SUSPENDED'

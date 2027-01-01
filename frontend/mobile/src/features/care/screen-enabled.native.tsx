@@ -35,6 +35,7 @@ import {
 import { AdminWorkspace } from "@palito/shared/admin-workspace";
 import {
   classifyActionPresentation,
+  humanizeHealthKey,
   isWorkspaceTabActive,
   partitionWorkspaceActions,
 } from "@palito/shared/workspace-presentation";
@@ -82,6 +83,7 @@ function tryNativeFirebaseAuth(): NativeFirebaseAuthModule | null {
 
 const secondaryCareToolPattern =
   /(Notification prefs|Notifications|Set area|Sensor alerts)/i;
+const backActionPattern = /^(Back|ফিরে যান|ফিরুন)/i;
 
 type VetActiveTab = "home" | "visits" | "schedule" | "alerts" | "prescriptions";
 
@@ -200,6 +202,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     gap: 2,
   },
+  kpiTileDanger: {
+    borderColor: colors.danger,
+    backgroundColor: "#FFF1F2",
+  },
+  subViewHeader: {
+    padding: 12,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    gap: 10,
+  },
 });
 
 export default function CareScreen({
@@ -219,6 +233,7 @@ export default function CareScreen({
   const [speciesFilter, setSpeciesFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [visitFilter, setVisitFilter] = useState("all");
+  const [adminFilter, setAdminFilter] = useState("all");
   const scroll = useRef<ScrollViewInstance>(null);
   const [workspace] = useState(
     () =>
@@ -236,6 +251,7 @@ export default function CareScreen({
     setSpeciesFilter("all");
     setStatusFilter("all");
     setVisitFilter("all");
+    setAdminFilter("all");
   };
 
   useEffect(() => {
@@ -432,8 +448,17 @@ export default function CareScreen({
       )
     : remainingActions;
 
-  const primaryActions =
-    area === "care" && view.section === "home"
+  const isAdminSubView = operations && view.section === null;
+  const adminBackActions = isAdminSubView
+    ? filteredRemaining.filter((a) => backActionPattern.test(a.label))
+    : [];
+  const adminSubViewActions = isAdminSubView
+    ? filteredRemaining.filter((a) => !backActionPattern.test(a.label))
+    : [];
+
+  const primaryActions = isAdminSubView
+    ? []
+    : area === "care" && view.section === "home"
       ? filteredRemaining.filter((a) => !secondaryCareToolPattern.test(a.label))
       : filteredRemaining;
   const secondaryActions =
@@ -449,12 +474,28 @@ export default function CareScreen({
         .map((line) => {
           const match = /^([A-Za-z_ ]+):\s*(\d+)$/.exec(line.trim());
           return match
-            ? { label: match[1]!.trim(), value: Number(match[2]) }
+            ? { label: humanizeHealthKey(match[1]!.trim()), value: Number(match[2]) }
             : null;
         })
         .filter((item): item is { label: string; value: number } => item !== null)
-        .slice(0, 4)
     : [];
+
+  const adminActiveSection =
+    !operations || view.section !== "home"
+      ? null
+      : /Users & access|ব্যবহারকারী/i.test(view.title)
+        ? "users"
+        : /Content|শিক্ষামূলক কন্টেন্ট/i.test(view.title)
+          ? "content"
+          : /Pharmacy & orders|ফার্মেসি ও অর্ডার/i.test(view.title)
+            ? "pharmacy"
+            : /Audit log|অডিট/i.test(view.title)
+              ? "audit"
+              : /Support inbox|সহায়তা/i.test(view.title)
+                ? "support"
+                : /Reports|প্রতিবেদন/i.test(view.title)
+                  ? "reports"
+                  : "overview";
   const baseOtherCards =
     operations && adminKpis.length > 0
       ? otherCards.map((card) =>
@@ -504,6 +545,18 @@ export default function CareScreen({
           haystack.includes("cancelled") ||
           haystack.includes("rejected")
         );
+    }
+
+    if (operations && adminFilter !== "all") {
+      if (adminActiveSection === "users" || adminActiveSection === "content") {
+        if (!haystack.includes(adminFilter)) return false;
+      } else if (adminActiveSection === "pharmacy") {
+        if (adminFilter === "catalog") {
+          if (!card.group?.includes("Pharmacy catalog")) return false;
+        } else if (!haystack.includes(adminFilter)) {
+          return false;
+        }
+      }
     }
 
     return true;
@@ -732,7 +785,10 @@ export default function CareScreen({
                 view.title,
                 action.label,
               ),
-              onSelect: action.run,
+              onSelect: () => {
+                resetFilters();
+                action.run();
+              },
             }))}
           />
         )}
@@ -747,20 +803,185 @@ export default function CareScreen({
             onSelectKind={handleOverviewSelect}
           />
         )}
+        {isAdminSubView &&
+          !view.form &&
+          (adminBackActions.length > 0 || adminSubViewActions.length > 0) && (
+            <View style={styles.subViewHeader}>
+              {adminBackActions.length > 0 && (
+                <UiButton
+                  variant="secondary"
+                  icon="arrow-back-outline"
+                  title={localizeText(adminBackActions[0]!.label, locale)}
+                  disabled={controlsDisabled}
+                  onPress={() => {
+                    resetFilters();
+                    adminBackActions[0]!.run();
+                  }}
+                />
+              )}
+              {adminSubViewActions.length > 0 && (
+                <WorkspaceActions
+                  actions={adminSubViewActions}
+                  busy={controlsDisabled}
+                  locale={locale}
+                />
+              )}
+            </View>
+          )}
+
         {operations && adminKpis.length > 0 && !view.form && (
           <View style={styles.kpiStrip} accessibilityLabel="System health metrics">
-            {adminKpis.map((item) => (
-              <View key={item.label} style={styles.kpiTile}>
-                <AppText variant="caption" color={colors.muted}>
-                  {localizeText(item.label, locale)}
-                </AppText>
-                <AppText variant="title" color={colors.brandDeep}>
-                  {formatLocaleNumber(item.value, locale)}
-                </AppText>
-              </View>
-            ))}
+            {adminKpis.map((item) => {
+              const isDanger = /dead|fail|stale/i.test(item.label) && item.value > 0;
+              return (
+                <View
+                  key={item.label}
+                  style={[styles.kpiTile, isDanger && styles.kpiTileDanger]}
+                >
+                  <AppText variant="caption" color={isDanger ? colors.danger : colors.muted}>
+                    {localizeText(item.label, locale)}
+                  </AppText>
+                  <AppText
+                    variant="title"
+                    color={isDanger ? colors.danger : colors.brandDeep}
+                  >
+                    {formatLocaleNumber(item.value, locale)}
+                  </AppText>
+                </View>
+              );
+            })}
           </View>
         )}
+
+        {/* Admin Operations Search & Filter Toolbars matching Web CareDashboard */}
+        {operations &&
+          view.profile &&
+          !view.form &&
+          adminActiveSection &&
+          ["users", "content", "pharmacy", "audit", "support"].includes(
+            adminActiveSection,
+          ) && (
+            <View style={styles.filterBox}>
+              <TextInput
+                style={styles.input}
+                accessibilityLabel={t(locale, "প্রশাসন রেকর্ড খুঁজুন", "Search admin records")}
+                placeholder={
+                  adminActiveSection === "users"
+                    ? t(locale, "নাম, আইডি বা ভূমিকা খুঁজুন…", "Search by name, ID, or role…")
+                    : adminActiveSection === "content"
+                      ? t(locale, "শিরোনাম, স্লাগ বা বিভাগ খুঁজুন…", "Search by title, slug, or category…")
+                      : adminActiveSection === "pharmacy"
+                        ? t(locale, "অর্ডার, SKU বা ঠিকানা খুঁজুন…", "Search by order, SKU, or address…")
+                        : adminActiveSection === "audit"
+                          ? t(locale, "অ্যাকশন, অ্যাক্টর বা টার্গেট খুঁজুন…", "Search by action, actor, or target…")
+                          : t(locale, "রেফারেন্স বা বার্তা খুঁজুন…", "Search by reference or message…")
+                }
+                placeholderTextColor={colors.muted}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+              />
+              {adminActiveSection === "users" && (
+                <View style={styles.filterRow}>
+                  {(
+                    [
+                      ["all", t(locale, "সবাই", "All")],
+                      ["active", t(locale, "সক্রিয়", "Active")],
+                      ["suspended", t(locale, "স্থগিত", "Suspended")],
+                      ["farmer", t(locale, "খামারি", "Farmer")],
+                      ["vet", t(locale, "চিকিৎসক", "Vet")],
+                      ["bank_staff", t(locale, "ব্যাংক", "Bank")],
+                      ["insurer_staff", t(locale, "বীমা", "Insurer")],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <Pressable
+                      key={val}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: adminFilter === val }}
+                      onPress={() => setAdminFilter(val)}
+                      style={[
+                        styles.filterChip,
+                        adminFilter === val && styles.filterChipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          adminFilter === val && styles.filterChipTextActive,
+                        ]}
+                      >
+                        {label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+              {adminActiveSection === "content" && (
+                <View style={styles.filterRow}>
+                  {(
+                    [
+                      ["all", t(locale, "সব নিবন্ধ", "All")],
+                      ["draft", t(locale, "খসড়া", "Draft")],
+                      ["published", t(locale, "প্রকাশিত", "Published")],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <Pressable
+                      key={val}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: adminFilter === val }}
+                      onPress={() => setAdminFilter(val)}
+                      style={[
+                        styles.filterChip,
+                        adminFilter === val && styles.filterChipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          adminFilter === val && styles.filterChipTextActive,
+                        ]}
+                      >
+                        {label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+              {adminActiveSection === "pharmacy" && (
+                <View style={styles.filterRow}>
+                  {(
+                    [
+                      ["all", t(locale, "সব", "All")],
+                      ["paid", t(locale, "পরিশোধিত", "Paid")],
+                      ["packed", t(locale, "প্যাকড", "Packed")],
+                      ["shipped", t(locale, "পাঠানো হয়েছে", "Shipped")],
+                      ["delivered", t(locale, "ডেলিভার্ড", "Delivered")],
+                      ["catalog", t(locale, "পণ্য তালিকা", "Catalog")],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <Pressable
+                      key={val}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: adminFilter === val }}
+                      onPress={() => setAdminFilter(val)}
+                      style={[
+                        styles.filterChip,
+                        adminFilter === val && styles.filterChipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          adminFilter === val && styles.filterChipTextActive,
+                        ]}
+                      >
+                        {label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
 
         {/* Search & Filter Toolbars matching Web CareDashboard */}
         {isFarmer && view.section === "animals" && view.profile && !view.form && (
@@ -1011,7 +1232,7 @@ export default function CareScreen({
         {!view.form && (
           <>
             <WorkspaceActions actions={primaryActions} busy={controlsDisabled} locale={locale} />
-            {view.section &&
+            {(view.section || (operations && !view.privateCode)) &&
               !view.busy &&
               !view.notice &&
               !displayOtherCards.length && (
@@ -1020,7 +1241,8 @@ export default function CareScreen({
                     {q ||
                     speciesFilter !== "all" ||
                     statusFilter !== "all" ||
-                    visitFilter !== "all"
+                    visitFilter !== "all" ||
+                    adminFilter !== "all"
                       ? t(
                           locale,
                           "ফিল্টার অনুযায়ী কোনো তথ্য পাওয়া যায়নি।",

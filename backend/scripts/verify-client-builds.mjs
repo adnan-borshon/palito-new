@@ -14,7 +14,11 @@ if (native) {
   const routes = JSON.parse(await readFile(resolve(web, 'server/app-paths-manifest.json'), 'utf8'));
 
   for (const route of ['/page', '/login/page', '/identity/page', '/care/page', '/inbox/page']) {
-    assert.ok(Object.hasOwn(routes, route), 'Missing web route ' + route);
+    const workspaceRoute = `/(workspace)${route}`;
+    assert.ok(
+      Object.hasOwn(routes, route) || Object.hasOwn(routes, workspaceRoute),
+      'Missing web route ' + route,
+    );
   }
   for (const route of Object.keys(routes)) {
     assert.doesNotMatch(route, /(?:^|\/)(?:demo|pilot-demo|\(demo\)|\[role\])(?:\/|$)/);

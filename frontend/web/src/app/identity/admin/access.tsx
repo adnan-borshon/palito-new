@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import { SYNC_PAUSED, WORKSPACE_SYNC_MS, WorkspaceSync } from '@palito/shared/care';
+import { t } from '@palito/shared/i18n';
+import { useWorkspaceSession } from '@/features/workspace-session';
 import { api } from '@/lib/csrf';
 
 type Reader = (signal: AbortSignal) => Promise<boolean>;
@@ -18,6 +20,7 @@ export function useAdminReader(readers: AdminReaders, read: Reader) {
 }
 
 export function AdminAccess({ children }: { children: (readers: AdminReaders) => ReactNode }) {
+  const { locale } = useWorkspaceSession();
   const [readers] = useState<AdminReaders>(() => new Set());
   const [ready, setReady] = useState(false);
   const [denied, setDenied] = useState(false);
@@ -94,16 +97,20 @@ export function AdminAccess({ children }: { children: (readers: AdminReaders) =>
   }, [readers]);
 
   if (denied) return (
-    <main className="identity-controls min-h-dvh bg-[#F8FAFC] flex items-center justify-center p-4">
+    <div className="identity-controls flex items-center justify-center py-10 px-4">
       <div className="w-full max-w-md rounded-[20px] border border-[#FECDD3] bg-white p-6 space-y-4 shadow-xs">
         <p role="alert" className="text-sm font-semibold text-[#BE123C]">
-          Administrator access has changed or expired.
+          {t(
+            locale,
+            'প্রশাসকের অনুমতি পরিবর্তিত বা মেয়াদোত্তীর্ণ হয়েছে · Administrator access has changed or expired.',
+            'Administrator access has changed or expired.',
+          )}
         </p>
         <Link href="/identity/staff" className="rounded-[10px] border border-[#D8E9DE] bg-[#EBF4EE]">
-          Sign in again with MFA
+          {t(locale, 'এমএফএ দিয়ে পুনরায় সাইন ইন করুন', 'Sign in again with MFA')}
         </Link>
       </div>
-    </main>
+    </div>
   );
   return <>
     {paused && (
@@ -117,7 +124,7 @@ export function AdminAccess({ children }: { children: (readers: AdminReaders) =>
       </fieldset>
     ) : !paused && (
       <p role="status" className="p-6 text-sm font-medium text-[#475569]">
-        Checking administrator access…
+        {t(locale, 'প্রশাসকের অনুমতি যাচাই করা হচ্ছে…', 'Checking administrator access…')}
       </p>
     )}
   </>;

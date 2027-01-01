@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { farmerPhone } from '@palito/shared/farmer-auth';
+import { formatLocaleNumber, t } from '@palito/shared/i18n';
 import { api, csrf, IdentityRequestError } from '@/lib/firebase';
 import { Badge, WebIcon, toneForStatus } from '@/components/ui';
+import { useWorkspaceSession } from '@/features/workspace-session';
 import { useAdminReader, type AdminReaders } from './access';
 
 type Activation = {
@@ -20,6 +22,7 @@ const endpoint = '/staff/farmer-activations';
 const pendingEndpoint = '/staff/unlinked-farmers';
 
 export function FarmerActivations({ readers }: { readers: AdminReaders }) {
+  const { locale } = useWorkspaceSession();
   const [farmerId, setFarmerId] = useState('');
   const [caseReference, setCaseReference] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -33,6 +36,7 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
     activationCode: string;
     expiresAt: string;
   } | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -109,14 +113,28 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
         setRows(null);
         setPending([]);
         setMessage(
-          'Check your MFA session and the account’s eligibility. Requests need a different reviewer.',
+          t(
+            locale,
+            'আপনার এমএফএ সেশন ও অ্যাকাউন্টের যোগ্যতা যাচাই করুন। অনুমোদনের জন্য ভিন্ন একজন প্রশাসক প্রয়োজন।',
+            'Check your MFA session and the account’s eligibility. Requests need a different reviewer.',
+          ),
         );
       } else if (error instanceof IdentityRequestError && error.status === 409) {
         setMessage(
-          'An account already uses this phone, or this activation was already processed. Refresh before trying again.',
+          t(
+            locale,
+            'এই ফোন নম্বরটি ইতিমধ্যে ব্যবহৃত হচ্ছে বা অ্যাক্টিভেশন প্রক্রিয়া সম্পন্ন হয়েছে। রিফ্রেশ করে আবার চেষ্টা করুন।',
+            'An account already uses this phone, or this activation was already processed. Refresh before trying again.',
+          ),
         );
       } else {
-        setMessage('Check the entered details and try again.');
+        setMessage(
+          t(
+            locale,
+            'প্রদত্ত তথ্য যাচাই করে আবার চেষ্টা করুন।',
+            'Check the entered details and try again.',
+          ),
+        );
       }
     } finally {
       inFlight.current = false;
@@ -136,17 +154,30 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
       >
         <span className="inline-flex items-center gap-2.5 text-base font-bold text-[#1F2937]">
           <WebIcon name="user" className="h-5 w-5 text-[#15803D]" />
-          <span>খামারি অ্যাকাউন্ট সক্রিয়করণ · Farmer account activation</span>
+          <span>
+            {t(locale, 'খামারি অ্যাকাউন্ট সক্রিয়করণ', 'Farmer account activation')}
+          </span>
         </span>
         <Badge tone={rows?.length ? 'brand' : 'neutral'}>
-          {rows ? `${rows.length} requests` : isOpen ? 'Hide' : 'Expand to manage'}
+          {rows
+            ? t(
+                locale,
+                `${formatLocaleNumber(rows.length, locale)}টি অনুরোধ`,
+                `${rows.length} requests`,
+              )
+            : isOpen
+              ? t(locale, 'লুকান', 'Hide')
+              : t(locale, 'পরিচালনা করতে খুলুন', 'Expand to manage')}
         </Badge>
       </button>
       {isOpen && (
       <div className="space-y-5 border-t border-[#E2E8F0] pt-4">
       <p className="text-sm text-[#475569]">
-        Verify ownership and the registered phone through the approved support
-        process. A second administrator must review the request.
+        {t(
+          locale,
+          'অনুমোদিত সহায়তা প্রক্রিয়ার মাধ্যমে মালিকানা ও নিবন্ধিত ফোন নম্বর যাচাই করুন। দ্বিতীয় একজন প্রশাসককে অনুরোধটি অনুমোদন করতে হবে।',
+          'Verify ownership and the registered phone through the approved support process. A second administrator must review the request.',
+        )}
       </p>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -155,10 +186,14 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
           disabled={busy}
         >
           <legend className="px-1 text-sm font-bold text-[#0F602D]">
-            Reserve an account for a verified farmer
+            {t(
+              locale,
+              'যাচাইকৃত খামারির জন্য অ্যাকাউন্ট সংরক্ষণ',
+              'Reserve an account for a verified farmer',
+            )}
           </legend>
           <label className="block">
-            Farmer name{' '}
+            {t(locale, 'খামারির নাম', 'Farmer name')}{' '}
             <input
               value={displayName}
               maxLength={120}
@@ -166,7 +201,7 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
             />
           </label>
           <label className="block">
-            Registered phone (+880){' '}
+            {t(locale, 'নিবন্ধিত ফোন (+৮৮০)', 'Registered phone (+880)')}{' '}
             <input
               type="tel"
               value={phone}
@@ -193,13 +228,18 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
                 setFarmerId(account.id);
                 setDisplayName('');
                 setPhone('');
+                await refresh();
                 setMessage(
-                  'Pending account created. Use the account ID below to request activation.',
+                  t(
+                    locale,
+                    'অপেক্ষমাণ অ্যাকাউন্ট তৈরি হয়েছে। অ্যাক্টিভেশন অনুরোধ করতে নিচে থেকে এটি নির্বাচন করুন।',
+                    'Pending account created. Use the account ID below to request activation.',
+                  ),
                 );
               })
             }
           >
-            Reserve farmer account
+            {t(locale, 'খামারি অ্যাকাউন্ট সংরক্ষণ', 'Reserve farmer account')}
           </button>
         </fieldset>
 
@@ -208,11 +248,15 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
           disabled={busy}
         >
           <legend className="px-1 text-sm font-bold text-[#0F602D]">
-            Request activation for a pending account
+            {t(
+              locale,
+              'অপেক্ষমাণ অ্যাকাউন্টের অ্যাক্টিভেশন অনুরোধ',
+              'Request activation for a pending account',
+            )}
           </legend>
           {pending.length > 0 && (
             <label className="block">
-              Select pending farmer
+              {t(locale, 'অপেক্ষমাণ খামারি বাছাই করুন', 'Select pending farmer')}
               <select
                 value={
                   pending.some((account) => account.id === farmerId)
@@ -221,17 +265,24 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
                 }
                 onChange={(e) => setFarmerId(e.target.value)}
               >
-                <option value="">Choose a pending account</option>
+                <option value="">
+                  {t(locale, 'একটি অপেক্ষমাণ অ্যাকাউন্ট বাছাই করুন', 'Choose a pending account')}
+                </option>
                 {pending.map((account) => (
                   <option key={account.id} value={account.id}>
-                    {account.displayName} · Phone ending {account.phoneEnding}
+                    {account.displayName} ·{' '}
+                    {t(
+                      locale,
+                      `ফোনের শেষাংশ ${account.phoneEnding}`,
+                      `Phone ending ${account.phoneEnding}`,
+                    )}
                   </option>
                 ))}
               </select>
             </label>
           )}
           <label className="block">
-            Farmer account ID{' '}
+            {t(locale, 'খামারি অ্যাকাউন্ট আইডি', 'Farmer account ID')}{' '}
             <input
               value={farmerId}
               maxLength={36}
@@ -239,7 +290,7 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
             />
           </label>
           <label className="block">
-            Support case reference{' '}
+            {t(locale, 'সহায়তা কেস নম্বর', 'Support case reference')}{' '}
             <input
               value={caseReference}
               maxLength={64}
@@ -273,22 +324,28 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
                 setCaseReference('');
                 await refresh();
                 setMessage(
-                  'Activation requested. A different administrator can now review it.',
+                  t(
+                    locale,
+                    'অ্যাক্টিভেশন অনুরোধ পাঠানো হয়েছে। অন্য একজন প্রশাসক এখন এটি পর্যালোচনা করতে পারবেন।',
+                    'Activation requested. A different administrator can now review it.',
+                  ),
                 );
               })
             }
           >
-            Request farmer activation
+            {t(locale, 'অ্যাক্টিভেশন অনুরোধ করুন', 'Request farmer activation')}
           </button>
         </fieldset>
       </div>
 
       <button type="button" disabled={busy} onClick={() => void act(refresh)}>
-        Load farmer activations
+        {t(locale, 'খামারি অ্যাক্টিভেশন তালিকা আনুন', 'Load farmer activations')}
       </button>
 
       {rows?.length === 0 && (
-        <p className="text-sm text-[#64748B]">No activation requests.</p>
+        <p className="text-sm text-[#64748B]">
+          {t(locale, 'কোনো অ্যাক্টিভেশন অনুরোধ নেই।', 'No activation requests.')}
+        </p>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -304,7 +361,13 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
               </span>
             </div>
             <p className="text-sm text-[#475569]">
-              {row.caseReference} · Phone ending {row.phoneEnding} · {row.status}
+              {row.caseReference} ·{' '}
+              {t(
+                locale,
+                `ফোনের শেষাংশ ${row.phoneEnding}`,
+                `Phone ending ${row.phoneEnding}`,
+              )}{' '}
+              · {row.status}
             </p>
             <div className="flex flex-wrap gap-2">
               {row.status === 'PENDING' && !row.requestedByYou && (
@@ -322,7 +385,10 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
                       const result = await post(
                         endpoint + '/' + row.id + '/approve',
                       );
-                      if (!document.hidden) setIssued(result);
+                      if (!document.hidden) {
+                        setIssued(result);
+                        setCopiedCode(false);
+                      }
                       setRows(
                         (previous) =>
                           previous?.map((entry) =>
@@ -337,13 +403,21 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
                       );
                       setMessage(
                         document.hidden
-                          ? 'Code hidden. Cancel and reissue if required.'
-                          : 'Activation approved. Share the code privately with the verified farmer.',
+                          ? t(
+                              locale,
+                              'কোড লুকানো হয়েছে। প্রয়োজনে বাতিল করে পুনরায় ইস্যু করুন।',
+                              'Code hidden. Cancel and reissue if required.',
+                            )
+                          : t(
+                              locale,
+                              'অ্যাক্টিভেশন অনুমোদিত হয়েছে। যাচাইকৃত খামারির সাথে গোপনে কোডটি শেয়ার করুন।',
+                              'Activation approved. Share the code privately with the verified farmer.',
+                            ),
                       );
                     })
                   }
                 >
-                  Approve farmer activation
+                  {t(locale, 'অ্যাক্টিভেশন অনুমোদন', 'Approve farmer activation')}
                 </button>
               )}
               {(row.status === 'PENDING' || row.status === 'APPROVED') && (
@@ -360,11 +434,13 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
                         return;
                       await post(endpoint + '/' + row.id + '/cancel');
                       await refresh();
-                      setMessage('Activation cancelled.');
+                      setMessage(
+                        t(locale, 'অ্যাক্টিভেশন বাতিল করা হয়েছে।', 'Activation cancelled.'),
+                      );
                     })
                   }
                 >
-                  Cancel farmer activation
+                  {t(locale, 'অ্যাক্টিভেশন বাতিল', 'Cancel farmer activation')}
                 </button>
               )}
             </div>
@@ -375,17 +451,30 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
       {issued && (
         <div className="space-y-2 rounded-[14px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-4">
           <p className="text-sm text-[#475569]">
-            This code is hidden after two minutes or when you leave this tab. It
-            expires{' '}
-            {new Date(issued.expiresAt).toLocaleString('en-GB', {
-              timeZone: 'Asia/Dhaka',
-              dateStyle: 'medium',
-              timeStyle: 'short',
-            })}{' '}
-            Dhaka time.
+            {t(
+              locale,
+              `এই কোডটি ২ মিনিট পর বা ট্যাব পরিবর্তন করলে লুকানো হবে। মেয়াদ: ${new Date(
+                issued.expiresAt,
+              ).toLocaleString('en-GB', {
+                timeZone: 'Asia/Dhaka',
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })} ঢাকা সময়।`,
+              `This code is hidden after two minutes or when you leave this tab. It expires ${new Date(
+                issued.expiresAt,
+              ).toLocaleString('en-GB', {
+                timeZone: 'Asia/Dhaka',
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })} Dhaka time.`,
+            )}
           </p>
           <label className="block" htmlFor="farmer-activation-code">
-            One-time farmer activation code
+            {t(
+              locale,
+              'একবার ব্যবহারযোগ্য খামারি অ্যাক্টিভেশন কোড',
+              'One-time farmer activation code',
+            )}
           </label>
           <textarea
             id="farmer-activation-code"
@@ -395,15 +484,40 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
             className="font-mono text-xs"
             value={issued.activationCode}
           />
-          <button type="button" onClick={() => setIssued(null)}>
-            Hide activation code
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="identity-primary !w-auto"
+              onClick={() => {
+                if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                  void navigator.clipboard
+                    .writeText(issued.activationCode)
+                    .then(() => {
+                      setCopiedCode(true);
+                    });
+                }
+              }}
+            >
+              {copiedCode
+                ? t(locale, 'কোড কপি হয়েছে', 'Copied')
+                : t(locale, 'কোড কপি করুন', 'Copy code')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIssued(null);
+                setCopiedCode(false);
+              }}
+            >
+              {t(locale, 'অ্যাক্টিভেশন কোড লুকান', 'Hide activation code')}
+            </button>
+          </div>
         </div>
       )}
 
       {(busy || message) && (
         <p role="status" className="text-sm font-medium text-[#1F2937]">
-          {busy ? 'Please wait…' : message}
+          {busy ? t(locale, 'অপেক্ষা করুন…', 'Please wait…') : message}
         </p>
       )}
       </div>

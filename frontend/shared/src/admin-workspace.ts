@@ -131,7 +131,12 @@ export class AdminWorkspace extends CareWorkspace {
           cards = users.items.map((user) => ({
             id: user.id,
             title: user.displayName,
-            lines: [user.status, ...user.memberships.map((m) => `${m.role} · ${m.status}`)],
+            lines: [
+              `${user.status} · #${user.id.slice(-8)}`,
+              ...(user.memberships.length
+                ? user.memberships.map((m) => `${m.role} · ${m.status}`)
+                : ["FARMER · ACTIVE"]),
+            ],
             actions: user.id !== profile.userId && !user.memberships.some((m) => m.role === "ADMIN") &&
               (user.status === "ACTIVE" || user.status === "SUSPENDED")
               ? [this.confirmAction(
@@ -457,6 +462,15 @@ export class AdminWorkspace extends CareWorkspace {
             () => this.members(organization),
             `${member.user.displayName} · ${member.role} · ${organization.name}`,
           )] : []),
+          ...(member.role !== "ADMIN" &&
+            (member.user.status === "ACTIVE" || member.user.status === "SUSPENDED")
+            ? [this.confirmAction(
+              member.user.status === "ACTIVE" ? "Suspend account" : "Restore suspended account",
+              `/staff/users/${member.user.id}/status`,
+              { status: member.user.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE" },
+              () => this.members(organization),
+              `${member.user.displayName} · ${organization.name}`,
+            )] : []),
           ...(member.user.vetCredential?.status === "PENDING" ? [this.confirmAction(
             "Verify reviewed vet credential", `/staff/vets/${member.user.id}/credential`, { status: "VERIFIED" },
             () => this.members(organization),

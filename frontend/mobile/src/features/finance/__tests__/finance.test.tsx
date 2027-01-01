@@ -138,7 +138,7 @@ test("native finance sandbox separates wallet & loans, converts BDT to poisha on
   await waitFor(() => expect(screen.getAllByText("Farmer").length).toBeGreaterThan(0));
   expect(screen.getAllByText("BDT 35,000.00").length).toBeGreaterThan(0);
   await fireEvent.press(screen.getByRole("button", { name: "Loans" }));
-  await fireEvent.press(await screen.findByText("Repay from sandbox wallet"));
+  await fireEvent.press(await screen.findByText("Pay from Palito Wallet"));
   await waitFor(() =>
     expect(screen.getByLabelText("Amount (BDT) (<= 3500000)")).toBeTruthy(),
   );

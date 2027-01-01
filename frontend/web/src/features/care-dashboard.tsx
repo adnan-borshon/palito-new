@@ -17,6 +17,7 @@ import {
 import { AdminWorkspace } from '@palito/shared/admin-workspace';
 import {
   classifyActionPresentation,
+  humanizeHealthKey,
   isWorkspaceTabActive,
   partitionWorkspaceActions,
 } from '@palito/shared/workspace-presentation';
@@ -57,13 +58,6 @@ const secondaryCareToolPattern =
 const farmerModalActionPattern =
   /(Add farm|Register animal|Add calf|Professional profile)/i;
 const backActionPattern = /^(Back|ফিরে যান|ফিরুন|সব খামার)/i;
-
-function humanizeHealthKey(raw: string): string {
-  return raw
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/[_-]+/g, ' ')
-    .replace(/^\w/, (ch) => ch.toUpperCase());
-}
 
 const transport: CareTransport = async <T,>(path: string, request = {}) => {
   const r = request as Parameters<CareTransport>[1];
@@ -132,8 +126,12 @@ export function CareDashboard({
   const [speciesFilter, setSpeciesFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [visitFilter, setVisitFilter] = useState<string>('all');
+  const [adminFilter, setAdminFilter] = useState<string>('all');
+  const [copiedCodeValue, setCopiedCodeValue] = useState<string | null>(null);
   const [urgentModalOpen, setUrgentModalOpen] = useState(false);
   const [vetTab, setVetTab] = useState<VetActiveTab>('home');
+  const copiedCode =
+    !!view.privateCode?.value && copiedCodeValue === view.privateCode.value;
 
   useEffect(() => {
     let active = true;
@@ -273,7 +271,7 @@ export function CareDashboard({
       ? nonBackActions.filter((a) => secondaryCareToolPattern.test(a.label))
       : [];
 
-  // Admin System Health KPI tiles
+  // Admin System Health KPI tiles (include ALL outbox counters including staleLeases rollback trigger)
   const healthCard = operations
     ? view.cards.find((card) => card.id === 'health')
     : undefined;
@@ -286,8 +284,24 @@ export function CareDashboard({
             : null;
         })
         .filter((item): item is { label: string; value: number } => item !== null)
-        .slice(0, 4)
     : [];
+
+  const adminActiveSection =
+    !operations || view.section !== 'home'
+      ? null
+      : /Users & access|ব্যবহারকারী/i.test(view.title)
+        ? 'users'
+        : /Content|শিক্ষামূলক কন্টেন্ট/i.test(view.title)
+          ? 'content'
+          : /Pharmacy & orders|ফার্মেসি ও অর্ডার/i.test(view.title)
+            ? 'pharmacy'
+            : /Audit log|অডিট/i.test(view.title)
+              ? 'audit'
+              : /Support inbox|সহায়তা/i.test(view.title)
+                ? 'support'
+                : /Reports|প্রতিবেদন/i.test(view.title)
+                  ? 'reports'
+                  : 'overview';
 
   const baseCards: CareCard[] =
     operations && adminKpis.length > 0
@@ -355,6 +369,20 @@ export function CareDashboard({
         );
     }
 
+    if (operations && adminFilter !== 'all') {
+      if (adminActiveSection === 'users') {
+        if (!haystack.includes(adminFilter)) return false;
+      } else if (adminActiveSection === 'content') {
+        if (!haystack.includes(adminFilter)) return false;
+      } else if (adminActiveSection === 'pharmacy') {
+        if (adminFilter === 'catalog') {
+          if (!card.group?.includes('Pharmacy catalog')) return false;
+        } else if (!haystack.includes(adminFilter)) {
+          return false;
+        }
+      }
+    }
+
     return true;
   });
 
@@ -400,9 +428,8 @@ export function CareDashboard({
           },
         ];
 
-  // Determine whether we're inside a drilled-down sub-view (Animal Passport, Vet Directory, etc.)
+  // Determine whether we're inside a drilled-down sub-view (Animal Passport, Vet Directory, Admin Organizations/Members/Activations/Recovery/Export, etc.)
   const isSubView =
-    !operations &&
     !inboxOnly &&
     view.section === null &&
     !(isVet && (vetTab === 'schedule' || vetTab === 'alerts'));
@@ -616,7 +643,11 @@ export function CareDashboard({
       {operations && adminKpis.length > 0 && (
         <section
           aria-label={t(locale, 'সিস্টেম হেলথ', 'System health metrics')}
-          className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+          className={`grid grid-cols-2 gap-3 ${
+            adminKpis.length >= 5
+              ? 'sm:grid-cols-3 lg:grid-cols-5'
+              : 'lg:grid-cols-4'
+          }`}
         >
           {adminKpis.map((item) => (
             <KpiCard
@@ -625,7 +656,7 @@ export function CareDashboard({
               value={formatLocaleNumber(item.value, locale)}
               icon="activity"
               tone={
-                /dead|fail/i.test(item.label) && item.value > 0
+                /dead|fail|stale/i.test(item.label) && item.value > 0
                   ? 'danger'
                   : 'brand'
               }
@@ -686,7 +717,11 @@ export function CareDashboard({
               view.title,
               action.label,
             ),
-            onSelect: action.run,
+            onSelect: () => {
+              setSearchQuery('');
+              setAdminFilter('all');
+              action.run();
+            },
           }))}
           rightSlot={
             nonBackActions.length > 0 ? (
@@ -725,7 +760,11 @@ export function CareDashboard({
                   icon="chevron-right"
                   className="min-h-11"
                   disabled={controlsDisabled}
-                  onClick={backActions[0]!.run}
+                  onClick={() => {
+                    setSearchQuery('');
+                    setAdminFilter('all');
+                    backActions[0]!.run();
+                  }}
                 >
                   {localizeText(backActions[0]!.label, locale)}
                 </Button>
@@ -740,6 +779,126 @@ export function CareDashboard({
                 busy={controlsDisabled}
                 locale={locale}
               />
+            )}
+          </div>
+        )}
+
+      {/* Search & Filter Toolbars for Admin Operations Sections */}
+      {operations &&
+        view.profile &&
+        adminActiveSection &&
+        ['users', 'content', 'pharmacy', 'audit', 'support'].includes(
+          adminActiveSection,
+        ) && (
+          <div className="flex flex-col gap-3 rounded-[14px] border border-[#E2E8F0] bg-white p-3.5 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
+            <div className="relative flex-1 min-w-0 max-w-md">
+              <WebIcon
+                name="search"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+              />
+              <input
+                type="search"
+                aria-label={t(locale, 'প্রশাসন রেকর্ড খুঁজুন', 'Search admin records')}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={
+                  adminActiveSection === 'users'
+                    ? t(locale, 'নাম, আইডি বা ভূমিকা দিয়ে খুঁজুন…', 'Search by name, ID, or role…')
+                    : adminActiveSection === 'content'
+                      ? t(locale, 'শিরোনাম, স্লাগ বা বিভাগ দিয়ে খুঁজুন…', 'Search by title, slug, or category…')
+                      : adminActiveSection === 'pharmacy'
+                        ? t(locale, 'অর্ডার, SKU বা ঠিকানা দিয়ে খুঁজুন…', 'Search by order, SKU, or address…')
+                        : adminActiveSection === 'audit'
+                          ? t(locale, 'অ্যাকশন, অ্যাক্টর বা টার্গেট খুঁজুন…', 'Search by action, actor, or target…')
+                          : t(locale, 'রেফারেন্স বা বার্তা দিয়ে খুঁজুন…', 'Search by reference or message…')
+                }
+                className="min-h-11 w-full rounded-[10px] border border-[#CBD5E1] bg-[#F8FAFC] pl-9 pr-3 text-sm text-[#1F2937] focus:border-[#15803D] focus:bg-white"
+              />
+            </div>
+
+            {adminActiveSection === 'users' && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ['all', t(locale, 'সবাই', 'All')],
+                    ['active', t(locale, 'সক্রিয়', 'Active')],
+                    ['suspended', t(locale, 'স্থগিত', 'Suspended')],
+                    ['farmer', t(locale, 'খামারি', 'Farmer')],
+                    ['vet', t(locale, 'চিকিৎসক', 'Vet')],
+                    ['bank_staff', t(locale, 'ব্যাংক', 'Bank')],
+                    ['insurer_staff', t(locale, 'বীমা', 'Insurer')],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    aria-pressed={adminFilter === val}
+                    onClick={() => setAdminFilter(val)}
+                    className={`min-h-11 rounded-[10px] border px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                      adminFilter === val
+                        ? 'border-[#15803D] bg-[#15803D] text-white'
+                        : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EBF4EE]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {adminActiveSection === 'content' && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ['all', t(locale, 'সব নিবন্ধ', 'All')],
+                    ['draft', t(locale, 'খসড়া', 'Draft')],
+                    ['published', t(locale, 'প্রকাশিত', 'Published')],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    aria-pressed={adminFilter === val}
+                    onClick={() => setAdminFilter(val)}
+                    className={`min-h-11 rounded-[10px] border px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                      adminFilter === val
+                        ? 'border-[#15803D] bg-[#15803D] text-white'
+                        : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EBF4EE]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {adminActiveSection === 'pharmacy' && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ['all', t(locale, 'সব', 'All')],
+                    ['paid', t(locale, 'পরিশোধিত', 'Paid')],
+                    ['packed', t(locale, 'প্যাকড', 'Packed')],
+                    ['shipped', t(locale, 'পাঠানো হয়েছে', 'Shipped')],
+                    ['delivered', t(locale, 'ডেলিভার্ড', 'Delivered')],
+                    ['catalog', t(locale, 'পণ্য তালিকা', 'Catalog')],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    aria-pressed={adminFilter === val}
+                    onClick={() => setAdminFilter(val)}
+                    className={`min-h-11 rounded-[10px] border px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                      adminFilter === val
+                        ? 'border-[#15803D] bg-[#15803D] text-white'
+                        : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EBF4EE]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         )}
@@ -917,15 +1076,38 @@ export function CareDashboard({
               value={view.privateCode.value}
               rows={3}
             />
-            <Button
-              type="button"
-              variant="outline"
-              icon="close"
-              className="min-h-11"
-              onClick={() => workspace.hidePrivateCode()}
-            >
-              {t(locale, 'কোড লুকান', 'Hide code')}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button
+                type="button"
+                variant="primary"
+                icon="check"
+                className="min-h-11"
+                onClick={() => {
+                  if (typeof navigator !== 'undefined' && navigator.clipboard && view.privateCode) {
+                    const code = view.privateCode.value;
+                    void navigator.clipboard.writeText(code).then(() => {
+                      setCopiedCodeValue(code);
+                    });
+                  }
+                }}
+              >
+                {copiedCode
+                  ? t(locale, 'কোড কপি হয়েছে', 'Copied')
+                  : t(locale, 'কোড কপি করুন', 'Copy code')}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                icon="close"
+                className="min-h-11"
+                onClick={() => {
+                  setCopiedCodeValue(null);
+                  workspace.hidePrivateCode();
+                }}
+              >
+                {t(locale, 'কোড লুকান', 'Hide code')}
+              </Button>
+            </div>
           </section>
         )}
 
@@ -1027,21 +1209,29 @@ export function CareDashboard({
             locale={locale}
           />
         ) : (
-          view.section &&
+          (view.section || (operations && !view.privateCode)) &&
           !view.busy &&
           !view.notice &&
           !view.form &&
           !(isFarmer && view.section === 'home') && (
             <EmptyWorkspaceState
               title={
-                searchQuery || speciesFilter !== 'all' || statusFilter !== 'all' || visitFilter !== 'all'
+                searchQuery ||
+                speciesFilter !== 'all' ||
+                statusFilter !== 'all' ||
+                visitFilter !== 'all' ||
+                adminFilter !== 'all'
                   ? t(locale, 'ফিল্টার অনুযায়ী কোনো তথ্য পাওয়া যায়নি।', 'No matching records found.')
                   : isVet && view.section === 'home'
                     ? t(locale, 'বর্তমানে কোনো নতুন ভিজিট অনুরোধ নেই।', 'No pending visit requests right now.')
                     : t(locale, 'এই তালিকা খালি।', 'No records to show.')
               }
               description={
-                searchQuery || speciesFilter !== 'all' || statusFilter !== 'all' || visitFilter !== 'all'
+                searchQuery ||
+                speciesFilter !== 'all' ||
+                statusFilter !== 'all' ||
+                visitFilter !== 'all' ||
+                adminFilter !== 'all'
                   ? t(locale, 'ফিল্টার পরিবর্তন করে অথবা অনুসন্ধান মুছে আবার দেখুন।', 'Try clearing your search or changing filters.')
                   : isVet
                     ? t(

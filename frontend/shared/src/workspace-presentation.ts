@@ -314,6 +314,13 @@ const INBOX_TAB_PATTERN =
 const FINANCE_TAB_PATTERN =
   /(All loans|Loan applications|Active loans|Settled loans|Insurance & claims|Insurance overview|Policy applications|Active policies|Claims|Valuation requests|Bank valuations|Back to finance|Back to loans|Back to insurance)/i;
 
+export function humanizeHealthKey(raw: string): string {
+  return raw
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export function partitionWorkspaceActions(
   mode: "care" | "operations" | "inbox" | "finance",
   actions: readonly CareAction[],
@@ -330,6 +337,10 @@ export function partitionWorkspaceActions(
   const tabActions: CareAction[] = [];
   const otherActions: CareAction[] = [];
   for (const action of actions) {
+    if (mode === "operations" && /^Back to\b/i.test(action.label.trim())) {
+      otherActions.push(action);
+      continue;
+    }
     if (pattern.test(action.label)) tabActions.push(action);
     else otherActions.push(action);
   }
@@ -387,7 +398,7 @@ export function classifyActionPresentation(
   } else if (/back to|close|hide|all messages|unread only|refresh|load /.test(lower)) {
     variant = "outline";
   } else if (
-    /join video|approve|accept|\bpublish\b|disburse|settle|submit|request help|request urgent|new draft|new proposal|reserve|create|book/.test(
+    /join video|approve|accept|\bpublish\b|disburse|settle|submit|request help|request urgent|new draft|new proposal|reserve|create|book|\binvite\b/.test(
       lower,
     )
   ) {

@@ -70,7 +70,22 @@ beforeEach(() => {
       else if (path === "/vets/me/availability") value = { version: 3, items: [
         { id: "reserved", startsAt: new Date(Date.now() + 3600000).toISOString(), status: "BOOKED" },
       ] };
-      else if (path === "/admin/system-health") value = { deploymentTier: "test", workerEnabled: true, outbox: {} };
+      else if (path === "/admin/system-health")
+        value = {
+          deploymentTier: "test",
+          workerEnabled: true,
+          outbox: { pending: 2, processing: 1, completed: 14, deadLetter: 1, staleLeases: 3 },
+        };
+      else if (path.startsWith("/admin/users?"))
+        value = {
+          items: [
+            { id: "u-farmer-01", displayName: "Rahim Farmer", status: "ACTIVE", memberships: [] },
+            { id: "u-vet-02", displayName: "Dr. Karim", status: "SUSPENDED", memberships: [{ role: "VET", status: "ACTIVE" }] },
+          ],
+          nextCursor: null,
+        };
+      else if (path === "/staff/organizations")
+        value = [{ id: "clinic-1", name: "Dhaka Vet Clinic", kind: "CLINIC" }];
       else if (path === "/staff/unlinked-farmers") value = [];
       else if (path === "/staff/farmer-activations") value = [{
         id: "activation", userId: "owner", displayName: "Farmer", phoneEnding: "4321",
@@ -325,6 +340,28 @@ test("mobile activation requires a named support review and hides the returned c
   expect(writes).toEqual([{ path: "/staff/farmer-activations/activation/approve", body: {} }]);
   await fireEvent.press(screen.getByText("Hide code"));
   expect(screen.queryByText("private-activation")).toBeNull();
+});
+
+test("mobile admin operations displays all 5 health metrics including Stale Leases, sub-view back navigation, and user filters", async () => {
+  profile.memberships = [{ role: "ADMIN" }];
+  await render(<CareScreen operations />);
+  await screen.findByText("Stale Leases");
+  expect(screen.getByText("Dead Letter")).toBeTruthy();
+  expect(screen.getByText("3")).toBeTruthy();
+
+  await fireEvent.press(await screen.findByText(/Users & access/));
+  await screen.findByText("Rahim Farmer");
+  expect(screen.getByText("Dr. Karim")).toBeTruthy();
+
+  await fireEvent.press(screen.getByRole("button", { name: "Suspended" }));
+  expect(screen.queryByText("Rahim Farmer")).toBeNull();
+  expect(screen.getByText("Dr. Karim")).toBeTruthy();
+
+  await fireEvent.press(screen.getByText("Staff organizations"));
+  await screen.findByText("Dhaka Vet Clinic");
+  expect(screen.getByText("Approve organization")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Back to users"));
+  await screen.findByText("Rahim Farmer");
 });
 
 test("a failed sync locks native edits until the same account reconnects", async () => {
