@@ -1,60 +1,68 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, Switch, Text, View, StyleSheet } from "react-native";
-import { useAudioPlayer } from "expo-audio";
 import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
+import {
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioPlayer,
+  useAudioRecorder,
+} from "expo-audio";
+import { File } from "expo-file-system";
+import {
+  banglaDigits,
   dictatedNumber,
   narrate,
   narrateEnglish,
   parseVoiceCommand,
   voiceCommandExamplesForRole,
+  type SpokenView,
+  type VoiceFieldKind,
 } from "@palito/shared/bangla-voice";
-import type { SpokenView } from "@palito/shared/bangla-voice";
 import type { CareWorkspace } from "@palito/shared/care";
 import { t, type UiLocale } from "@palito/shared/i18n";
+import { Icon } from "@/components/ui";
+import { MobileApiError, mobileAuthedRequest } from "@/lib/mobile-session";
 import { colors, radii, spacing } from "@/theme";
 import {
   speakNativeFarmerText,
   stopNativeFarmerSpeech,
 } from "./voice-speak.native";
 
-interface SpeechRecognitionModuleLite {
-  abort: () => void;
-  stop: () => void;
-  requestPermissionsAsync: () => Promise<{ granted: boolean }>;
-  start: (opts: {
-    lang: string;
-    requiresOnDeviceRecognition: boolean;
-    interimResults: boolean;
-    continuous: boolean;
-  }) => void;
-}
+const MAX_RECORD_SECONDS = 25;
+const MAX_UPLOAD_BYTES = 2_097_152;
 
-type SpeechEventHook = (
-  event: "result" | "end" | "error",
-  cb: (ev: { isFinal?: boolean; results?: { transcript?: string }[] }) => void,
-) => void;
+type ActiveSession = {
+  id: symbol;
+  cancel: () => Promise<void>;
+};
 
-const speechRecognitionPackage: {
-  ExpoSpeechRecognitionModule?: SpeechRecognitionModuleLite;
-  useSpeechRecognitionEvent?: SpeechEventHook;
-} | null = (() => {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    return require("expo-speech-recognition") as {
-      ExpoSpeechRecognitionModule?: SpeechRecognitionModuleLite;
-      useSpeechRecognitionEvent?: SpeechEventHook;
-    };
-  } catch {
-    return null;
-  }
-})();
-
-const microphone = speechRecognitionPackage?.ExpoSpeechRecognitionModule ?? null;
-const useSpeechEvent: SpeechEventHook =
-  speechRecognitionPackage?.useSpeechRecognitionEvent ?? (() => {});
+let activeSession: ActiveSession | null = null;
 
 export function isVoiceDictationAvailable(): boolean {
-  return microphone !== null;
+  return true;
+}
+
+function inferAudioMimeType(uri: string): string {
+  const lower = uri.toLowerCase();
+  if (lower.endsWith(".wav")) return "audio/wav";
+  if (lower.endsWith(".webm")) return "audio/webm";
+  if (lower.endsWith(".ogg")) return "audio/ogg";
+  if (lower.endsWith(".mp3")) return "audio/mpeg";
+  if (lower.endsWith(".aac")) return "audio/aac";
+  return "audio/mp4";
+}
+
+function formatTimer(seconds: number, locale: UiLocale): string {
+  const clamped = Math.max(0, Math.min(99, seconds));
+  const raw = `0:${String(clamped).padStart(2, "0")}`;
+  return locale === "bn" ? banglaDigits(raw) : raw;
 }
 
 type Props = {
@@ -64,146 +72,430 @@ type Props = {
   isVet?: boolean;
   locale?: UiLocale;
 };
-type Dictation = {
+
+type DictationProps = {
   label: string;
   numeric: boolean;
   locale?: UiLocale;
+  fieldKind?: VoiceFieldKind;
+  compact?: boolean;
+  onStatus?: (message: string) => void;
   onText: (value: string) => void;
 };
-let current: symbol | null = null;
 
-function useListen(onText: (text: string) => void, locale: UiLocale = "bn") {
-  const owner = useRef(Symbol());
-  const [status, setStatus] = useState("");
-  const [listening, setListening] = useState(false);
-
+function useVoiceRecorder(options: {
+  locale: UiLocale;
+  fieldKind: VoiceFieldKind;
+  fieldLabel: string;
+  onTranscript: (text: string) => void;
+}) {
+  const { locale, fieldKind, fieldLabel, onTranscript } = options;
+  const ownerId = useRef(Symbol("voice-recorder"));
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorderRef = useRef(recorder);
+  const onTranscriptRef = useRef(onTranscript);
   useEffect(() => {
-    const id = owner.current;
-    return () => {
-      if (current === id) {
-        current = null;
-        microphone?.abort();
-      }
-    };
+    recorderRef.current = recorder;
+    onTranscriptRef.current = onTranscript;
+  }, [recorder, onTranscript]);
+
+  const mountedRef = useRef(true);
+  const [phase, setPhase] = useState<"idle" | "recording" | "transcribing">(
+    "idle",
+  );
+  const phaseRef = useRef<"idle" | "recording" | "transcribing">("idle");
+  const setPhaseSafe = useCallback((next: "idle" | "recording" | "transcribing") => {
+    phaseRef.current = next;
+    if (mountedRef.current) setPhase(next);
   }, []);
 
-  useSpeechEvent("result", (event) => {
-    if (current !== owner.current || !event.isFinal) return;
-    const transcript = event.results?.[0]?.transcript?.trim();
-    if (transcript) {
-      setStatus(transcript);
-      onText(transcript);
-    }
-  });
+  const [elapsed, setElapsed] = useState(0);
+  const [status, setStatus] = useState("");
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const clearStatusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useSpeechEvent("end", () => {
-    if (current === owner.current) {
-      current = null;
-      setListening(false);
-      setStatus((old) =>
-        old === "বলুন…" || old === "Listening…"
-          ? t(locale, "আবার চেষ্টা করুন", "Try again")
-          : old,
-      );
+  const clearTimers = useCallback(() => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
     }
-  });
+    if (clearStatusTimerRef.current) {
+      clearTimeout(clearStatusTimerRef.current);
+      clearStatusTimerRef.current = null;
+    }
+  }, []);
 
-  useSpeechEvent("error", () => {
-    if (current === owner.current) {
-      current = null;
-      setListening(false);
-      setStatus(
+  const showTransientStatus = useCallback((message: string, autoClearMs = 0) => {
+    if (clearStatusTimerRef.current) {
+      clearTimeout(clearStatusTimerRef.current);
+      clearStatusTimerRef.current = null;
+    }
+    if (!mountedRef.current) return;
+    setStatus(message);
+    if (autoClearMs > 0) {
+      clearStatusTimerRef.current = setTimeout(() => {
+        if (mountedRef.current) setStatus("");
+      }, autoClearMs);
+    }
+  }, []);
+
+  const cancelSilently = useCallback(async () => {
+    clearTimers();
+    if (activeSession?.id === ownerId.current) {
+      activeSession = null;
+    }
+    try {
+      if (recorderRef.current.isRecording) {
+        await recorderRef.current.stop();
+      }
+    } catch {
+      // Ignore stop errors during abort/unmount
+    }
+    try {
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+      });
+    } catch {
+      // Ignore audio mode reset errors
+    }
+    setPhaseSafe("idle");
+    if (mountedRef.current) setElapsed(0);
+  }, [clearTimers, setPhaseSafe]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      void cancelSilently();
+    };
+  }, [cancelSilently]);
+
+  const stopAndTranscribe = useCallback(async () => {
+    if (phaseRef.current !== "recording") return;
+    clearTimers();
+    setPhaseSafe("transcribing");
+    showTransientStatus(t(locale, "লেখা হচ্ছে…", "Writing…"));
+
+    let audioUri: string | null = null;
+    try {
+      await recorderRef.current.stop();
+      audioUri = recorderRef.current.uri;
+    } catch {
+      audioUri = recorderRef.current.uri;
+    } finally {
+      if (activeSession?.id === ownerId.current) {
+        activeSession = null;
+      }
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+      }).catch(() => {});
+    }
+
+    if (!audioUri) {
+      setPhaseSafe("idle");
+      showTransientStatus(
         t(
           locale,
-          "শোনা যায়নি। মাইক্রোফোন অনুমতি যাচাই করুন।",
-          "Could not hear clearly. Check microphone permission.",
+          "রেকর্ডিং পাওয়া যায়নি। আবার চেষ্টা করুন।",
+          "No recording captured. Please try again.",
         ),
+        5000,
       );
+      return;
     }
-  });
 
-  async function begin() {
-    if (!microphone) return;
-    if (current) return;
-    current = owner.current;
+    const tempFile = new File(audioUri);
     try {
-      stopNativeFarmerSpeech();
-      const permission = await microphone.requestPermissionsAsync();
-      if (current !== owner.current) return;
-      if (!permission.granted) {
-        current = null;
-        setStatus(
-          t(locale, "মাইক্রোফোনের অনুমতি প্রয়োজন", "Microphone permission required"),
+      const bytes = await tempFile.bytes();
+      if (bytes.byteLength < 100) {
+        showTransientStatus(
+          t(
+            locale,
+            "খুব কম সময় রেকর্ড হয়েছে — একটু স্পষ্ট করে বলুন।",
+            "Recording too short — please speak clearly.",
+          ),
+          5000,
         );
         return;
       }
-      setListening(true);
-      setStatus(t(locale, "বলুন…", "Listening…"));
-      microphone.start({
-        lang: locale === "en" ? "en-US" : "bn-BD",
-        requiresOnDeviceRecognition: false,
-        interimResults: false,
-        continuous: false,
+      if (bytes.byteLength > MAX_UPLOAD_BYTES) {
+        showTransientStatus(
+          t(
+            locale,
+            "রেকর্ডিং খুব বড় হয়েছে — ২৫ সেকেন্ডের মধ্যে বলুন।",
+            "Recording too long — keep voice input under 25 seconds.",
+          ),
+          5000,
+        );
+        return;
+      }
+
+      const params = new URLSearchParams({
+        locale,
+        fieldKind,
+        ...(fieldLabel ? { fieldLabel: fieldLabel.slice(0, 80) } : {}),
       });
+      const contentType = inferAudioMimeType(audioUri);
+      const body = bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength,
+      ) as ArrayBuffer;
+
+      const result = await mobileAuthedRequest<{
+        text: string;
+        locale: "bn" | "en";
+      }>(`/ai/transcribe?${params.toString()}`, {
+        method: "POST",
+        headers: { "Content-Type": contentType },
+        body,
+      });
+
+      const transcript = result.text?.trim() ?? "";
+      if (!transcript) {
+        showTransientStatus(
+          t(
+            locale,
+            "স্পষ্ট শোনা যায়নি — আবার বলুন।",
+            "Didn't catch that — please speak again.",
+          ),
+          5000,
+        );
+        return;
+      }
+      onTranscriptRef.current(transcript);
+      showTransientStatus(
+        t(locale, "বসানো হয়েছে — যাচাই করুন", "Added — please review"),
+        4000,
+      );
+    } catch (err) {
+      if (err instanceof MobileApiError && err.status === 429) {
+        showTransientStatus(
+          t(
+            locale,
+            "দৈনিক কণ্ঠ সীমা পূর্ণ হয়েছে। হাতে লিখুন।",
+            "Daily voice limit reached. Please type instead.",
+          ),
+          6000,
+        );
+      } else if (err instanceof MobileApiError && err.status === 503) {
+        showTransientStatus(
+          t(
+            locale,
+            "কণ্ঠ সেবা সাময়িকভাবে ব্যস্ত। একটু পর চেষ্টা করুন বা হাতে লিখুন।",
+            "Voice service is temporarily busy. Try again or type.",
+          ),
+          6000,
+        );
+      } else {
+        showTransientStatus(
+          t(
+            locale,
+            "কথা রূপান্তর করা যায়নি। আবার চেষ্টা করুন।",
+            "Could not transcribe speech. Please try again.",
+          ),
+          5000,
+        );
+      }
+    } finally {
+      try {
+        tempFile.delete();
+      } catch {
+        // Ignore temp file cleanup errors
+      }
+      setPhaseSafe("idle");
+      if (mountedRef.current) setElapsed(0);
+    }
+  }, [clearTimers, fieldKind, fieldLabel, locale, setPhaseSafe, showTransientStatus]);
+
+  const startRecording = useCallback(async () => {
+    if (phaseRef.current !== "idle") return;
+    if (activeSession && activeSession.id !== ownerId.current) {
+      await activeSession.cancel();
+    }
+
+    try {
+      stopNativeFarmerSpeech();
+      const permission = await requestRecordingPermissionsAsync();
+      if (!mountedRef.current) return;
+      if (!permission.granted) {
+        showTransientStatus(
+          t(
+            locale,
+            "মাইক্রোফোনের অনুমতি দিন",
+            "Microphone permission required",
+          ),
+          5000,
+        );
+        return;
+      }
+
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+      await recorderRef.current.prepareToRecordAsync();
+      if (!mountedRef.current) return;
+
+      recorderRef.current.record();
+      activeSession = { id: ownerId.current, cancel: cancelSilently };
+      setElapsed(0);
+      setPhaseSafe("recording");
+      setStatus("");
+
+      const startedAt = Date.now();
+      timerRef.current = setInterval(() => {
+        const secs = Math.floor((Date.now() - startedAt) / 1000);
+        if (mountedRef.current) setElapsed(secs);
+        if (secs >= MAX_RECORD_SECONDS) {
+          void stopAndTranscribe();
+        }
+      }, 400);
     } catch {
-      current = null;
-      setListening(false);
-      setStatus(
-        t(locale, "কথা শনাক্ত করা যায়নি। হাতে লিখুন।", "Could not recognize speech. Please type instead."),
+      await cancelSilently();
+      showTransientStatus(
+        t(
+          locale,
+          "মাইক্রোফোন চালু করা যায়নি। আবার চেষ্টা করুন।",
+          "Could not start microphone. Please try again.",
+        ),
+        5000,
       );
     }
-  }
+  }, [cancelSilently, locale, setPhaseSafe, showTransientStatus, stopAndTranscribe]);
 
-  function listen() {
-    if (!microphone) return;
-    if (current === owner.current) {
-      microphone.stop();
-      setListening(false);
-      return;
+  const toggle = useCallback(() => {
+    if (phaseRef.current === "recording") {
+      void stopAndTranscribe();
+    } else if (phaseRef.current === "idle") {
+      void startRecording();
     }
-    void begin();
-  }
+  }, [startRecording, stopAndTranscribe]);
 
-  return { status, listen, listening };
+  return {
+    phase,
+    elapsed,
+    status,
+    toggle,
+    listening: phase === "recording",
+    transcribing: phase === "transcribing",
+  };
 }
 
 export function DictationButton({
   label,
   numeric,
   locale = "bn",
+  fieldKind,
+  compact = false,
+  onStatus,
   onText,
-}: Dictation) {
-  const [error, setError] = useState("");
-  const { listen, status, listening } = useListen((text) => {
-    const value = numeric ? dictatedNumber(text) : text;
-    if (value) {
-      onText(value);
-      setError(t(locale, "যাচাই করুন", "Check value"));
-    } else {
-      setError(t(locale, "সংখ্যাটি আবার বলুন।", "Please say the number again."));
-    }
-  }, locale);
+}: DictationProps) {
+  const [numericError, setNumericError] = useState("");
+  const resolvedKind: VoiceFieldKind =
+    fieldKind ?? (numeric ? "numeric" : "text");
 
-  // Do not render non-functional dictation buttons when speech recognition isn't bundled (e.g. Expo Go)
-  if (!microphone) return null;
+  const { toggle, status, listening, transcribing, elapsed } = useVoiceRecorder({
+    locale,
+    fieldKind: resolvedKind,
+    fieldLabel: label,
+    onTranscript: (text) => {
+      if (numeric) {
+        const value = dictatedNumber(text);
+        if (value) {
+          setNumericError("");
+          onText(value);
+        } else {
+          setNumericError(
+            t(locale, "সংখ্যাটি আবার বলুন।", "Please say the number again."),
+          );
+        }
+      } else {
+        setNumericError("");
+        onText(text);
+      }
+    },
+  });
+
+  const feedback = numericError || status;
+
+  useEffect(() => {
+    if (onStatus) onStatus(feedback);
+  }, [feedback, onStatus]);
+
+  if (compact) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          listening
+            ? t(locale, "রেকর্ডিং থামান", "Stop recording")
+            : transcribing
+              ? t(locale, "লেখা হচ্ছে…", "Writing…")
+              : label
+        }
+        accessibilityState={{ busy: transcribing, selected: listening }}
+        disabled={transcribing}
+        onPress={toggle}
+        style={[
+          styles.compactBtn,
+          listening && styles.compactBtnRecording,
+          transcribing && styles.disabled,
+        ]}
+      >
+        {transcribing ? (
+          <ActivityIndicator size="small" color={colors.brand} />
+        ) : (
+          <Icon
+            name={listening ? "stop-circle-outline" : "mic-outline"}
+            size={20}
+            color={listening ? colors.surface : colors.brandDeep}
+          />
+        )}
+        {listening && (
+          <Text style={styles.compactTimerText}>
+            {formatTimer(elapsed, locale)}
+          </Text>
+        )}
+      </Pressable>
+    );
+  }
 
   return (
     <View style={styles.dictateWrap}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${t(locale, "বলুন", "Speak")} — ${label}`}
-        onPress={listen}
-        style={[styles.pillButton, listening && styles.pillButtonDanger]}
+        accessibilityState={{ busy: transcribing, selected: listening }}
+        disabled={transcribing}
+        onPress={toggle}
+        style={[
+          styles.pillButton,
+          listening && styles.pillButtonDanger,
+          transcribing && styles.disabled,
+        ]}
       >
+        {transcribing ? (
+          <ActivityIndicator size="small" color={colors.brandDark} />
+        ) : (
+          <Icon
+            name={listening ? "stop-circle-outline" : "mic-outline"}
+            size={16}
+            color={listening ? colors.surface : colors.brandDark}
+          />
+        )}
         <Text style={[styles.pillText, listening && styles.pillTextDanger]}>
-          {listening
-            ? t(locale, "শুনছি…", "Listening…")
-            : t(locale, "বলুন", "Speak")}
+          {transcribing
+            ? t(locale, "লেখা হচ্ছে…", "Writing…")
+            : listening
+              ? `${t(locale, "থামুন", "Stop")} · ${formatTimer(elapsed, locale)}`
+              : t(locale, "বলুন", "Speak")}
         </Text>
       </Pressable>
-      {!!status && (
+      {!!feedback && !listening && (
         <Text style={styles.statusText} accessibilityLiveRegion="polite">
-          {status} {error}
+          {feedback}
         </Text>
       )}
     </View>
@@ -266,7 +558,17 @@ export default function VoicePanel({
       }, 100);
       return () => clearTimeout(timer);
     }
-  }, [requested, view.cards, view.form, view.busy, auto, textBn, textEn, rate, play]);
+  }, [
+    requested,
+    view.cards,
+    view.form,
+    view.busy,
+    auto,
+    textBn,
+    textEn,
+    rate,
+    play,
+  ]);
 
   const runCommand = useCallback(
     (transcript: string) => {
@@ -297,10 +599,25 @@ export default function VoicePanel({
         );
       }
     },
-    [locale, operations, play, rate, textBn, textEn, view.cards, view.form, workspace],
+    [
+      locale,
+      operations,
+      play,
+      rate,
+      textBn,
+      textEn,
+      view.cards,
+      view.form,
+      workspace,
+    ],
   );
 
-  const { listen, status, listening } = useListen(runCommand, locale);
+  const { toggle, status, listening, transcribing, elapsed } = useVoiceRecorder({
+    locale,
+    fieldKind: "text",
+    fieldLabel: t(locale, "কণ্ঠ নির্দেশ", "Voice command"),
+    onTranscript: runCommand,
+  });
 
   return (
     <View style={styles.panel}>
@@ -323,21 +640,32 @@ export default function VoicePanel({
       </View>
 
       <View style={styles.row}>
-        {microphone && !operations && !view.form && (
+        {!operations && !view.form && (
           <Pressable
             accessibilityRole="button"
-            disabled={view.busy}
+            disabled={view.busy || transcribing}
             style={[
               styles.primaryPill,
               listening && styles.pillButtonDanger,
-              view.busy && styles.disabled,
+              (view.busy || transcribing) && styles.disabled,
             ]}
-            onPress={listen}
+            onPress={toggle}
           >
+            {transcribing ? (
+              <ActivityIndicator size="small" color={colors.surface} />
+            ) : (
+              <Icon
+                name={listening ? "stop-circle-outline" : "mic-outline"}
+                size={16}
+                color={colors.surface}
+              />
+            )}
             <Text style={styles.primaryPillText}>
-              {listening
-                ? t(locale, "শুনছি…", "Listening…")
-                : t(locale, "নির্দেশ বলুন", "Speak command")}
+              {transcribing
+                ? t(locale, "লেখা হচ্ছে…", "Writing…")
+                : listening
+                  ? `${t(locale, "থামুন", "Stop")} · ${formatTimer(elapsed, locale)}`
+                  : t(locale, "নির্দেশ বলুন", "Speak command")}
             </Text>
           </Pressable>
         )}
@@ -374,14 +702,20 @@ export default function VoicePanel({
                 void help.seekTo(0).then(() => help.play());
               }}
             >
-              <Text style={styles.pillText}>{t(locale, "সহায়তা", "Help")}</Text>
+              <Text style={styles.pillText}>
+                {t(locale, "সহায়তা", "Help")}
+              </Text>
             </Pressable>
             <View style={styles.switchWrap}>
               <Text style={styles.switchLabel}>
                 {t(locale, "স্বয়ংক্রিয়ভাবে পড়ুন", "Auto-read")}
               </Text>
               <Switch
-                accessibilityLabel={t(locale, "স্বয়ংক্রিয়ভাবে পড়ুন", "Auto-read")}
+                accessibilityLabel={t(
+                  locale,
+                  "স্বয়ংক্রিয়ভাবে পড়ুন",
+                  "Auto-read",
+                )}
                 value={auto}
                 onValueChange={setAuto}
                 trackColor={{ false: colors.border, true: colors.brand }}
@@ -390,7 +724,9 @@ export default function VoicePanel({
             <Pressable
               accessibilityRole="button"
               style={styles.pillButton}
-              onPress={() => setRate(rate === 1 ? 1.25 : rate === 1.25 ? 0.75 : 1)}
+              onPress={() =>
+                setRate(rate === 1 ? 1.25 : rate === 1.25 ? 0.75 : 1)
+              }
             >
               <Text style={styles.pillText}>
                 {t(locale, `গতি ×${rate}`, `Speed ×${rate}`)}
@@ -483,6 +819,8 @@ const styles = StyleSheet.create({
   },
   pillButton: {
     minHeight: 40,
+    flexDirection: "row",
+    gap: 6,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
     borderRadius: radii.md,
@@ -499,6 +837,8 @@ const styles = StyleSheet.create({
   },
   primaryPill: {
     minHeight: 40,
+    flexDirection: "row",
+    gap: 6,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
     borderRadius: radii.md,
@@ -519,13 +859,35 @@ const styles = StyleSheet.create({
     color: colors.surface,
   },
   disabled: {
-    opacity: 0.5,
+    opacity: 0.65,
   },
   dictateWrap: {
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
     gap: spacing.sm,
+  },
+  compactBtn: {
+    minWidth: 44,
+    height: 44,
+    flexDirection: "row",
+    gap: 4,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: "#D8E9DE",
+    backgroundColor: colors.brandPale,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  compactBtnRecording: {
+    paddingHorizontal: 10,
+    backgroundColor: colors.danger,
+    borderColor: colors.danger,
+  },
+  compactTimerText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.surface,
   },
   settingsBox: {
     gap: spacing.sm,

@@ -8,6 +8,7 @@ import {
   parseVoiceCommand,
   banglaDigits,
   dictatedNumber,
+  inferVoiceFieldKind,
   voiceCommandExamples,
 } from "../src/bangla-voice.ts";
 
@@ -135,4 +136,41 @@ test("narrateCardForFarmer and getFarmerPageVoiceGuide produce clean farmer audi
   const loansGuide = getFarmerPageVoiceGuide("finance:loans");
   assert.match(loansGuide.bn, /কৃষি ঋণ/);
   assert.match(loansGuide.en, /loan/i);
+});
+
+test("inferVoiceFieldKind and upgraded dictatedNumber handle farm fields, fractions, thousands, and lakhs", () => {
+  assert.equal(
+    inferVoiceFieldKind("name", { label: "খামারের নাম · Farm name" }),
+    "farm_name",
+  );
+  assert.equal(
+    inferVoiceFieldKind("name", { label: "পশুর নাম · Animal name" }),
+    "animal_name",
+  );
+  assert.equal(inferVoiceFieldKind("district"), "district");
+  assert.equal(inferVoiceFieldKind("address"), "address");
+  assert.equal(inferVoiceFieldKind("shippingAddress"), "address");
+  assert.equal(inferVoiceFieldKind("breed"), "breed");
+  assert.equal(inferVoiceFieldKind("areaAcres", { numeric: true }), "numeric");
+  assert.equal(inferVoiceFieldKind("weightKg", { numeric: true }), "numeric");
+  assert.equal(
+    inferVoiceFieldKind("estimateMinor", { isCurrency: true }),
+    "currency_bdt",
+  );
+  assert.equal(inferVoiceFieldKind("observations"), "symptoms");
+  assert.equal(inferVoiceFieldKind("reason"), "symptoms");
+  assert.equal(inferVoiceFieldKind("title"), "text");
+
+  assert.equal(dictatedNumber("দেড় একর"), "1.5");
+  assert.equal(dictatedNumber("আড়াই একর"), "2.5");
+  assert.equal(dictatedNumber("সাড়ে তিন একর"), "3.5");
+  assert.equal(dictatedNumber("সাড়ে ৩"), "3.5");
+  assert.equal(dictatedNumber("তিনশো বিশ কেজি"), "320");
+  assert.equal(dictatedNumber("পঞ্চাশ হাজার টাকা"), "50000");
+  assert.equal(dictatedNumber("দুই লাখ টাকা"), "200000");
+  assert.equal(dictatedNumber("দেড় লাখ"), "150000");
+  assert.equal(dictatedNumber("এক লাখ পঞ্চাশ হাজার"), "150000");
+  assert.equal(dictatedNumber("সাড়ে ২ হাজার"), "2500");
+  assert.equal(dictatedNumber("৩ বা ৪"), undefined);
+  assert.equal(dictatedNumber("আমার ওজন ৩২০"), undefined);
 });

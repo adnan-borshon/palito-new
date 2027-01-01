@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -22,6 +22,10 @@ import { AppText, Badge, Button, Icon } from '@/components/ui';
 import { MobileApiError, mobileAuthedRequest } from '@/lib/mobile-session';
 import { colors, radii, spacing } from '@/theme';
 
+const DictationButton = lazy(() =>
+  import('./voice.native').then((m) => ({ default: m.DictationButton })),
+);
+
 interface UrgentSlot {
   id: string;
   vetName: string;
@@ -38,6 +42,7 @@ export function UrgentVisitModal({
   visible,
   locale,
   hasAdvisory = false,
+  voiceEnabled = false,
   onClose,
   onBooked,
   onBrowseVets,
@@ -46,6 +51,7 @@ export function UrgentVisitModal({
   visible: boolean;
   locale: UiLocale;
   hasAdvisory?: boolean;
+  voiceEnabled?: boolean;
   onClose: () => void;
   onBooked: () => void;
   onBrowseVets: () => void;
@@ -366,6 +372,19 @@ export function UrgentVisitModal({
                   {localizeText(careTime(selectedSlot.startsAt), locale)} ·{' '}
                   {t(locale, 'খামার ভিজিট · ৳০', 'Farm visit · BDT 0')}
                 </AppText>
+              )}
+              {voiceEnabled && !loading && (
+                <Suspense fallback={null}>
+                  <DictationButton
+                    label={t(locale, 'জরুরি লক্ষণ বলুন', 'Speak urgent symptoms')}
+                    numeric={false}
+                    fieldKind="symptoms"
+                    locale={locale}
+                    onText={(text) =>
+                      setReason((prev) => (prev ? `${prev} ${text}` : text))
+                    }
+                  />
+                </Suspense>
               )}
               <TextInput
                 accessibilityLabel={t(locale, 'জরুরি লক্ষণ', 'Urgent symptoms')}

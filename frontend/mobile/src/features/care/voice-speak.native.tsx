@@ -252,8 +252,8 @@ function playSingleAudioUrl(
   url: string,
   runId: number,
 ): Promise<boolean> {
-  const audio = getExpoAudio();
-  if (!audio?.createAudioPlayer) return Promise.resolve(false);
+  const createPlayer = getExpoAudio()?.createAudioPlayer;
+  if (!createPlayer) return Promise.resolve(false);
 
   return new Promise<boolean>((resolve) => {
     if (runId !== nativeSpeakSerial) {
@@ -272,7 +272,7 @@ function playSingleAudioUrl(
     };
 
     try {
-      const player = audio.createAudioPlayer(
+      const player = createPlayer(
         {
           uri: url,
           headers: {

@@ -7,6 +7,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { inferVoiceFieldKind } from "@palito/shared/bangla-voice";
 import {
   careMedicineFields,
   type CareField,
@@ -132,7 +133,12 @@ export function NativeWorkbenchForm({
             <Suspense fallback={null}>
               <DictationButton
                 label={displayLabel}
-                numeric={field.type === "number"}
+                numeric={field.type === "number" || isCurrency}
+                fieldKind={inferVoiceFieldKind(field.key, {
+                  label: field.label,
+                  numeric: field.type === "number",
+                  isCurrency,
+                })}
                 locale={locale}
                 onText={(value) =>
                   setValues((previous) => ({

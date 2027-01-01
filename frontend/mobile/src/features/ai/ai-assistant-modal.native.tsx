@@ -96,6 +96,7 @@ export function AiAssistantModal({
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const [draft, setDraft] = useState('');
+  const [voiceStatus, setVoiceStatus] = useState('');
   const [loadingThreads, setLoadingThreads] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -654,19 +655,16 @@ export function AiAssistantModal({
           </Text>
         )}
 
-        {/* Composer with Direct Photo Picker & Bangla Voice Dictation */}
-        {voiceEnabled && !sending && remainingToday > 0 && (
-          <Suspense fallback={null}>
-            <DictationButton
-              label={t(locale, 'কণ্ঠে প্রশ্ন বলুন', 'Speak your question')}
-              numeric={false}
-              locale={locale}
-              onText={(text) =>
-                setDraft((prev) => (prev ? `${prev} ${text}` : text))
-              }
-            />
-          </Suspense>
+        {!error && !!voiceStatus && (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{ fontSize: 12, color: colors.muted, paddingHorizontal: 4 }}
+          >
+            {voiceStatus}
+          </Text>
         )}
+
+        {/* Composer with Direct Photo Picker & Bangla Voice Dictation */}
         <View style={styles.composer}>
           {animals.length > 0 && (
             <Pressable
@@ -682,6 +680,21 @@ export function AiAssistantModal({
                 <Icon name="camera-outline" size={20} color={colors.brandDeep} />
               )}
             </Pressable>
+          )}
+          {voiceEnabled && !sending && remainingToday > 0 && (
+            <Suspense fallback={null}>
+              <DictationButton
+                compact
+                label={t(locale, 'কণ্ঠে প্রশ্ন বলুন', 'Speak your question')}
+                numeric={false}
+                fieldKind="ai_chat"
+                locale={locale}
+                onStatus={setVoiceStatus}
+                onText={(text) =>
+                  setDraft((prev) => (prev ? `${prev} ${text}` : text))
+                }
+              />
+            </Suspense>
           )}
           <TextInput
             accessibilityLabel={t(locale, 'প্রশ্ন লিখুন', 'Type your question')}

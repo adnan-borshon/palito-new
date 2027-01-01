@@ -5,14 +5,14 @@ import {
   stopNativeFarmerSpeech,
 } from '../voice-speak.native';
 
-const mockSetAudioMode = jest.fn(async () => {});
-const mockPlay = jest.fn();
-const mockPause = jest.fn();
-const mockRemove = jest.fn();
+const mockSetAudioMode = jest.fn<(...args: unknown[]) => Promise<void>>(async () => {});
+const mockPlay = jest.fn<() => void>();
+const mockPause = jest.fn<() => void>();
+const mockRemove = jest.fn<() => void>();
 let statusCallback:
   | ((status: { didJustFinish?: boolean; error?: string | null; playing?: boolean }) => void)
   | null = null;
-const mockCreateAudioPlayer = jest.fn(() => ({
+const mockCreateAudioPlayer = jest.fn<(...args: unknown[]) => unknown>(() => ({
   play: mockPlay,
   pause: mockPause,
   remove: mockRemove,
@@ -22,18 +22,18 @@ const mockCreateAudioPlayer = jest.fn(() => ({
   }),
 }));
 
-const mockSpeechStop = jest.fn(async () => {});
-const mockSpeechSpeak = jest.fn();
-const mockGetVoices = jest.fn(async () => []);
+const mockSpeechStop = jest.fn<() => Promise<void>>(async () => {});
+const mockSpeechSpeak = jest.fn<(chunk: string, opts?: { onDone?: () => void }) => void>();
+const mockGetVoices = jest.fn<() => Promise<unknown[]>>(async () => []);
 
 jest.mock('expo-audio', () => ({
-  setAudioModeAsync: (...args: unknown[]) => mockSetAudioMode(...(args as [])),
-  createAudioPlayer: (...args: unknown[]) => mockCreateAudioPlayer(...(args as [])),
+  setAudioModeAsync: (...args: unknown[]) => mockSetAudioMode(...args),
+  createAudioPlayer: (...args: unknown[]) => mockCreateAudioPlayer(...args),
 }));
 
 jest.mock('expo-speech', () => ({
   stop: () => mockSpeechStop(),
-  speak: (...args: unknown[]) => mockSpeechSpeak(...args),
+  speak: (chunk: string, opts?: { onDone?: () => void }) => mockSpeechSpeak(chunk, opts),
   getAvailableVoicesAsync: () => mockGetVoices(),
 }));
 
@@ -82,7 +82,7 @@ test('speakNativeFarmerText falls back cleanly to device expo-speech when networ
   mockPlay.mockImplementation(() => {
     statusCallback?.({ error: 'Network unavailable' });
   });
-  mockSpeechSpeak.mockImplementation((_chunk: unknown, opts?: { onDone?: () => void }) => {
+  mockSpeechSpeak.mockImplementation((_chunk, opts) => {
     opts?.onDone?.();
   });
 

@@ -31,6 +31,8 @@ import { ExtensionsService } from './extensions/extensions.service.js';
 import { ExtensionsController } from './extensions/extensions.controller.js';
 import { AiChatService } from './extensions/ai-chat.service.js';
 import { AiChatController } from './extensions/ai-chat.controller.js';
+import { VoiceTranscribeService } from './extensions/voice-transcribe.service.js';
+import { VoiceTranscribeController } from './extensions/voice-transcribe.controller.js';
 
 @Module({})
 export class AppModule {
@@ -51,6 +53,7 @@ export class AppModule {
         FinanceController,
         ExtensionsController,
         AiChatController,
+        VoiceTranscribeController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },
@@ -70,6 +73,7 @@ export class AppModule {
         FinanceService,
         ExtensionsService,
         AiChatService,
+        VoiceTranscribeService,
         {
           provide: IDENTITY_VERIFIER,
           useClass:

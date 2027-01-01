@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { inferVoiceFieldKind } from '@palito/shared/bangla-voice';
 import {
   careMedicineFields,
   type CareField,
@@ -162,7 +163,12 @@ export function WorkbenchForm({
                 ) && (
                   <Dictate
                     label={displayLabel}
-                    numeric={field.type === 'number'}
+                    numeric={field.type === 'number' || isCurrency}
+                    fieldKind={inferVoiceFieldKind(field.key, {
+                      label: field.label,
+                      numeric: field.type === 'number',
+                      isCurrency,
+                    })}
                     locale={locale}
                     onValue={(value) =>
                       setValues((previous) => ({

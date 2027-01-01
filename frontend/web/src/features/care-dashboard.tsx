@@ -1322,6 +1322,7 @@ export function CareDashboard({
           open={urgentModalOpen}
           locale={locale}
           hasAdvisory={!!activeProfile?.features?.vetAdvisory}
+          voiceEnabled={!!activeProfile?.features?.voice}
           onClose={() => setUrgentModalOpen(false)}
           onBooked={() => {
             setUrgentModalOpen(false);

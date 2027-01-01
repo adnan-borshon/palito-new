@@ -233,56 +233,274 @@ export function narrateEnglish(view: SpokenView) {
     .replaceAll("৳", "BDT ");
 }
 
-const spokenNumberWords: Record<string, string> = {
-  "শূন্য": "0",
-  zero: "0",
-  "এক": "1",
-  one: "1",
-  "দুই": "2",
-  two: "2",
-  "তিন": "3",
-  three: "3",
-  "চার": "4",
-  four: "4",
-  "পাঁচ": "5",
-  five: "5",
-  "ছয়": "6",
-  "ছয়": "6",
-  six: "6",
-  "সাত": "7",
-  seven: "7",
-  "আট": "8",
-  eight: "8",
-  "নয়": "9",
-  "নয়": "9",
-  nine: "9",
-  "দশ": "10",
-  ten: "10",
-  "বিশ": "20",
-  twenty: "20",
-  "পঞ্চাশ": "50",
-  fifty: "50",
-  "একশ": "100",
-  "শত": "100",
-  hundred: "100",
-  "এক হাজার": "1000",
-  "হাজার": "1000",
-  thousand: "1000",
+export const VOICE_FIELD_KINDS = [
+  "text",
+  "farm_name",
+  "district",
+  "address",
+  "breed",
+  "animal_name",
+  "numeric",
+  "currency_bdt",
+  "symptoms",
+  "ai_chat",
+] as const;
+
+export type VoiceFieldKind = (typeof VOICE_FIELD_KINDS)[number];
+
+export function inferVoiceFieldKind(
+  fieldKey: string,
+  opts?: { label?: string; numeric?: boolean; isCurrency?: boolean },
+): VoiceFieldKind {
+  const key = fieldKey.trim().toLowerCase();
+  const label = (opts?.label ?? "").toLowerCase();
+
+  if (
+    opts?.isCurrency ||
+    key === "amount" ||
+    key === "contribution" ||
+    key === "requested" ||
+    key.endsWith("minor")
+  ) {
+    return "currency_bdt";
+  }
+  if (
+    opts?.numeric ||
+    key === "areaacres" ||
+    key === "weightkg" ||
+    key === "months" ||
+    key === "quantity" ||
+    key === "gracedays"
+  ) {
+    return "numeric";
+  }
+  if (key === "district") return "district";
+  if (key === "address" || key === "shippingaddress") return "address";
+  if (key === "breed") return "breed";
+  if (key === "name") {
+    if (/(খামার|farm)/i.test(label)) return "farm_name";
+    if (/(পশু|গরু|বাছুর|animal|calf)/i.test(label)) return "animal_name";
+    return "text";
+  }
+  if (
+    key === "observations" ||
+    key === "prompttext" ||
+    key === "reason" ||
+    key === "description" ||
+    key === "diagnosis" ||
+    key === "advice" ||
+    key === "message" ||
+    key === "note" ||
+    key === "notes" ||
+    key === "purpose" ||
+    key === "clinicalopinion"
+  ) {
+    return "symptoms";
+  }
+  return "text";
+}
+
+const spokenNumberWords: Record<string, number> = {
+  "শূন্য": 0,
+  "শুন্য": 0,
+  zero: 0,
+  "এক": 1,
+  one: 1,
+  "দুই": 2,
+  "দু": 2,
+  two: 2,
+  "তিন": 3,
+  three: 3,
+  "চার": 4,
+  four: 4,
+  "পাঁচ": 5,
+  five: 5,
+  "ছয়": 6,
+  "ছয়": 6,
+  six: 6,
+  "সাত": 7,
+  seven: 7,
+  "আট": 8,
+  eight: 8,
+  "নয়": 9,
+  "নয়": 9,
+  nine: 9,
+  "দশ": 10,
+  ten: 10,
+  "এগারো": 11,
+  "এগার": 11,
+  eleven: 11,
+  "বারো": 12,
+  "বার": 12,
+  twelve: 12,
+  "তেরো": 13,
+  "তের": 13,
+  thirteen: 13,
+  "চৌদ্দ": 14,
+  fourteen: 14,
+  "পনেরো": 15,
+  "পনের": 15,
+  fifteen: 15,
+  "ষোলো": 16,
+  "ষোল": 16,
+  sixteen: 16,
+  "সতেরো": 17,
+  "সতের": 17,
+  seventeen: 17,
+  "আঠারো": 18,
+  "আঠার": 18,
+  eighteen: 18,
+  "উনিশ": 19,
+  nineteen: 19,
+  "বিশ": 20,
+  "কুড়ি": 20,
+  twenty: 20,
+  "পঁচিশ": 25,
+  "ত্রিশ": 30,
+  thirty: 30,
+  "পঁয়ত্রিশ": 35,
+  "চল্লিশ": 40,
+  forty: 40,
+  "পঁয়তাল্লিশ": 45,
+  "পঞ্চাশ": 50,
+  fifty: 50,
+  "ষাট": 60,
+  sixty: 60,
+  "সত্তর": 70,
+  seventy: 70,
+  "পঁচাত্তর": 75,
+  "আশি": 80,
+  eighty: 80,
+  "নব্বই": 90,
+  ninety: 90,
+  "আধা": 0.5,
+  "অর্ধেক": 0.5,
+  "হাফ": 0.5,
+  half: 0.5,
+  "দেড়": 1.5,
+  "দেড়": 1.5,
+  "আড়াই": 2.5,
+  "আড়াই": 2.5,
+  "একশ": 100,
+  "একশো": 100,
+  "দুইশ": 200,
+  "দুইশো": 200,
+  "দুশ": 200,
+  "দুশো": 200,
+  "তিনশ": 300,
+  "তিনশো": 300,
+  "চারশ": 400,
+  "চারশো": 400,
+  "পাঁচশ": 500,
+  "পাঁচশো": 500,
+  "ছয়শ": 600,
+  "ছয়শো": 600,
+  "সাতশ": 700,
+  "সাতশো": 700,
+  "আটশ": 800,
+  "আটশো": 800,
+  "নয়শ": 900,
+  "নয়শো": 900,
 };
 
-export function dictatedNumber(text: string) {
-  const cleaned = text
-    .normalize("NFC")
-    .trim()
+const spokenMultipliers: Record<string, number> = {
+  "শ": 100,
+  "শো": 100,
+  "শত": 100,
+  hundred: 100,
+  "হাজার": 1000,
+  thousand: 1000,
+  "লাখ": 100_000,
+  "লক্ষ": 100_000,
+  lakh: 100_000,
+  lakhs: 100_000,
+  lac: 100_000,
+  "কোটি": 10_000_000,
+  crore: 10_000_000,
+};
+
+function formatCleanNumeric(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return "";
+  const rounded = Math.round(value * 1000) / 1000;
+  return String(rounded);
+}
+
+export function dictatedNumber(text: string): string | undefined {
+  const normalized = text.normalize("NFC").trim();
+  if (!normalized) return undefined;
+  // Reject ambiguous choices or ranges like "৩ বা ৪" or "3 or 4"
+  if (/(^|\s)(বা|অথবা|থেকে|or|to)(\s|$)/i.test(normalized)) {
+    return undefined;
+  }
+
+  const cleaned = normalized
     .replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)))
     .replace(/,/g, "")
-    .replace(/৳/g, "")
-    .replace(/\b(kg|kgs|bdt|taka|days?|months?|acres?|liters?|litres?)\b/gi, "")
-    .replace(/(কেজি|টাকা|দিন|মাস|একর|লিটার)/g, "")
+    .replace(/[৳।?!]/g, " ")
+    .replace(
+      /\b(kg|kgs|bdt|taka|days?|months?|acres?|liters?|litres?|only|approx|about)\b/gi,
+      " ",
+    )
+    .replace(/(কেজি|কিলো|টাকা|দিন|মাস|একর|শতাংশ|লিটার|মাত্র|প্রায়|আনুমানিক)/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
+
+  if (!cleaned) return undefined;
   if (/^\d+(\.\d+)?$/.test(cleaned)) return cleaned;
-  const word = spokenNumberWords[cleaned.toLowerCase()];
-  return word;
+
+  const tokens = cleaned.toLowerCase().split(" ").filter(Boolean);
+  let total = 0;
+  let current = 0;
+  let sawValue = false;
+
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (token === "সাড়ে" || token === "সাড়ে") {
+      const next = tokens[i + 1];
+      if (!next) return undefined;
+      const base = /^\d+(\.\d+)?$/.test(next)
+        ? Number(next)
+        : spokenNumberWords[next];
+      if (base === undefined) return undefined;
+      current += base + 0.5;
+      sawValue = true;
+      i++;
+      continue;
+    }
+
+    if (/^\d+(\.\d+)?$/.test(token)) {
+      current += Number(token);
+      sawValue = true;
+      continue;
+    }
+
+    const mult = spokenMultipliers[token];
+    if (mult !== undefined) {
+      const factor = current === 0 ? 1 : current;
+      if (mult === 100) {
+        current = factor * mult;
+      } else {
+        total += factor * mult;
+        current = 0;
+      }
+      sawValue = true;
+      continue;
+    }
+
+    const word = spokenNumberWords[token];
+    if (word !== undefined) {
+      current += word;
+      sawValue = true;
+      continue;
+    }
+
+    // Unknown token inside number phrase — bail out safely rather than guessing
+    return undefined;
+  }
+
+  if (!sawValue) return undefined;
+  const formatted = formatCleanNumeric(total + current);
+  return formatted || undefined;
 }
 
 export type FarmerVoicePageKey =

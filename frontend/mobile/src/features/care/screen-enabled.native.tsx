@@ -1341,6 +1341,7 @@ export default function CareScreen({
         visible={urgentModalOpen}
         locale={locale}
         hasAdvisory={!!activeProfile?.features?.vetAdvisory}
+        voiceEnabled={!!activeProfile?.features?.voice}
         onClose={() => setUrgentModalOpen(false)}
         onBooked={() => void workspace.act(() => workspace.home("visits"))}
         onBrowseVets={() =>

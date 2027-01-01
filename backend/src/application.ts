@@ -62,7 +62,32 @@ export function configureApplication(app: INestApplication, config: AppConfig, l
     skip:(request:Request)=>!['/api/v1/recovery-requests','/api/v1/onboarding','/api/v1/onboarding/activate','/api/v1/sessions','/api/v1/staff/invitations/accept'].includes(request.path),
     handler:(request:Request,response:Response)=>sendError(response,429,(request as CorrelatedRequest).requestId),
   }));
+  app.use(rateLimit({
+    windowMs: 60000, limit: config.NODE_ENV === 'test' ? 1000 : 30,
+    standardHeaders: 'draft-8', legacyHeaders: false,
+    skip: (request: Request) => !(request.method === 'POST' && request.path === '/api/v1/ai/transcribe'),
+    handler: (request: Request, response: Response) => sendError(response, 429, (request as CorrelatedRequest).requestId),
+  }));
   app.use('/api/v1/files/:id/content',express.raw({type:['image/png','image/jpeg'],limit:1048576}));
+  app.use(
+    '/api/v1/ai/transcribe',
+    express.raw({
+      type: [
+        'audio/webm',
+        'audio/mp4',
+        'audio/m4a',
+        'audio/x-m4a',
+        'audio/mpeg',
+        'audio/mp3',
+        'audio/ogg',
+        'audio/wav',
+        'audio/x-wav',
+        'audio/wave',
+        'audio/aac',
+      ],
+      limit: 2097152,
+    }),
+  );
   app.use(express.json({ limit: config.BODY_LIMIT_BYTES, strict: true }));
   app.useGlobalPipes(new ValidationPipe({
     whitelist: true, forbidNonWhitelisted: true, forbidUnknownValues: true,

@@ -95,6 +95,7 @@ function AiAssistantDrawerInner({
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const [draft, setDraft] = useState('');
+  const [voiceStatus, setVoiceStatus] = useState('');
   const [loadingThreads, setLoadingThreads] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -726,6 +727,16 @@ function AiAssistantDrawerInner({
           </div>
         )}
 
+        {!error && voiceStatus && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="text-xs font-medium text-[#475569] px-1"
+          >
+            {voiceStatus}
+          </div>
+        )}
+
         {/* Effortless Composer Bar: Photo + Mic + Input + Send */}
         <form
           onSubmit={(e) => {
@@ -760,8 +771,10 @@ function AiAssistantDrawerInner({
             <Dictate
               compact
               numeric={false}
+              fieldKind="ai_chat"
               locale={locale}
               label={t(locale, 'কণ্ঠে প্রশ্ন বলুন', 'Speak your question')}
+              onStatus={setVoiceStatus}
               onValue={(text) =>
                 setDraft((prev) => (prev ? `${prev} ${text}` : text))
               }

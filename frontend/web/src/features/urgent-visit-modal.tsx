@@ -10,6 +10,7 @@ import {
 } from '@palito/shared/i18n';
 import { csrf } from '@/lib/csrf';
 import { Badge, Button, ModalDialog, WebIcon } from '@/components/ui';
+import { Dictate } from './bangla-voice';
 
 type UrgentSlot = CareSlot & { vetName: string; district: string };
 
@@ -22,6 +23,7 @@ export function UrgentVisitModal(props: {
   open: boolean;
   locale: UiLocale;
   hasAdvisory: boolean;
+  voiceEnabled?: boolean;
   onClose: () => void;
   onBooked: () => void;
   onFindRegularVet: () => void;
@@ -34,6 +36,7 @@ export function UrgentVisitModal(props: {
 function UrgentVisitModalInner({
   locale,
   hasAdvisory,
+  voiceEnabled = false,
   onClose,
   onBooked,
   onFindRegularVet,
@@ -42,6 +45,7 @@ function UrgentVisitModalInner({
   open: boolean;
   locale: UiLocale;
   hasAdvisory: boolean;
+  voiceEnabled?: boolean;
   onClose: () => void;
   onBooked: () => void;
   onFindRegularVet: () => void;
@@ -455,9 +459,25 @@ function UrgentVisitModalInner({
               </div>
             </div>
 
-            <label className="block space-y-1.5 text-sm font-semibold text-[#1F2937]">
-              <span>{t(locale, 'জরুরি লক্ষণ বা কারণ লিখুন', 'Describe urgent symptoms / reason')}</span>
+            <div className="space-y-1.5 text-sm font-semibold text-[#1F2937]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="urgent-symptoms-reason">
+                  {t(locale, 'জরুরি লক্ষণ বা কারণ লিখুন', 'Describe urgent symptoms / reason')}
+                </label>
+                {voiceEnabled && !submitting && (
+                  <Dictate
+                    label={t(locale, 'জরুরি লক্ষণ', 'Urgent symptoms')}
+                    numeric={false}
+                    fieldKind="symptoms"
+                    locale={locale}
+                    onValue={(text) =>
+                      setReason((prev) => (prev ? `${prev} ${text}` : text))
+                    }
+                  />
+                )}
+              </div>
               <textarea
+                id="urgent-symptoms-reason"
                 required
                 disabled={submitting}
                 rows={3}
@@ -471,7 +491,7 @@ function UrgentVisitModalInner({
                 )}
                 className="block w-full rounded-[10px] border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#1F2937] focus:border-[#15803D]"
               />
-            </label>
+            </div>
 
             <label className="flex min-h-11 items-start gap-3 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs sm:text-sm font-medium text-[#1F2937] cursor-pointer">
               <input
