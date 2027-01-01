@@ -385,14 +385,177 @@ export class CareService {
   }
   async farms(p: AccountPrincipal, q: PageDto) {
     const paging = pageInput(q);
+    const rows = await this.db.prisma.farm.findMany({
+      where: { ownerId: p.userId, ...paging.where },
+      include: {
+        photo: { select: { sha256: true } },
+        _count: { select: { animals: { where: { status: "ACTIVE" } } } },
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: paging.limit + 1,
+    });
     return page(
-      await this.db.prisma.farm.findMany({
-        where: { ownerId: p.userId, ...paging.where },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        take: paging.limit + 1,
-      }),
+      rows.map(({ photo, _count, ...farm }) => ({
+        ...farm,
+        hasPhoto: !!photo,
+        photoVersion: photo ? photo.sha256.slice(0, 12) : null,
+        activeAnimalCount: _count.animals,
+      })),
       paging.limit,
     );
+  }
+  async farmDetail(p: AccountPrincipal, id: string) {
+    const farm = await this.db.prisma.farm.findFirst({
+      where: { id, ownerId: p.userId },
+      include: {
+        photo: { select: { sha256: true, updatedAt: true } },
+        animals: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+      },
+    });
+    if (!farm) throw new NotFoundException();
+    const { photo, animals, ...farmRow } = farm;
+    const activeAnimals = animals.filter((a) => a.status === "ACTIVE");
+    const speciesBreakdown: Record<string, number> = {};
+    let totalEstimateMinor = 0n;
+    for (const animal of activeAnimals) {
+      speciesBreakdown[animal.species] =
+        (speciesBreakdown[animal.species] ?? 0) + 1;
+      totalEstimateMinor += animal.estimateMinor;
+    }
+    const openVisitCount =
+      animals.length > 0
+        ? await this.db.prisma.appointment.count({
+            where: {
+              farmerId: p.userId,
+              animalId: { in: animals.map((a) => a.id) },
+              status: { in: [...active] },
+            },
+          })
+        : 0;
+    return json({
+      farm: {
+        ...farmRow,
+        hasPhoto: !!photo,
+        photoVersion: photo ? photo.sha256.slice(0, 12) : null,
+        activeAnimalCount: activeAnimals.length,
+      },
+      animals,
+      summary: {
+        totalAnimalCount: animals.length,
+        activeAnimalCount: activeAnimals.length,
+        archivedAnimalCount: animals.length - activeAnimals.length,
+        speciesBreakdown,
+        totalEstimateMinor: totalEstimateMinor.toString(),
+        openVisitCount,
+      },
+    });
+  }
+  async uploadFarmPhoto(
+    p: AccountPrincipal,
+    id: string,
+    rawContentType: string,
+    bytes: Buffer,
+  ) {
+    const baseType = rawContentType.split(";")[0]?.trim().toLowerCase() ?? "";
+    if (!["image/png", "image/jpeg", "image/webp"].includes(baseType)) {
+      throw new BadRequestException("Use a PNG, JPEG, or WebP image.");
+    }
+    if (!Buffer.isBuffer(bytes) || bytes.length < 64 || bytes.length > 4194304) {
+      throw new BadRequestException("Choose an image up to 4 MB.");
+    }
+    const farm = await this.db.prisma.farm.findFirst({
+      where: { id, ownerId: p.userId },
+      select: { id: true },
+    });
+    if (!farm) throw new NotFoundException();
+
+    let clean: Buffer;
+    try {
+      const image = sharp(bytes, {
+        limitInputPixels: 20000000,
+        failOn: "error",
+      });
+      const info = await image.metadata();
+      if (!["png", "jpeg", "webp"].includes(info.format ?? "")) {
+        throw new Error("Unsupported image format");
+      }
+      clean = await image
+        .rotate()
+        .resize({
+          width: 1600,
+          height: 1600,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .jpeg({ quality: 82 })
+        .toBuffer();
+      if (!clean.length || clean.length > 4194304) {
+        throw new Error("Processed image too large");
+      }
+    } catch {
+      throw new BadRequestException("Provide a valid PNG, JPEG, or WebP image.");
+    }
+
+    const hash = createHash("sha256").update(clean).digest("hex");
+    await this.db.prisma.$transaction(async (tx) => {
+      const owned = await tx.farm.findFirst({
+        where: { id, ownerId: p.userId },
+        select: { id: true },
+      });
+      if (!owned) throw new NotFoundException();
+      await tx.farmPhoto.upsert({
+        where: { farmId: id },
+        create: {
+          farmId: id,
+          ownerId: p.userId,
+          contentType: "image/jpeg",
+          sha256: hash,
+          bytes: new Uint8Array(clean),
+        },
+        update: {
+          contentType: "image/jpeg",
+          sha256: hash,
+          bytes: new Uint8Array(clean),
+          updatedAt: new Date(),
+        },
+      });
+      await tx.farm.update({
+        where: { id },
+        data: { version: { increment: 1 } },
+      });
+    });
+
+    return {
+      farmId: id,
+      hasPhoto: true,
+      photoVersion: hash.slice(0, 12),
+      sha256: hash,
+    };
+  }
+  async downloadFarmPhoto(p: AccountPrincipal, id: string) {
+    const photo = await this.db.prisma.farmPhoto.findFirst({
+      where: { farmId: id, ownerId: p.userId },
+      select: { bytes: true, contentType: true, sha256: true },
+    });
+    if (!photo) throw new NotFoundException();
+    return photo;
+  }
+  async deleteFarmPhoto(p: AccountPrincipal, id: string) {
+    await this.db.prisma.$transaction(async (tx) => {
+      const owned = await tx.farm.findFirst({
+        where: { id, ownerId: p.userId },
+        select: { id: true },
+      });
+      if (!owned) throw new NotFoundException();
+      await tx.farmPhoto.deleteMany({
+        where: { farmId: id, ownerId: p.userId },
+      });
+      await tx.farm.update({
+        where: { id },
+        data: { version: { increment: 1 } },
+      });
+    });
+    return { farmId: id, hasPhoto: false, photoVersion: null };
   }
   createFarm(p: AccountPrincipal, key: string | undefined, d: FarmDto) {
     if (Number(d.areaAcres) <= 0) throw new BadRequestException();

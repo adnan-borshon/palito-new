@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Post,
   Put,
@@ -103,6 +104,12 @@ export class CareController {
   @Get("farms") farms(@Req() r: AuthRequest, @Query() q: PageDto) {
     return this.care.farms(r.principal, q);
   }
+  @Get("farms/:id") farmDetail(
+    @Req() r: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return this.care.farmDetail(r.principal, id);
+  }
   @Post("farms") farm(
     @Req() r: AuthRequest,
     @Headers("idempotency-key") k: string | undefined,
@@ -118,6 +125,35 @@ export class CareController {
     @Body() d: FarmDto,
   ) {
     return this.care.editFarm(r.principal, id, k, revision(v), d);
+  }
+  @Put("farms/:id/photo") uploadFarmPhoto(
+    @Req() r: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Headers("content-type") type: string | undefined,
+  ) {
+    const body = r.body as unknown;
+    if (!Buffer.isBuffer(body) || Array.isArray(body)) {
+      throw new BadRequestException("Provide a PNG, JPEG, or WebP farm photo.");
+    }
+    return this.care.uploadFarmPhoto(r.principal, id, type ?? "", body);
+  }
+  @Get("farms/:id/photo") async downloadFarmPhoto(
+    @Req() r: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Res() response: Response,
+  ) {
+    const photo = await this.care.downloadFarmPhoto(r.principal, id);
+    response.setHeader("Content-Type", photo.contentType);
+    response.setHeader("Cache-Control", "private, max-age=300");
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader("ETag", `"${photo.sha256}"`);
+    response.send(Buffer.from(photo.bytes));
+  }
+  @Delete("farms/:id/photo") deleteFarmPhoto(
+    @Req() r: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return this.care.deleteFarmPhoto(r.principal, id);
   }
   @Get("animals") animals(@Req() r: AuthRequest, @Query() q: PageDto) {
     return this.care.animals(r.principal, q);

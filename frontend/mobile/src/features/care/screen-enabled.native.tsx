@@ -83,7 +83,7 @@ function tryNativeFirebaseAuth(): NativeFirebaseAuthModule | null {
 
 const secondaryCareToolPattern =
   /(Notification prefs|Notifications|Set area|Sensor alerts)/i;
-const backActionPattern = /^(Back|ফিরে যান|ফিরুন)/i;
+const backActionPattern = /^(Back|ফিরে যান|ফিরুন|সব খামার)/i;
 
 type VetActiveTab = "home" | "visits" | "schedule" | "alerts" | "prescriptions";
 
@@ -396,6 +396,99 @@ export default function CareScreen({
     void image(evidence).catch(() =>
       workspace.act(async () => {
         throw new Error("Choose a PNG or JPEG image up to 1 MiB.");
+      }),
+    );
+  }
+
+  async function pickFarmPhoto(source: "library" | "camera") {
+    const farmId = view.uploadFarmId;
+    const uid =
+      view.profile?.userId ??
+      tryNativeFirebaseAuth()?.getAuth()?.currentUser?.uid;
+    if (!farmId || !uid) return;
+    if (source === "camera") {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        throw new Error(
+          t(
+            locale,
+            "ক্যামেরা ব্যবহারের অনুমতি প্রয়োজন।",
+            "Camera permission is required to take a farm photo.",
+          ),
+        );
+      }
+    }
+    picking.current = true;
+    const selected = await (
+      source === "camera"
+        ? ImagePicker.launchCameraAsync({
+            mediaTypes: ["images"],
+            quality: 0.75,
+            exif: false,
+            allowsMultipleSelection: false,
+          })
+        : ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ["images"],
+            quality: 0.75,
+            exif: false,
+            allowsMultipleSelection: false,
+          })
+    ).finally(() => {
+      picking.current = false;
+    });
+    const currentUid = () =>
+      workspace.view.profile?.userId ??
+      tryNativeFirebaseAuth()?.getAuth()?.currentUser?.uid;
+    if (selected.canceled) {
+      if (currentUid() === uid)
+        await workspace.act(() => workspace.farmDetail(farmId));
+      return;
+    }
+    const asset = selected.assets[0];
+    if (!asset || currentUid() !== uid) return;
+    const file = new File(asset.uri);
+    if (file.size > 4194304) {
+      throw new Error(
+        t(
+          locale,
+          "সর্বোচ্চ ৪ এমবি ছবি নির্বাচন করুন।",
+          "Choose an image up to 4 MB.",
+        ),
+      );
+    }
+    const bytes = await file.bytes();
+    const mime =
+      asset.mimeType &&
+      ["image/png", "image/jpeg", "image/webp"].includes(asset.mimeType)
+        ? asset.mimeType
+        : file.type &&
+            ["image/png", "image/jpeg", "image/webp"].includes(file.type)
+          ? file.type
+          : "image/jpeg";
+    await workspace.act(async () => {
+      await workspace.uploadFarmPhoto(
+        farmId,
+        bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength,
+        ) as ArrayBuffer,
+        mime,
+      );
+    });
+  }
+
+  function selectFarmPhoto(source: "library" | "camera") {
+    void pickFarmPhoto(source).catch((err) =>
+      workspace.act(async () => {
+        throw err instanceof Error
+          ? err
+          : new Error(
+              t(
+                locale,
+                "সর্বোচ্চ ৪ এমবি PNG, JPEG বা WebP ছবি নির্বাচন করুন।",
+                "Choose a PNG, JPEG, or WebP image up to 4 MB.",
+              ),
+            );
       }),
     );
   }
@@ -1193,6 +1286,89 @@ export default function CareScreen({
               onDismiss={() => workspace.dismiss()}
             />
           </View>
+        )}
+        {view.uploadFarmId && !view.form && (
+          <Card style={{ gap: 12 }}>
+            {view.farmPhoto ? (
+              <Image
+                accessibilityLabel={t(locale, "খামারের ছবি", "Farm photo")}
+                source={{ uri: view.farmPhoto }}
+                style={{
+                  height: 210,
+                  width: "100%",
+                  borderRadius: radii.md,
+                  backgroundColor: colors.background,
+                }}
+                resizeMode="cover"
+              />
+            ) : (
+              <View
+                style={{
+                  paddingVertical: 20,
+                  paddingHorizontal: 14,
+                  borderRadius: radii.md,
+                  borderWidth: 1,
+                  borderStyle: "dashed",
+                  borderColor: "#CCE0DB",
+                  backgroundColor: colors.brandPale,
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <AppText variant="label" color={colors.brandDeep}>
+                  {t(
+                    locale,
+                    "খামারের কোনো ছবি এখনো যোগ করা হয়নি",
+                    "No farm photo added yet",
+                  )}
+                </AppText>
+                <AppText
+                  variant="caption"
+                  color={colors.muted}
+                  style={{ textAlign: "center" }}
+                >
+                  {t(
+                    locale,
+                    "গ্যালারি থেকে ছবি দিন অথবা ক্যামেরায় ছবি তুলুন (সর্বোচ্চ ৪ এমবি)।",
+                    "Pick a photo from your gallery or take one with the camera (up to 4 MB).",
+                  )}
+                </AppText>
+              </View>
+            )}
+            <View style={{ gap: 8 }}>
+              <UiButton
+                variant="primary"
+                icon="add-circle-outline"
+                title={
+                  view.farmHasPhoto
+                    ? t(locale, "গ্যালারি থেকে ছবি পরিবর্তন করুন", "Change photo from gallery")
+                    : t(locale, "গ্যালারি থেকে খামারের ছবি দিন", "Upload farm photo")
+                }
+                disabled={view.busy || !!view.paused}
+                onPress={() => selectFarmPhoto("library")}
+              />
+              <UiButton
+                variant="secondary"
+                icon="camera-outline"
+                title={t(locale, "ক্যামেরায় খামারের ছবি তুলুন", "Take farm photo")}
+                disabled={view.busy || !!view.paused}
+                onPress={() => selectFarmPhoto("camera")}
+              />
+              {view.farmHasPhoto && (
+                <UiButton
+                  variant="secondary"
+                  icon="close-outline"
+                  title={t(locale, "খামারের ছবি সরান", "Remove farm photo")}
+                  disabled={view.busy || !!view.paused}
+                  onPress={() => {
+                    const farmId = view.uploadFarmId;
+                    if (farmId)
+                      void workspace.act(() => workspace.deleteFarmPhoto(farmId));
+                  }}
+                />
+              )}
+            </View>
+          </Card>
         )}
         {view.uploadAnimalId && !view.form && (
           <Card>

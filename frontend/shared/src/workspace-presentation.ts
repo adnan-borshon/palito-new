@@ -180,13 +180,17 @@ export interface CardPresentation {
 }
 
 export function classifyCardPresentation(
-  card: Pick<CareCard, "id" | "title" | "lines" | "urgent" | "privateLines">,
+  card: Pick<
+    CareCard,
+    "id" | "title" | "lines" | "urgent" | "privateLines" | "group"
+  >,
   locale?: UiLocale,
 ): CardPresentation {
   const safeText = card.privateLines
     ? `${card.id} ${card.title}`
     : `${card.id} ${card.title} ${card.lines.join(" ")}`;
   const lower = safeText.toLowerCase();
+  const groupLower = (card.group ?? "").toLowerCase();
 
   let statusBadge: { label: string; tone: PresentationTone } | null = null;
   if (card.urgent) {
@@ -253,9 +257,14 @@ export function classifyCardPresentation(
     icon = "users";
   } else if (/audit|report|export|অডিট|প্রতিবেদন/.test(lower)) {
     icon = "bar-chart-3";
-  } else if (/farm|খামার/.test(lower) && !/animal|calf|cattle|goat|পশু|বাছুর/.test(lower)) {
+  } else if (
+    (/আমার খামার|\bfarms\b|farm overview|খামারের তথ্য/.test(groupLower) ||
+      /farm|খামার/.test(lower)) &&
+    !/animal|calf|cattle|goat|buffalo|sheep|পশু|বাছুর/.test(groupLower) &&
+    !/animal|calf|cattle|goat|পশু|বাছুর/.test(lower.replace(/সক্রিয় পশু: \d+|active animals: \d+/g, ""))
+  ) {
     icon = "layout-dashboard";
-  } else if (/animal|calf|cattle|goat|buffalo|sheep|passport|পশু|বাছুর/.test(lower)) {
+  } else if (/animal|calf|cattle|goat|buffalo|sheep|passport|পশু|বাছুর/.test(`${groupLower} ${lower}`)) {
     icon = "paw";
   }
 
@@ -407,6 +416,7 @@ export function classifyActionPresentation(
 
   let icon: PresentationIcon = "file-check";
   if (/add |register |new |create |reserve /.test(lower)) icon = "plus";
+  else if (/view farm|খামার দেখুন/.test(lower)) icon = "layout-dashboard";
   else if (/urgent|emergency|alert|warning|জরুরি/.test(lower)) icon = "alert";
   else if (/vet|visit|book|consult|advisory|ভিজিট|চিকিৎসক/.test(lower)) icon = "stethoscope";
   else if (/video/.test(lower)) icon = "phone";

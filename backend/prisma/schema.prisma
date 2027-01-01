@@ -159,6 +159,7 @@ model User {
   vetCredential VetCredential? @relation("VetUser")
   credentialReviews VetCredential[] @relation("CredentialReviewer")
   farms Farm[]
+  farmPhotos FarmPhoto[]
   farmMemberships FarmMembership[]
   appointments Appointment[]
   observations HealthRecord[] @relation("RecordAuthor")
@@ -242,12 +243,26 @@ model Farm {
   areaAcres Decimal @map("area_acres") @db.Decimal(12, 3)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  photo FarmPhoto?
   members FarmMembership[]
   animals Animal[]
   appointments Appointment[]
   @@unique([id, ownerId])
   @@index([ownerId, createdAt, id])
   @@map("farms")
+  @@schema("palito")
+}
+
+model FarmPhoto {
+  farmId String @id @map("farm_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  contentType String @map("content_type") @db.VarChar(20)
+  sha256 String @db.Char(64)
+  bytes Bytes @db.ByteA
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  @@map("farm_photos")
   @@schema("palito")
 }
 

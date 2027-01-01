@@ -88,6 +88,10 @@ export interface CareFarm {
   address: string;
   areaAcres: string;
   version: number;
+  createdAt?: string;
+  hasPhoto?: boolean;
+  photoVersion?: string | null;
+  activeAnimalCount?: number;
 }
 export interface CareAnimal {
   id: string;
@@ -262,6 +266,7 @@ export interface CareCard {
   urgent?: boolean;
   privateLines?: boolean;
   group?: string;
+  photoPath?: string;
   id: string;
   title: string;
   lines: string[];
@@ -294,6 +299,9 @@ export interface CareView {
   form: CareForm | null;
   image: string | null;
   uploadAnimalId: string | null;
+  uploadFarmId?: string | null;
+  farmPhoto?: string | null;
+  farmHasPhoto?: boolean;
   uploadOwner: boolean;
   videoCall: CareVideoCall | null;
 }
@@ -370,6 +378,9 @@ export function careInitialView(inboxOnly = false): CareView {
     form: null,
     image: null,
     uploadAnimalId: null,
+    uploadFarmId: null,
+    farmPhoto: null,
+    farmHasPhoto: false,
     uploadOwner: false,
     videoCall: null,
   };
@@ -406,7 +417,17 @@ export class CareWorkspace {
   }
   protected emit(patch: Partial<CareView>) {
     if (patch.cards) this.liveList = null;
-    this.view = { ...this.view, ...(patch.cards ? { privateCode: null } : {}), ...patch };
+    const clearFarm =
+      patch.uploadFarmId === undefined &&
+      (patch.section !== undefined || patch.uploadAnimalId !== undefined);
+    this.view = {
+      ...this.view,
+      ...(patch.cards ? { privateCode: null } : {}),
+      ...(clearFarm
+        ? { uploadFarmId: null, farmPhoto: null, farmHasPhoto: false }
+        : {}),
+      ...patch,
+    };
     this.changed(this.view);
   }
   clear() {
@@ -862,46 +883,91 @@ export class CareWorkspace {
           urgent: true,
           group: "জরুরি অনুরোধ · Urgent requests",
         })),
-        ...farms.map((farm) => ({
-          id: farm.id,
-          group: "আমার খামার · Farms",
-          title: farm.name,
-          lines: [farm.district, farm.address, `${farm.areaAcres} acres`],
-          actions: [this.action("Edit farm", async () => this.farmForm(farm))],
-        })),
-        ...visibleAnimals.map((animal) => ({
-          id: animal.id,
-          group: section === "home" ? "সক্রিয় পশু · Herd preview" : "খামারের পশু · Animals",
-          title: `${animal.name} · ${animal.tag}`,
-          lines: [
-            `${animal.species} · ${animal.status}`,
-            `${animal.weightKg} kg`,
-          ],
-          actions: [
-            this.action("পাসপোর্ট · Passport", () => this.passport(animal.id)),
-            ...(animal.status === "ACTIVE"
-              ? [
-                  this.action("Edit animal", async () =>
-                    this.editAnimal(animal),
-                  ),
-                  this.action("Archive animal", async () =>
-                    this.form(
-                      `Archive animal · ${animal.name} · ${animal.tag}`,
-                      [f("reason", "Reason"), f("confirm", "Remove this animal from the active herd", "false", "check")],
-                      async (v) => {
-                        await this.write(
-                          `/animals/${animal.id}/archive`,
-                          { reason: v.reason },
-                          animal.version,
-                        );
-                        await this.home();
-                      },
+        ...farms.map((farm) => {
+          const farmAnimalCount =
+            farm.activeAnimalCount ??
+            animals.filter((a) => a.farmId === farm.id && a.status === "ACTIVE")
+              .length;
+          return {
+            id: farm.id,
+            group: "আমার খামার · Farms",
+            title: farm.name,
+            photoPath:
+              farm.hasPhoto && farm.photoVersion
+                ? `/farms/${farm.id}/photo?v=${farm.photoVersion}`
+                : undefined,
+            lines: [
+              farm.district,
+              farm.address,
+              `${farm.areaAcres} acres`,
+              `Active animals: ${farmAnimalCount}`,
+            ],
+            actions: [
+              this.action("খামার দেখুন · View farm", () =>
+                this.farmDetail(farm.id),
+              ),
+              this.action("পশু যোগ করুন · Add animal", async () =>
+                this.animalForm(farms, undefined, farm.id),
+              ),
+              this.action("খামার সম্পাদনা · Edit farm", async () =>
+                this.farmForm(farm),
+              ),
+            ],
+          };
+        }),
+        ...visibleAnimals.map((animal) => {
+          const animalFarm = farms.find((farm) => farm.id === animal.farmId);
+          return {
+            id: animal.id,
+            group:
+              section === "home"
+                ? "সক্রিয় পশু · Herd preview"
+                : "খামারের পশু · Animals",
+            title: `${animal.name} · ${animal.tag}`,
+            photoPath: animal.photoFileId
+              ? `/files/${animal.photoFileId}/download`
+              : undefined,
+            lines: [
+              `${animal.species} · ${animal.status}`,
+              `${animal.weightKg} kg`,
+              ...(animalFarm ? [animalFarm.name] : []),
+            ],
+            actions: [
+              this.action("পাসপোর্ট · Passport", () =>
+                this.passport(animal.id),
+              ),
+              ...(animal.status === "ACTIVE"
+                ? [
+                    this.action("Edit animal", async () =>
+                      this.editAnimal(animal),
                     ),
-                  ),
-                ]
-              : []),
-          ],
-        })),
+                    this.action("Archive animal", async () =>
+                      this.form(
+                        `Archive animal · ${animal.name} · ${animal.tag}`,
+                        [
+                          f("reason", "Reason"),
+                          f(
+                            "confirm",
+                            "Remove this animal from the active herd",
+                            "false",
+                            "check",
+                          ),
+                        ],
+                        async (v) => {
+                          await this.write(
+                            `/animals/${animal.id}/archive`,
+                            { reason: v.reason },
+                            animal.version,
+                          );
+                          await this.home();
+                        },
+                      ),
+                    ),
+                  ]
+                : []),
+            ],
+          };
+        }),
         ...visibleAppointments.map(row => ({
           ...this.appointmentCard(row, profile),
           group: section === "home" ? "সাম্প্রতিক ভিজিট · Recent visits" : "ভিজিট · Visits",
@@ -974,7 +1040,7 @@ export class CareWorkspace {
       ],
     };
   }
-  private farmForm(farm?: CareFarm) {
+  private farmForm(farm?: CareFarm, afterSave?: () => Promise<void>) {
     this.form(
       farm ? `খামার সম্পাদনা · Edit farm · ${farm.name}` : "খামার যোগ · Add farm",
       [
@@ -990,13 +1056,228 @@ export class CareWorkspace {
           farm?.version,
           farm ? "PATCH" : "POST",
         );
-        await this.home();
+        if (afterSave) await afterSave();
+        else await this.home();
       },
     );
   }
-  private animalForm(farms: CareFarm[], herd?: CareAnimal[]) {
+  async farmDetail(id: string) {
+    const detail = await this.request<{
+      farm: CareFarm;
+      animals: CareAnimal[];
+      summary: {
+        totalAnimalCount: number;
+        activeAnimalCount: number;
+        archivedAnimalCount: number;
+        speciesBreakdown: Record<string, number>;
+        totalEstimateMinor: string;
+        openVisitCount: number;
+      };
+    }>(`/farms/${id}`);
+    const profile =
+      this.view.profile ?? (await this.request<CareProfile>("/me"));
+    let farmPhoto: string | null = null;
+    if (detail.farm.hasPhoto) {
+      try {
+        const versionQuery = detail.farm.photoVersion
+          ? `?v=${encodeURIComponent(detail.farm.photoVersion)}`
+          : "";
+        const bytes = await this.request<ArrayBuffer>(
+          `/farms/${id}/photo${versionQuery}`,
+          { binary: true },
+        );
+        farmPhoto = `data:image/jpeg;base64,${careBase64(new Uint8Array(bytes))}`;
+      } catch {
+        farmPhoto = null;
+      }
+    }
+    const { farm, animals, summary } = detail;
+    const speciesPairs = Object.entries(summary.speciesBreakdown)
+      .filter(([, count]) => count > 0)
+      .map(([species, count]) => `${species}: ${count}`);
+    const overviewLines = [
+      `District: ${farm.district}`,
+      `Address: ${farm.address}`,
+      `Area: ${farm.areaAcres} acres`,
+      `Active animals: ${summary.activeAnimalCount} (Total: ${summary.totalAnimalCount})`,
+      ...(speciesPairs.length ? [`Species: ${speciesPairs.join(", ")}`] : []),
+      ...(summary.totalEstimateMinor && summary.totalEstimateMinor !== "0"
+        ? [
+            `Est. herd value: ${formatDisplayBdt(summary.totalEstimateMinor, { comma: true })}`,
+          ]
+        : []),
+      ...(summary.openVisitCount > 0
+        ? [`Open visits: ${summary.openVisitCount}`]
+        : []),
+      ...(farm.createdAt ? [`Registered: ${careTime(farm.createdAt)}`] : []),
+    ];
+    this.returnTo = () => this.farmDetail(id);
+    this.emit({
+      section: null,
+      profile,
+      title: `${farm.name} · খামারের বিবরণ`,
+      form: null,
+      image: null,
+      uploadAnimalId: null,
+      uploadFarmId: id,
+      farmPhoto,
+      farmHasPhoto: !!farm.hasPhoto,
+      uploadOwner: true,
+      notice: "",
+      actions: [
+        this.action("সব খামার · Back to farms", () => this.home("animals")),
+        this.action("পশু যোগ করুন · Add animal", async () =>
+          this.animalForm([farm], undefined, farm.id, () =>
+            this.farmDetail(farm.id),
+          ),
+        ),
+        ...(profile.features?.calves
+          ? [
+              this.action("বাছুর যোগ করুন · Add calf", async () =>
+                this.animalForm([farm], animals, farm.id, () =>
+                  this.farmDetail(farm.id),
+                ),
+              ),
+            ]
+          : []),
+        this.action("খামার সম্পাদনা · Edit farm", async () =>
+          this.farmForm(farm, () => this.farmDetail(farm.id)),
+        ),
+      ],
+      cards: [
+        {
+          id: `farm-overview-${farm.id}`,
+          group: "খামারের তথ্য · Farm overview",
+          title: farm.name,
+          photoPath:
+            farm.hasPhoto && farm.photoVersion
+              ? `/farms/${farm.id}/photo?v=${farm.photoVersion}`
+              : undefined,
+          lines: overviewLines,
+          actions: [
+            this.action("পশু যোগ করুন · Add animal", async () =>
+              this.animalForm([farm], undefined, farm.id, () =>
+                this.farmDetail(farm.id),
+              ),
+            ),
+            this.action("খামার সম্পাদনা · Edit farm", async () =>
+              this.farmForm(farm, () => this.farmDetail(farm.id)),
+            ),
+          ],
+        },
+        ...(animals.length > 0
+          ? animals.map((animal) => ({
+              id: animal.id,
+              group: "এই খামারের পশু · Farm animals",
+              title: `${animal.name} · ${animal.tag}`,
+              photoPath: animal.photoFileId
+                ? `/files/${animal.photoFileId}/download`
+                : undefined,
+              lines: [
+                `${animal.species} · ${animal.breed} · ${animal.status}`,
+                `${animal.weightKg} kg · ${animal.sex}`,
+                ...(animal.estimateMinor && animal.estimateMinor !== "0"
+                  ? [
+                      `Est. value: ${formatDisplayBdt(animal.estimateMinor, { comma: true })}`,
+                    ]
+                  : []),
+              ],
+              actions: [
+                this.action("পাসপোর্ট · Passport", () =>
+                  this.passport(animal.id),
+                ),
+                ...(animal.status === "ACTIVE"
+                  ? [
+                      this.action("Edit animal", async () =>
+                        this.editAnimal(animal, () => this.farmDetail(farm.id)),
+                      ),
+                      this.action("Archive animal", async () =>
+                        this.form(
+                          `Archive animal · ${animal.name} · ${animal.tag}`,
+                          [
+                            f("reason", "Reason"),
+                            f(
+                              "confirm",
+                              "Remove this animal from the active herd",
+                              "false",
+                              "check",
+                            ),
+                          ],
+                          async (v) => {
+                            await this.write(
+                              `/animals/${animal.id}/archive`,
+                              { reason: v.reason },
+                              animal.version,
+                            );
+                            await this.farmDetail(farm.id);
+                          },
+                        ),
+                      ),
+                    ]
+                  : []),
+              ],
+            }))
+          : [
+              {
+                id: `farm-animals-empty-${farm.id}`,
+                group: "এই খামারের পশু · Farm animals",
+                title: "এখনো কোনো পশু যোগ করা হয়নি · No animals added yet",
+                lines: [
+                  "এই খামারে প্রথম পশু নিবন্ধন করে ডিজিটাল স্বাস্থ্য পাসপোর্ট শুরু করুন। · Register your first animal in this farm to start its digital health passport.",
+                ],
+                actions: [
+                  this.action("পশু যোগ করুন · Add animal", async () =>
+                    this.animalForm([farm], undefined, farm.id, () =>
+                      this.farmDetail(farm.id),
+                    ),
+                  ),
+                ],
+              },
+            ]),
+      ],
+    });
+    this.watchList(() => this.farmDetail(id));
+  }
+  async uploadFarmPhoto(
+    farmId: string,
+    bytes: ArrayBuffer,
+    contentType: string,
+  ) {
+    const cleanType = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+    if (
+      !["image/png", "image/jpeg", "image/webp"].includes(cleanType) ||
+      bytes.byteLength < 64 ||
+      bytes.byteLength > 4194304
+    ) {
+      throw new Error(
+        "সর্বোচ্চ ৪ এমবি PNG, JPEG বা WebP ছবি নির্বাচন করুন। · Choose a PNG, JPEG, or WebP image up to 4 MB.",
+      );
+    }
+    await this.request(`/farms/${farmId}/photo`, {
+      method: "PUT",
+      raw: bytes,
+      contentType: cleanType,
+    });
+    await this.farmDetail(farmId);
+    this.emit({ notice: "খামারের ছবি সংরক্ষিত হয়েছে · Farm photo saved." });
+  }
+  async deleteFarmPhoto(farmId: string) {
+    await this.request(`/farms/${farmId}/photo`, { method: "DELETE" });
+    await this.farmDetail(farmId);
+    this.emit({ notice: "খামারের ছবি সরানো হয়েছে · Farm photo removed." });
+  }
+  private animalForm(
+    farms: CareFarm[],
+    herd?: CareAnimal[],
+    defaultFarmId?: string,
+    afterSave?: () => Promise<void>,
+  ) {
     if (!farms.length)
       throw new Error("Add a farm before registering an animal.");
+    const selectedFarmId =
+      defaultFarmId && farms.some((farm) => farm.id === defaultFarmId)
+        ? defaultFarmId
+        : farms[0]!.id;
     this.form(
       herd ? "বাছুর যোগ করুন · Add calf" : "পশু নিবন্ধন · Register animal",
       [
@@ -1004,6 +1285,7 @@ export class CareWorkspace {
           "farmId",
           "খামার · Farm",
           farms.map((farm) => ({ value: farm.id, label: farm.name })),
+          selectedFarmId,
         ),
         ...(herd
           ? [
@@ -1076,11 +1358,12 @@ export class CareWorkspace {
             : {}),
           ...(!v.tag ? { tag: undefined } : {}),
         });
-        await this.home();
+        if (afterSave) await afterSave();
+        else await this.home();
       },
     );
   }
-  private editAnimal(animal: CareAnimal) {
+  private editAnimal(animal: CareAnimal, afterSave?: () => Promise<void>) {
     this.form(
       `পশু সম্পাদনা · Edit animal · ${animal.name} · ${animal.tag}`,
       [
@@ -1096,7 +1379,8 @@ export class CareWorkspace {
       ],
       async (v) => {
         await this.write(`/animals/${animal.id}`, v, animal.version, "PATCH");
-        await this.home();
+        if (afterSave) await afterSave();
+        else await this.home();
       },
     );
   }

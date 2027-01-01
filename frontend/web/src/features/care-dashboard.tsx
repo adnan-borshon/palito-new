@@ -1162,6 +1162,88 @@ export function CareDashboard({
           </div>
         )}
 
+        {/* Farm Cover Photo & Upload Card (Farm Details) */}
+        {view.uploadFarmId && !view.form && (
+          <section className="rounded-[16px] border border-[#CCE0DB] bg-white p-4 sm:p-5 shadow-2xs space-y-4">
+            {view.farmPhoto ? (
+              <div className="overflow-hidden rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6]">
+                <Image
+                  unoptimized
+                  src={view.farmPhoto}
+                  alt={t(locale, 'খামারের ছবি', 'Farm photo')}
+                  width={1200}
+                  height={520}
+                  className="max-h-72 w-full object-cover"
+                />
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-2 rounded-[12px] border border-dashed border-[#CCE0DB] bg-[#EDF5F3]/50 px-4 py-8 text-center">
+                <span className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-white text-[#1B5E52] border border-[#CCE0DB]">
+                  <WebIcon name="layout-dashboard" className="h-6 w-6" />
+                </span>
+                <p className="text-sm font-semibold text-[#0C302A]">
+                  {t(locale, 'খামারের কোনো ছবি এখনো যোগ করা হয়নি', 'No farm photo added yet')}
+                </p>
+                <p className="text-xs text-[#465451]">
+                  {t(
+                    locale,
+                    'আপনার খামারের একটি স্পষ্ট ছবি আপলোড করুন (PNG, JPEG বা WebP, সর্বোচ্চ ৪ এমবি)।',
+                    'Upload a clear photo of your farm (PNG, JPEG, or WebP, up to 4 MB).',
+                  )}
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="inline-flex min-h-11 items-center gap-2.5 rounded-[12px] border border-[#1B5E52]/40 bg-[#EDF5F3] px-4 py-2 text-sm font-semibold text-[#0C302A] cursor-pointer hover:bg-[#DCECE8] transition-colors">
+                <WebIcon name="plus" className="h-4 w-4 shrink-0 text-[#1B5E52]" />
+                <span>
+                  {view.farmHasPhoto
+                    ? t(locale, 'খামারের ছবি পরিবর্তন করুন', 'Change farm photo')
+                    : t(locale, 'খামারের ছবি আপলোড করুন', 'Upload farm photo')}
+                </span>
+                <input
+                  className="sr-only"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={view.busy || !!view.paused}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0],
+                      farmId = view.uploadFarmId;
+                    e.target.value = '';
+                    if (file && farmId)
+                      void workspace.act(async () =>
+                        workspace.uploadFarmPhoto(
+                          farmId,
+                          await file.arrayBuffer(),
+                          file.type || 'image/jpeg',
+                        ),
+                      );
+                  }}
+                />
+              </label>
+
+              {view.farmHasPhoto && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  icon="close"
+                  className="min-h-11"
+                  disabled={view.busy || !!view.paused}
+                  onClick={() => {
+                    const farmId = view.uploadFarmId;
+                    if (farmId)
+                      void workspace.act(() => workspace.deleteFarmPhoto(farmId));
+                  }}
+                >
+                  {t(locale, 'ছবি সরান', 'Remove photo')}
+                </Button>
+              )}
+            </div>
+          </section>
+        )}
+
         {/* Private Upload Dropzone (Animal Passport) */}
         {view.uploadAnimalId && !view.form && (
           <div className="grid gap-3 sm:grid-cols-2">

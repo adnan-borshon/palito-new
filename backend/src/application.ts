@@ -70,6 +70,13 @@ export function configureApplication(app: INestApplication, config: AppConfig, l
   }));
   app.use('/api/v1/files/:id/content',express.raw({type:['image/png','image/jpeg'],limit:1048576}));
   app.use(
+    '/api/v1/farms/:id/photo',
+    express.raw({
+      type: ['image/png', 'image/jpeg', 'image/webp'],
+      limit: 4194304,
+    }),
+  );
+  app.use(
     '/api/v1/ai/transcribe',
     express.raw({
       type: [

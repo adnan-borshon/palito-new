@@ -71,6 +71,7 @@ export const EXPECTED_MIGRATION_MANIFEST: readonly MigrationManifestEntry[] = Ob
   { id: '20261229002500_free_otp_and_gemini_chat', sha256: 'e48ebad486cab84d5fa08c36f427d9a784a6be9e2aca96e108625580f8104ea4' },
   { id: '20261229002600_otp_and_chat_runtime_grants', sha256: 'a7aeb1756cbbc73c48b8cc483540763e3e3781946d9cb7a65ee2f2e19ff31273' },
   { id: '20261230002700_mobile_shared_sessions', sha256: 'fffcf359831c750515aff2d96d7f97b7f27dc0e4ca729e29914bc12e79e55d71' },
+  { id: '20270101002800_farm_photos', sha256: '7333fbc29ae765e091ec76dfa5586c4b337b249caca4335dc0da2bf38357fb2b' },
 ]);
 
 export const PILOT_OWNERS = Object.freeze({

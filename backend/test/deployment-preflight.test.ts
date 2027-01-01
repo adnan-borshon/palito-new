@@ -112,10 +112,10 @@ test('M10 DEPLOYMENT_TIER separates development, test, staging pilot, and produc
   assert.throws(() => loadConfig({ ...validProductionEnv, ...expo, NOTIFICATION_CHANNEL_MODE: 'sandbox' }), /Expo push/);
 });
 
-test('deployment preflight enforces the immutable 27-migration SHA-256 manifest and blocks destructive or privileged DDL', () => {
+test('deployment preflight enforces the immutable 28-migration SHA-256 manifest and blocks destructive or privileged DDL', () => {
   const verified = verifyMigrationHistory(realMigrationsDir);
-  assert.equal(verified.migrationCount, 27);
-  assert.equal(verified.verifiedIds.length, 27);
+  assert.equal(verified.migrationCount, 28);
+  assert.equal(verified.verifiedIds.length, 28);
   assert.equal(verified.strategy, 'expand-backfill-contract-forward-repair');
 
   const tempRoot = mkdtempSync(join(tmpdir(), 'palito-m10-migrations-'));
@@ -130,7 +130,7 @@ test('deployment preflight enforces the immutable 27-migration SHA-256 manifest 
       writeFileSync(join(targetDir, 'migration.sql'), content, 'utf8');
     }
 
-    assert.equal(verifyMigrationHistory(tempRoot).migrationCount, 27);
+    assert.equal(verifyMigrationHistory(tempRoot).migrationCount, 28);
 
     const lastSqlPath = join(
       tempRoot,
@@ -184,7 +184,7 @@ test('M10 verifyDeploymentPreflight enforces least-privilege runtime/migrator cr
   });
   assert.equal(stagingReport.ready, true);
   assert.equal(stagingReport.tier, 'staging');
-  assert.equal(stagingReport.migrationCount, 27);
+  assert.equal(stagingReport.migrationCount, 28);
   assert.ok(!JSON.stringify(stagingReport).includes('staging-runtime-secret-99'));
 
   const prodMigrationEnv: NodeJS.ProcessEnv = {

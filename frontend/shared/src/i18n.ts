@@ -113,6 +113,9 @@ const EXACT_BN: Record<string, string> = {
 
   // Care actions & labels
   "Edit farm": "খামার সম্পাদনা",
+  "View farm": "খামার দেখুন",
+  "Add animal": "পশু যোগ করুন",
+  "Back to farms": "সব খামার",
   "Edit animal": "পশু সম্পাদনা",
   "Archive animal": "তালিকা থেকে সরান",
   "Patient passport": "পশুর পাসপোর্ট",
@@ -648,6 +651,55 @@ function translateSegmentBn(seg: string): string {
   }
   if (/^Estimated value:\s*/i.test(out)) {
     out = out.replace(/^Estimated value:\s*/i, "আনুমানিক বাজারমূল্য: ");
+  }
+  if (/^Est\. herd value:\s*/i.test(out)) {
+    out = out.replace(/^Est\. herd value:\s*/i, "মোট আনুমানিক মূল্য: ");
+  }
+  if (/^Est\. value:\s*/i.test(out)) {
+    out = out.replace(/^Est\. value:\s*/i, "আনুমানিক মূল্য: ");
+  }
+  if (/^District:\s*/i.test(out)) {
+    out = out.replace(/^District:\s*/i, "জেলা: ");
+  }
+  if (/^Address:\s*/i.test(out)) {
+    out = out.replace(/^Address:\s*/i, "ঠিকানা: ");
+  }
+  if (/^Area:\s*([0-9]+(?:\.[0-9]+)?)\s*acres$/i.test(out)) {
+    return out.replace(
+      /^Area:\s*([0-9]+(?:\.[0-9]+)?)\s*acres$/i,
+      (_, n) => `জমির পরিমাণ: ${toBanglaDigits(n)} একর`,
+    );
+  }
+  if (/^Active animals:\s*(\d+)\s*\(Total:\s*(\d+)\)$/i.test(out)) {
+    return out.replace(
+      /^Active animals:\s*(\d+)\s*\(Total:\s*(\d+)\)$/i,
+      (_, a, total) =>
+        `সক্রিয় পশু: ${toBanglaDigits(a)} (মোট ${toBanglaDigits(total)})`,
+    );
+  }
+  if (/^Active animals:\s*(\d+)$/i.test(out)) {
+    return out.replace(
+      /^Active animals:\s*(\d+)$/i,
+      (_, n) => `সক্রিয় পশু: ${toBanglaDigits(n)}`,
+    );
+  }
+  if (/^Open visits:\s*(\d+)$/i.test(out)) {
+    return out.replace(
+      /^Open visits:\s*(\d+)$/i,
+      (_, n) => `চলমান ভিজিট: ${toBanglaDigits(n)}`,
+    );
+  }
+  if (/^Registered:\s*/i.test(out)) {
+    out = out.replace(/^Registered:\s*/i, "নিবন্ধিত: ");
+  }
+  if (/^Species:\s*/i.test(out)) {
+    out = out
+      .replace(/^Species:\s*/i, "প্রজাতি: ")
+      .replace(/\bcattle\b/gi, "গরু")
+      .replace(/\bgoat\b/gi, "ছাগল")
+      .replace(/\bbuffalo\b/gi, "মহিষ")
+      .replace(/\bsheep\b/gi, "ভেড়া")
+      .replace(/\d+/g, (d) => toBanglaDigits(d));
   }
   if (/^Provider:\s*SANDBOX_SIMULATOR$/i.test(out)) {
     return "মাধ্যম: ডিজিটাল পেমেন্ট গেটওয়ে";

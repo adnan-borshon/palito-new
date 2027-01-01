@@ -550,6 +550,9 @@ export function WorkspaceRecords({
             {section.items.map((card) => {
               const { icon, tone, statusBadge, thumbnail } =
                 classifyCardPresentation(card, activeLocale);
+              const cardImageSrc = card.photoPath
+                ? `/api/v1${card.photoPath}`
+                : thumbnail;
               const maxInitialLines = compact ? 3 : 4;
               const visibleLines =
                 card.lines.length > maxInitialLines && !expandedCards[card.id]
@@ -574,10 +577,10 @@ export function WorkspaceRecords({
                   <div className={compact ? 'min-w-0 space-y-2' : 'min-w-0 space-y-3'}>
                     <div className="flex items-start justify-between gap-2.5">
                       <div className="flex min-w-0 items-center gap-2.5">
-                        {thumbnail ? (
+                        {cardImageSrc ? (
                           <Image
                             unoptimized
-                            src={thumbnail}
+                            src={cardImageSrc}
                             alt=""
                             width={compact ? 40 : 48}
                             height={compact ? 40 : 48}

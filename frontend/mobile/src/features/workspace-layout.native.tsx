@@ -1,5 +1,5 @@
 import { Link, router, type Href } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Image,
   Pressable,
@@ -44,7 +44,92 @@ import {
 } from "@/components/ui";
 import { NativeVoiceSpeakButton } from "@/features/care/voice-speak.native";
 import { useMobileSession } from "@/features/mobile-session-provider";
+import { mobileCareTransport } from "@/lib/mobile-session";
 import { colors, fonts, radii, spacing } from "@/theme";
+
+const BASE64_CHARS =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i] ?? 0;
+    const b = bytes[i + 1] ?? 0;
+    const c = bytes[i + 2] ?? 0;
+    const n = (a << 16) | (b << 8) | c;
+    out += BASE64_CHARS[(n >> 18) & 63];
+    out += BASE64_CHARS[(n >> 12) & 63];
+    out += i + 1 < bytes.length ? BASE64_CHARS[(n >> 6) & 63] : "=";
+    out += i + 2 < bytes.length ? BASE64_CHARS[n & 63] : "=";
+  }
+  return out;
+}
+
+const photoUriCache = new Map<string, string>();
+
+function CardRemoteThumb({
+  photoPath,
+  userId,
+  fallbackAsset,
+}: {
+  photoPath: string;
+  userId?: string;
+  fallbackAsset?: ImageSourcePropType;
+}) {
+  const cacheKey = `${userId ?? "anon"}:${photoPath}`;
+  const [uri, setUri] = useState<string | null>(
+    () => photoUriCache.get(cacheKey) ?? null,
+  );
+
+  useEffect(() => {
+    const cached = photoUriCache.get(cacheKey);
+    if (cached) {
+      setUri(cached);
+      return;
+    }
+    let cancelled = false;
+    void mobileCareTransport<ArrayBuffer>(photoPath, { binary: true })
+      .then((buf) => {
+        if (cancelled) return;
+        const mime = photoPath.includes("/farms/") ? "image/jpeg" : "image/png";
+        const dataUri = `data:${mime};base64,${bytesToBase64(new Uint8Array(buf))}`;
+        if (photoUriCache.size >= 60) {
+          const oldest = photoUriCache.keys().next().value;
+          if (oldest) photoUriCache.delete(oldest);
+        }
+        photoUriCache.set(cacheKey, dataUri);
+        setUri(dataUri);
+      })
+      .catch(() => {
+        if (!cancelled) setUri(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cacheKey, photoPath]);
+
+  if (uri) {
+    return (
+      <Image
+        source={{ uri }}
+        style={styles.recordThumb}
+        resizeMode="cover"
+        accessible={false}
+      />
+    );
+  }
+  if (fallbackAsset) {
+    return (
+      <Image
+        source={fallbackAsset}
+        style={styles.recordThumb}
+        resizeMode="cover"
+        accessible={false}
+      />
+    );
+  }
+  return null;
+}
 
 const mark = require("@/assets/palito/images/palito-mark.png");
 const farmerAvatar = require("@/assets/palito/images/farmer-avatar.png");
@@ -564,7 +649,13 @@ export function WorkspaceRecords({
               >
                 <View style={styles.recordHeader}>
                   <View style={styles.recordTitleGroup}>
-                    {thumbAsset ? (
+                    {record.photoPath ? (
+                      <CardRemoteThumb
+                        photoPath={record.photoPath}
+                        userId={activeProfile?.userId}
+                        fallbackAsset={thumbAsset}
+                      />
+                    ) : thumbAsset ? (
                       <Image
                         source={thumbAsset}
                         style={styles.recordThumb}
