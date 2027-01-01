@@ -4,7 +4,6 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -13,99 +12,6 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
-
-export class SensorCredentialsDto {
-  @IsOptional()
-  @Matches(/^[a-f0-9]{64}$/)
-  deviceSecret?: string;
-
-  @IsOptional()
-  @Matches(/^[a-f0-9]{64}$/)
-  pairingCode?: string;
-}
-
-export class ProvisionDeviceDto extends SensorCredentialsDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(80)
-  @Matches(/^[A-Za-z0-9._-]+$/)
-  serialNumber!: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(40)
-  firmwareVersion?: string;
-
-  @IsOptional()
-  @IsInt()
-  @Min(60)
-  @Max(3600)
-  reportingIntervalSeconds?: number;
-}
-
-export class BindDeviceDto {
-  @IsUUID()
-  deviceId!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(160)
-  provisioningSecret!: string;
-}
-
-export class IngestTelemetryDto {
-  @IsInt()
-  @Min(1)
-  @Max(2147483647)
-  sessionEpoch!: number;
-
-  @IsInt()
-  @Min(1)
-  @Max(2147483647)
-  sequenceNumber!: number;
-
-  @IsNumber()
-  @Min(25)
-  @Max(48)
-  temperatureC!: number;
-
-  @IsInt()
-  @Min(10)
-  @Max(300)
-  heartRateBpm!: number;
-
-  @IsInt()
-  @Min(0)
-  @Max(100)
-  activityIndex!: number;
-
-  @IsInt()
-  @Min(0)
-  @Max(100)
-  batteryPct!: number;
-
-  @IsString()
-  @Matches(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/)
-  observedAt!: string;
-}
-
-export class AlertsPageDto {
-  @IsOptional()
-  @IsString()
-  @MaxLength(200)
-  cursor?: string;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(50)
-  limit?: number;
-
-  @IsOptional()
-  @IsIn(["OPEN", "ACKNOWLEDGED", "ESCALATED"])
-  status?: "OPEN" | "ACKNOWLEDGED" | "ESCALATED";
-}
 
 export class AiRequestDto {
   @IsUUID()

@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import * as ExpoRouter from "expo-router";
 import { useFocusEffect } from "expo-router";
 import { randomUUID } from "expo-crypto";
 import {
@@ -283,6 +284,15 @@ const styles = StyleSheet.create({
 
 export default function FinanceScreen() {
   const session = useMobileSession();
+  const routeParams = (
+    typeof ExpoRouter.useLocalSearchParams === "function"
+      ? ExpoRouter.useLocalSearchParams()
+      : {}
+  ) as { tab?: string };
+  const requestedTab =
+    typeof routeParams.tab === "string" ? routeParams.tab : null;
+  const requestedTabRef = useRef(requestedTab);
+  requestedTabRef.current = requestedTab;
   const scroll = useRef<ScrollViewInstance>(null);
   const [view, setView] = useState<FinanceView>(financeInitialView);
   const [lastWalletDisplay, setLastWalletDisplay] = useState<string | null>(
@@ -344,9 +354,44 @@ export default function FinanceScreen() {
     }
   }, [session.profile?.locale]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const applyTabState = useCallback((tab: string | null) => {
+    if (!tab) return;
+    if (
+      tab === "wallet" ||
+      tab === "loans" ||
+      tab === "valuations" ||
+      tab === "insurance"
+    ) {
+      setFarmerTab(tab);
+    }
+    if (
+      tab === "all" ||
+      tab === "SUBMITTED" ||
+      tab === "ACTIVE" ||
+      tab === "SETTLED" ||
+      tab === "requests" ||
+      tab === "valuations"
+    ) {
+      setBankTab(tab);
+    }
+    if (
+      tab === "all" ||
+      tab === "SUBMITTED" ||
+      tab === "ACTIVE" ||
+      tab === "claims"
+    ) {
+      setInsurerTab(tab);
+    }
+    if (tab === "lending" || tab === "insurance" || tab === "reconcile") {
+      setAdminTab(tab);
+    }
+  }, []);
+
+  const focusedRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
       let alive = true;
+      focusedRef.current = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const active = () =>
         AppState.currentState !== "background" &&
@@ -355,7 +400,11 @@ export default function FinanceScreen() {
         if (!active()) return;
         void resolveMobileBearer(false).then((cred) => {
           if (alive && cred && active()) {
-            void workspace.act(() => workspace.open());
+            const tab = requestedTabRef.current;
+            applyTabState(tab);
+            void workspace.act(() =>
+              tab ? workspace.openTab(tab) : workspace.open(),
+            );
           }
         });
       };
@@ -388,14 +437,30 @@ export default function FinanceScreen() {
       schedule();
       return () => {
         alive = false;
+        focusedRef.current = false;
         unsubscribeFb?.();
         unsubscribeToken();
         listener.remove();
         if (timer) clearTimeout(timer);
         workspace.clear();
       };
-    }, [workspace]),
+    }, [workspace, applyTabState]),
   );
+
+  const lastMobileTabRef = useRef<string | null>(requestedTab);
+  useEffect(() => {
+    if (!focusedRef.current) return;
+    if (lastMobileTabRef.current === requestedTab) return;
+    lastMobileTabRef.current = requestedTab;
+    setSearchQuery("");
+    setLedgerDirection("all");
+    setFarmerLoanFilter("all");
+    setInsuranceSub("all");
+    applyTabState(requestedTab);
+    void workspace.act(() =>
+      requestedTab ? workspace.openTab(requestedTab) : workspace.open(),
+    );
+  }, [requestedTab, applyTabState, workspace]);
 
   const activeProfile = view.profile ?? session.profile;
   const locale = activeProfile?.locale
@@ -777,6 +842,15 @@ export default function FinanceScreen() {
           title={view.title}
           busy={controlsDisabled}
           voiceGuide={financeVoiceGuide}
+          activeView={
+            isBank
+              ? bankTab
+              : isInsurer
+                ? insurerTab
+                : isAdmin
+                  ? adminTab
+                  : farmerTab
+          }
           refresh={{
             label: t(locale, "তথ্য হালনাগাদ", "Refresh financial services"),
             run: () => void workspace.refresh(),

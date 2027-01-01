@@ -1,7 +1,8 @@
 'use client';
 
 import Image from 'next/image';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SYNC_PAUSED,
   CareFailure,
@@ -174,6 +175,19 @@ function parseLedgerCard(card: CareCard): ParsedLedgerRow {
 }
 
 export default function FinancePage() {
+  return (
+    <Suspense fallback={null}>
+      <FinancePageInner />
+    </Suspense>
+  );
+}
+
+function FinancePageInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const requestedTabRef = useRef(requestedTab);
+  requestedTabRef.current = requestedTab;
   const session = useWorkspaceSession();
   const [view, setView] = useState<FinanceView>(financeInitialView);
   const [lastWalletDisplay, setLastWalletDisplay] = useState<string | null>(null);
@@ -211,6 +225,40 @@ export default function FinancePage() {
     if (view.evidence) preview.current?.focus();
   }, [view.evidence]);
 
+  const applyTabState = useCallback((tab: string | null) => {
+    if (!tab) return;
+    if (
+      tab === 'wallet' ||
+      tab === 'loans' ||
+      tab === 'valuations' ||
+      tab === 'insurance'
+    ) {
+      setFarmerTab(tab);
+    }
+    if (
+      tab === 'all' ||
+      tab === 'SUBMITTED' ||
+      tab === 'ACTIVE' ||
+      tab === 'SETTLED' ||
+      tab === 'requests' ||
+      tab === 'valuations'
+    ) {
+      setBankTab(tab);
+    }
+    if (
+      tab === 'all' ||
+      tab === 'SUBMITTED' ||
+      tab === 'ACTIVE' ||
+      tab === 'claims'
+    ) {
+      setInsurerTab(tab);
+    }
+    if (tab === 'lending' || tab === 'insurance' || tab === 'reconcile') {
+      setAdminTab(tab);
+    }
+  }, []);
+
+  const mountedRef = useRef(false);
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
@@ -227,8 +275,13 @@ export default function FinancePage() {
       }, workspace.syncIntervalMs());
     };
     const load = () => {
-      if (document.visibilityState === 'visible')
-        void workspace.act(() => workspace.open());
+      if (document.visibilityState === 'visible') {
+        const tab = requestedTabRef.current;
+        applyTabState(tab);
+        void workspace.act(() =>
+          tab ? workspace.openTab(tab) : workspace.open(),
+        );
+      }
     };
     const refresh = () => {
       if (document.visibilityState === 'visible') {
@@ -252,9 +305,11 @@ export default function FinancePage() {
     window.addEventListener('offline', offline);
     window.addEventListener('online', reconnect);
     load();
+    mountedRef.current = true;
     schedule();
     return () => {
       active = false;
+      mountedRef.current = false;
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pagehide', clear);
       window.removeEventListener('pageshow', load);
@@ -264,7 +319,30 @@ export default function FinancePage() {
       window.clearTimeout(timer);
       clear();
     };
-  }, [workspace]);
+  }, [workspace, applyTabState]);
+
+  const lastNavigatedTabRef = useRef<string | null>(requestedTab);
+  useEffect(() => {
+    if (!mountedRef.current) return;
+    if (lastNavigatedTabRef.current === requestedTab) return;
+    lastNavigatedTabRef.current = requestedTab;
+    setSearchQuery('');
+    setLedgerDirection('all');
+    setFarmerLoanFilter('all');
+    setInsuranceSub('all');
+    applyTabState(requestedTab);
+    void workspace.act(() =>
+      requestedTab ? workspace.openTab(requestedTab) : workspace.open(),
+    );
+  }, [requestedTab, applyTabState, workspace]);
+
+  const syncFinanceUrl = useCallback(
+    (tab: string) => {
+      lastNavigatedTabRef.current = tab;
+      router.replace(`/finance?tab=${tab}`, { scroll: false });
+    },
+    [router],
+  );
 
   // Keep workspace synced when user switches language in persistent top bar
   useEffect(() => {
@@ -803,12 +881,19 @@ export default function FinancePage() {
         </section>
       )}
 
-      {/* Persistent Unified Financial Tabs (Single-Row Underlined Bar) */}
+      {/* Persistent Unified Financial Tabs (Sidebar handles desktop navigation; keep horizontal tabs on < lg and CTA slot on all sizes) */}
       {view.profile && tabItems.length > 0 && (
         <WorkspaceTabs
           label={t(locale, 'আর্থিক বিভাগসমূহ', 'Financial sections')}
           busy={controlsDisabled}
-          items={tabItems}
+          hideTabsOnDesktop
+          items={tabItems.map((item) => ({
+            ...item,
+            onSelect: () => {
+              syncFinanceUrl(item.key);
+              item.onSelect();
+            },
+          }))}
           rightSlot={
             isFarmer && farmerTab === 'loans' ? (
               <Button

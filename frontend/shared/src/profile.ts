@@ -24,7 +24,6 @@ export interface Profile {
     telegramOtp?: boolean;
     staffFreeMfa?: boolean;
     consultationVideo?: boolean;
-    telemetry?: boolean;
   };
 }
 

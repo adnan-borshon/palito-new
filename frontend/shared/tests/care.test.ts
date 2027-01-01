@@ -13,7 +13,7 @@ function fixture() {
   let identity = profile;
   let failure = false;
   const calls: { path: string; key?: string; body?: unknown }[] = [];
-  let view: CareView;
+  let view!: CareView;
   const transport: CareTransport = async <T>(
     path: string,
     request?: CareRequest,
@@ -163,44 +163,56 @@ test("a veterinarian must confirm the named appointment and selected decision", 
   assert.deepEqual(decisions, [{ decision: "reject", note: "Please choose another time" }]);
 });
 
-test("sensor passport pairs with a one-time code and renders only readings returned by the API", async () => {
-  const deviceId = "50000000-0000-4000-8000-000000000042";
-  const animalId = "animal-with-sensor";
-  const pairingCode = "a".repeat(64);
-  let paired = false;
-  let view: CareView;
-  const transport: CareTransport = async <T>(path: string, command?: CareRequest) => {
-    if (path === "/me") return { ...profile, features: { telemetry: true } } as T;
-    if (path === "/alerts") return { items: [{ id: "alert", title: "Sensor battery low", summary: "Check the battery",
-      status: "OPEN", createdAt: "2026-12-27T09:00:00Z", version: 1,
-      animal: { id: animalId, name: "Maya", tag: "PAL-314" } }], nextCursor: null } as T;
-    if (path === `/animals/${animalId}/device-bindings`) {
-      assert.equal(command?.method, "POST");
-      assert.deepEqual(command?.body, { deviceId, provisioningSecret: pairingCode });
-      paired = true;
-      return { id: "binding" } as T;
-    }
-    assert.equal(path, `/animals/${animalId}/telemetry`);
-    return paired ? { status: "CONNECTED", activeBinding: { id: "binding", lastObservedAt: "2026-12-27T09:00:00Z",
-      device: { serialNumber: "PAL-42", reportingIntervalSeconds: 60 } }, sampleCount: 3, missingSampleRatio: 0.25,
-      items: [{ id: "sample", observedAt: "2026-12-27T09:00:00Z", temperatureC: "37.14", heartRateBpm: 83, activityIndex: 21, batteryPct: 46 }] } as T
-      : { status: "UNPAIRED", activeBinding: null, items: [] } as T;
+test("animal passport supports direct animal photo upload and renders animalPhoto preview without sensor controls", async () => {
+  const animalId = "animal-photo-1";
+  let photoFileId: string | null = null;
+  let view: CareView | undefined;
+  const current = (): CareView => {
+    if (!view) throw new Error("Expected view to be emitted");
+    return view;
   };
-  const workspace = new CareWorkspace(transport, () => "sensor-test-command", v => { view = v; });
-  await workspace.animalSensor(animalId, "Maya");
-  assert.match(view!.cards[0]!.title, /No sensor paired/);
-  view!.actions.find(action => action.label.includes("Pair sensor"))!.run();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(view!.form?.fields.find(field => field.key === "pairingCode")?.type, "secret");
-  await workspace.submit({ deviceId, pairingCode });
-  assert.match(view!.cards[0]!.lines.join(" "), /PAL-42.*Missed intervals 25%/);
-  assert.match(view!.cards[1]!.lines.join(" "), /37\.14 °C.*46%/);
-  assert.equal(view!.form, null);
-  await workspace.sensorAlerts();
-  assert.ok(view!.cards[0]!.lines.includes("Maya · PAL-314"));
-  view!.cards[0]!.actions.find(action => action.label.includes("Animal sensor"))!.run();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.match(view!.title, /Maya.*Sensor/);
+  const transport: CareTransport = async <T>(path: string, command?: CareRequest) => {
+    if (path === "/me") return profile as T;
+    if (path === `/animals/${animalId}/photo` && command?.method === "PUT") {
+      photoFileId = "file-animal-1";
+      return { animalId, photoFileId, sha256: "a".repeat(64) } as T;
+    }
+    if (path === `/files/file-animal-1/download`) {
+      return new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer as T;
+    }
+    if (path === `/animals/${animalId}/passport`) {
+      return {
+        animal: {
+          id: animalId,
+          ownerId: profile.userId,
+          farmId: "farm-1",
+          name: "Maya",
+          tag: "PAL-314",
+          species: "cattle",
+          breed: "Sahiwal",
+          sex: "female",
+          birthDate: "2023-01-01",
+          weightKg: "280",
+          estimateMinor: "12000000",
+          version: 1,
+          status: "ACTIVE",
+          photoFileId,
+        },
+        farm: { name: "Shapla Farm", district: "Dhaka", address: "Savar" },
+      } as T;
+    }
+    return { items: [], nextCursor: null } as T;
+  };
+  const workspace = new CareWorkspace(transport, () => "photo-cmd", v => { view = v; });
+  await workspace.passport(animalId);
+  assert.equal(current().uploadAnimalId, animalId);
+  assert.equal(current().animalHasPhoto, false);
+  assert.equal(current().animalPhoto, null);
+  assert.equal(current().actions.some(a => /sensor|সেন্সর/i.test(a.label)), false);
+
+  await workspace.uploadAnimalPhoto(animalId, new Uint8Array(128).buffer, "image/jpeg");
+  assert.equal(current().animalHasPhoto, true);
+  assert.ok(current().animalPhoto?.startsWith("data:image/png;base64,"));
 });
 test("account changes invalidate workspace before a write and background clear fences pending reads", async () => {
   const fx = fixture();

@@ -33,7 +33,7 @@ export function configureApplication(app: INestApplication, config: AppConfig, l
     },
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'If-Match', 'X-CSRF-Token', 'X-Palito-Signature', 'X-Palito-Device-Secret'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'If-Match', 'X-CSRF-Token', 'X-Palito-Signature'],
     exposedHeaders: ['X-Request-Id'],
     maxAge: 600,
   });
@@ -71,6 +71,13 @@ export function configureApplication(app: INestApplication, config: AppConfig, l
   app.use('/api/v1/files/:id/content',express.raw({type:['image/png','image/jpeg'],limit:1048576}));
   app.use(
     '/api/v1/farms/:id/photo',
+    express.raw({
+      type: ['image/png', 'image/jpeg', 'image/webp'],
+      limit: 4194304,
+    }),
+  );
+  app.use(
+    '/api/v1/animals/:id/photo',
     express.raw({
       type: ['image/png', 'image/jpeg', 'image/webp'],
       limit: 4194304,

@@ -28,6 +28,7 @@ import {
   Landmark,
   LayoutDashboard,
   MapPin,
+  Menu,
   Mic,
   PawPrint,
   Phone,
@@ -65,6 +66,7 @@ export type IconName =
   | 'volume'
   | 'stop'
   | 'mic'
+  | 'menu'
   | 'camera'
   | 'sparkles';
 
@@ -150,6 +152,8 @@ export function WebIcon({
       return <Square className={className} aria-hidden="true" />;
     case 'mic':
       return <Mic className={className} aria-hidden="true" />;
+    case 'menu':
+      return <Menu className={className} aria-hidden="true" />;
     case 'camera':
       return <Camera className={className} aria-hidden="true" />;
     case 'sparkles':

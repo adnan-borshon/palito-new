@@ -107,7 +107,6 @@ export class IdentityController {
       telegramOtp: !!c.TELEGRAM_BOT_TOKEN,
       staffFreeMfa: c.STAFF_FREE_MFA_ENABLED,
       consultationVideo: c.CONSULTATION_VIDEO_PROVIDER === 'livekit',
-      telemetry: c.TELEMETRY_ENABLED,
     } }; }
   @Get('me/memberships') memberships(@Req() request: AuthRequest) { return { items: request.principal.memberships, nextCursor: null }; }
 }

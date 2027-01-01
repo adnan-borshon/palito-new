@@ -407,10 +407,6 @@ const EXACT_BN: Record<string, string> = {
   "Create educational draft": "নতুন শিক্ষামূলক খসড়া তৈরি",
   "Edit educational article": "শিক্ষামূলক নিবন্ধ সম্পাদনা",
   "Add pharmacy product": "নতুন ফার্মেসি পণ্য যোগ",
-  "Provision IoT collar": "আইওটি কলার যুক্ত করুন",
-  "Provision sandbox IoT collar": "আইওটি কলার যুক্ত করুন",
-  "স্যান্ডবক্স ডিভাইস": "আইওটি ডিভাইস",
-  "স্যান্ডবক্স আইওটি কলার": "আইওটি কলার",
   "Customer orders": "গ্রাহক অর্ডার",
   "Pharmacy catalog": "ফার্মেসি পণ্য",
   "SKU (letters, numbers, hyphens)": "SKU (অক্ষর, সংখ্যা, হাইফেন)",
@@ -419,9 +415,6 @@ const EXACT_BN: Record<string, string> = {
   "Matched medicine name (if Rx required)": "ওষুধের নাম (প্রেসক্রিপশন লাগলে)",
   "Unit price (poisha; 100 = BDT 1)": "একক মূল্য (টাকা)",
   "Initial stock quantity": "প্রাথমিক মজুদ সংখ্যা",
-  "Device serial number": "ডিভাইস সিরিয়াল নম্বর",
-  "Provision this sandbox collar and display its one-time pairing secret":
-    "এই কলার যুক্ত করুন এবং একবার ব্যবহারযোগ্য পেয়ারিং কোড দেখুন",
   "Completed": "সম্পন্ন",
   "Stale Leases": "স্থবির লিজ (Stale Leases)",
   "Accepted by the phone provider": "ফোন প্রোভাইডার কর্তৃক গৃহীত",
@@ -525,9 +518,6 @@ const EXACT_EN: Record<string, string> = {
   "Approve valuation (maker/checker)": "Approve Valuation",
   "Approve claim (maker/checker)": "Approve Claim",
   "Settle claim (debt-first ledger)": "Settle Claim",
-  "Provision sandbox IoT collar": "Provision IoT Collar",
-  "Provision this sandbox collar and display its one-time pairing secret":
-    "Pair this IoT collar and display its one-time pairing code",
   "I agree to the displayed coverage, premium and duration under ins-sandbox-v1. I authorize the insurer to review the application and any attached evidence.":
     "I agree to the displayed coverage, premium, and duration, and authorize the insurer to review my application and attached documents.",
   "Complete this sandbox payment to activate the approved insurance policy.":

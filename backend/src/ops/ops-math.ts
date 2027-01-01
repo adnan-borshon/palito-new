@@ -237,28 +237,6 @@ export function minimalNotificationCopy(
         body: "স্যান্ডবক্স বীমা দাবির অর্থ ঋণ সমন্বয় ও লেজারে নিষ্পত্তি হয়েছে (উত্তোলনযোগ্য অর্থ নয়)। · Sandbox claim settlement allocated debt-first in the ledger.",
         urgent: false,
       };
-    case "SENSOR_MAINTENANCE":
-      return {
-        category: "DEVICE_ALERT",
-        title: "সেন্সরের ব্যাটারি কম · Sensor battery low",
-        body: "পালিতোতে সেন্সরের অবস্থা দেখুন। · Check the sensor in Palito.",
-        urgent: false,
-      };
-    case "DEVICE_ALERT_RAISED":
-      return {
-        category: "DEVICE_ALERT",
-        title: "পশুর টেলিমেট্রি সতর্কতা · Livestock sensor alert raised",
-        body: "ডিভাইস থেকে নতুন সতর্কতা পাওয়া গেছে। পালিতো অ্যাপে বিস্তারিত দেখুন। · A reviewed sensor alert rule triggered. Open Palito to review.",
-        urgent: true,
-      };
-    case "DEVICE_ALERT_ESCALATION":
-      return {
-        category: "ESCALATION",
-        title:
-          "৪ ঘণ্টার জরুরি সতর্কতা বৃদ্ধি · 4h overdue device alert escalation",
-        body: "টেলিমেট্রি সতর্কতা ৪ ঘণ্টার বেশি সময় ধরে নিশ্চিত করা হয়নি। দ্রুত পরীক্ষা করুন। · An open device alert was not acknowledged within 4 hours.",
-        urgent: true,
-      };
     case "EMERGENCY_TRIAGE_LOGGED":
       return {
         category: "EMERGENCY",

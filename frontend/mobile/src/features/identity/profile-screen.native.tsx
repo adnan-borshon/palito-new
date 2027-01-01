@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { getFarmerPageVoiceGuide } from '@palito/shared/bangla-voice';
 import { formatLocaleNumber, t } from '@palito/shared/i18n';
-import { workspaceLinks } from '@palito/shared/workspace-navigation';
 import {
   formatLiveRoleLabel,
   formatLiveRoleSubtitle,
@@ -32,7 +31,6 @@ export default function MobileProfileScreen() {
   const roleLabel = formatLiveRoleLabel(roleMeta, locale);
   const roleSubtitle = formatLiveRoleSubtitle(roleMeta, locale);
   const isFarmer = !profile?.memberships.length;
-  const links = workspaceLinks(profile);
 
   const profileUserId = profile?.userId ?? null;
 
@@ -204,34 +202,9 @@ export default function MobileProfileScreen() {
               <AppText variant="caption" color={colors.muted}>
                 {t(locale, 'ব্যবহারকারী আইডি:', 'Account ID:')} #
                 {profile.userId.slice(-8)} ·{' '}
-                {t(locale, 'চালু কর্মক্ষেত্র:', 'Workspaces:')}{' '}
-                {formatLocaleNumber(links.length, locale)}
+                {t(locale, 'ভাষা:', 'Language:')}{' '}
+                {locale === 'bn' ? 'বাংলা' : 'English'}
               </AppText>
-              <View style={styles.langRow}>
-                <Button
-                  title="বাংলা"
-                  variant={locale === 'bn' ? 'primary' : 'secondary'}
-                  style={styles.langBtn}
-                  disabled={busy || session.busy}
-                  onPress={() => void session.switchLocale('bn')}
-                />
-                <Button
-                  title="English"
-                  variant={locale === 'en' ? 'primary' : 'secondary'}
-                  style={styles.langBtn}
-                  disabled={busy || session.busy}
-                  onPress={() => void session.switchLocale('en')}
-                />
-              </View>
-              {links.length > 0 && (
-                <View style={styles.quickLinks}>
-                  {links.map((link) => (
-                    <Link key={link.area} href={link.href} style={styles.linkBtn}>
-                      {link.label}
-                    </Link>
-                  ))}
-                </View>
-              )}
             </Card>
 
             <Card style={styles.card}>
@@ -333,9 +306,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  langRow: { flexDirection: 'row', gap: 8 },
-  langBtn: { flex: 1, minHeight: 44 },
-  quickLinks: { gap: 8 },
   linkBtn: {
     padding: 12,
     borderRadius: radii.md,

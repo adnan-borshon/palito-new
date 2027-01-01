@@ -7,7 +7,6 @@ import { CareService } from "../../src/care/care.service.js";
 import { ExtensionsService } from "../../src/extensions/extensions.service.js";
 import { FinanceService } from "../../src/finance/finance.service.js";
 import { signWebhookPayload } from "../../src/finance/lending-math.js";
-import { OutboxWorkerService } from "../../src/ops/outbox.worker.js";
 import { SYNTHETIC_IDS } from "../../src/database/synthetic.js";
 import { loadConfig } from "../../src/platform/config.js";
 import { DatabaseService } from "../../src/platform/database.js";
@@ -43,7 +42,6 @@ export async function extensionsScenario(
   const care = new CareService(db, config);
   const finance = new FinanceService(db, config);
   const extensions = new ExtensionsService(db, config);
-  const worker = new OutboxWorkerService(db, config, logger);
 
   async function actor(
     role?: "VET" | "ADMIN" | "BANK_STAFF" | "INSURER_STAFF",
@@ -106,8 +104,6 @@ export async function extensionsScenario(
     const otherFarmer = await actor();
     const vet = await actor("VET");
     const otherVet = await actor("VET");
-    const bankStaff = await actor("BANK_STAFF");
-    const insurerStaff = await actor("INSURER_STAFF");
     const admin = await actor("ADMIN");
 
     const farm = await care.createFarm(farmer, key(), {
@@ -126,98 +122,6 @@ export async function extensionsScenario(
       weightKg: "290.0",
       estimateMinor: "11000000",
     });
-
-    // 1. M8a: Provision, bind with secret proof, ingest telemetry, reject replay/future timestamps, trigger & escalate 4h alert
-    await denied(
-      extensions.provisionDevice(farmer, key(), { serialNumber: "IOT-NO" }),
-      403,
-    );
-    const device = await extensions.provisionDevice(admin, key(), {
-      serialNumber: `IOT-${key().slice(0, 8)}`,
-    });
-    assert.ok("provisioningSecret" in device);
-    await denied(
-      extensions.bindDevice(farmer, animal.id, key(), {
-        deviceId: device.id,
-        provisioningSecret: "wrong-secret",
-      }),
-      403,
-    );
-    const binding = await extensions.bindDevice(farmer, animal.id, key(), {
-      deviceId: device.id,
-      provisioningSecret: device.provisioningSecret,
-    });
-
-    await denied(
-      extensions.ingestTelemetry(device.id, "bad-device-secret", {
-        sessionEpoch: binding.sessionEpoch,
-        sequenceNumber: 1,
-        temperatureC: 39.8,
-        heartRateBpm: 95,
-        activityIndex: 60,
-        batteryPct: 12,
-        observedAt: new Date().toISOString(),
-      }),
-      401,
-    );
-
-    const observedNow = new Date();
-    const ingestRes = await extensions.ingestTelemetry(
-      device.id,
-      device.provisioningSecret,
-      {
-        sessionEpoch: binding.sessionEpoch,
-        sequenceNumber: 1,
-        temperatureC: 39.8,
-        heartRateBpm: 95,
-        activityIndex: 60,
-        batteryPct: 12,
-        observedAt: observedNow.toISOString(),
-      },
-    );
-    assert.ok("alertsCreated" in ingestRes);
-    assert.equal(ingestRes.alertsCreated, 2);
-
-    // Replay same sequenceNumber rejected
-    await denied(
-      extensions.ingestTelemetry(device.id, device.provisioningSecret, {
-        sessionEpoch: binding.sessionEpoch,
-        sequenceNumber: 1,
-        temperatureC: 38.6,
-        heartRateBpm: 75,
-        activityIndex: 70,
-        batteryPct: 90,
-        observedAt: observedNow.toISOString(),
-      }),
-      409,
-    );
-
-    // Farm summary & cross-farmer denial
-    const summary = await extensions.farmSummary(farmer, farm.id);
-    assert.equal(summary.animalCount, 1);
-    assert.equal(summary.activeBindingCount, 1);
-    assert.equal(summary.openAlertCount, 2);
-    await denied(extensions.farmSummary(otherFarmer, farm.id), 404);
-    await denied(extensions.animalTelemetry(otherFarmer, animal.id), 404);
-    await denied(extensions.animalTelemetry(bankStaff, animal.id), 404);
-    await denied(extensions.animalTelemetry(insurerStaff, animal.id), 404);
-
-    // 4h alert escalation sweep
-    const escalatedAlerts = await worker.sweepAlerts(
-      "m8-alert-worker",
-      new Date(observedNow.getTime() + 4 * 3_600_000 + 60_000),
-    );
-    assert.equal(escalatedAlerts, 2);
-    const highTempAlert = ingestRes.alerts.find(
-      (a: { kind: string }) => a.kind === "HIGH_TEMPERATURE",
-    )!;
-    const acked = await extensions.acknowledgeAlert(
-      farmer,
-      highTempAlert.id,
-      key(),
-      2,
-    );
-    assert.equal(acked.status, "ACKNOWLEDGED");
 
     // 2. M8b: Bounded AI requests (text, confirmed voice, READY photo, outage fallback, hostile refusal)
     const pngBytes = await sharp({
@@ -304,7 +208,6 @@ export async function extensionsScenario(
     // Emergency request
     const emerg = await extensions.createEmergencyRequest(farmer, key(), {
       animalId: animal.id,
-      alertId: highTempAlert.id,
       symptoms: "Sustained 39.8C temperature",
     });
     assert.equal(emerg.status, "NO_COVERAGE_FALLBACK");

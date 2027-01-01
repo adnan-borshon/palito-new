@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   CareWorkspace,
@@ -53,8 +54,11 @@ import { useWorkspaceSession } from './workspace-session';
 
 const ConsultationVideo = lazy(() => import('./consultation-video'));
 
-const secondaryCareToolPattern =
-  /(Notification prefs|Notifications|Set area|Sensor alerts)/i;
+const secondaryCareToolPattern = /(Notification prefs|Set area)/i;
+const sidebarPromotedFeaturePattern =
+  /(Find a vet|Vaccine schedule|Disease alerts|Veterinary advisory|Published content|Pharmacy & orders|AI triage)/i;
+const webSidebarDuplicateActionPattern =
+  /^(সহায়তা · Help & support|বিজ্ঞপ্তি · Notifications)$/i;
 const farmerModalActionPattern =
   /(Add farm|Register animal|Add calf|Professional profile)/i;
 const backActionPattern = /^(Back|ফিরে যান|ফিরুন|সব খামার)/i;
@@ -108,6 +112,22 @@ export function CareDashboard({
   operations?: boolean;
   inboxOnly?: boolean;
 }) {
+  return (
+    <Suspense fallback={null}>
+      <CareDashboardInner operations={operations} inboxOnly={inboxOnly} />
+    </Suspense>
+  );
+}
+
+function CareDashboardInner({
+  operations = false,
+  inboxOnly = false,
+}: {
+  operations?: boolean;
+  inboxOnly?: boolean;
+}) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const session = useWorkspaceSession();
   const [view, setView] = useState<CareView>(() => careInitialView(inboxOnly));
   const [dismissedNotice, setDismissedNotice] = useState('');
@@ -121,6 +141,14 @@ export function CareDashboard({
       ),
   );
 
+  const requestedTarget = operations
+    ? searchParams.get('section') ?? 'overview'
+    : inboxOnly
+      ? 'inbox'
+      : searchParams.get('view') ?? 'home';
+  const requestedTargetRef = useRef(requestedTarget);
+  requestedTargetRef.current = requestedTarget;
+
   // Local UI state for search, filters, and guided Urgent Visit modal
   const [searchQuery, setSearchQuery] = useState('');
   const [speciesFilter, setSpeciesFilter] = useState<string>('all');
@@ -133,6 +161,31 @@ export function CareDashboard({
   const copiedCode =
     !!view.privateCode?.value && copiedCodeValue === view.privateCode.value;
 
+  const openRequestedTarget = useCallback(
+    (target: string) => {
+      if (operations) {
+        return workspace.act(() =>
+          (workspace as AdminWorkspace).openSection(target),
+        );
+      }
+      if (inboxOnly) {
+        return workspace.act(() => workspace.home());
+      }
+      if (
+        target === 'home' ||
+        target === 'visits' ||
+        target === 'schedule' ||
+        target === 'alerts' ||
+        target === 'prescriptions'
+      ) {
+        setVetTab(target);
+      }
+      return workspace.act(() => workspace.openCareView(target));
+    },
+    [inboxOnly, operations, workspace],
+  );
+
+  const mountedRef = useRef(false);
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
@@ -150,7 +203,7 @@ export function CareDashboard({
     };
     const load = () => {
       if (document.visibilityState === 'visible' && !workspace.view.videoCall)
-        void workspace.act(() => workspace.home());
+        void openRequestedTarget(requestedTargetRef.current);
     };
     const refresh = () => {
       if (document.visibilityState === 'visible') {
@@ -175,9 +228,11 @@ export function CareDashboard({
     window.addEventListener('offline', offline);
     window.addEventListener('online', reconnect);
     load();
+    mountedRef.current = true;
     schedule();
     return () => {
       active = false;
+      mountedRef.current = false;
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', clear);
       window.removeEventListener('pageshow', load);
@@ -187,7 +242,42 @@ export function CareDashboard({
       window.clearTimeout(timer);
       clear();
     };
-  }, [workspace]);
+  }, [workspace, openRequestedTarget]);
+
+  const lastNavigatedTargetRef = useRef(requestedTarget);
+  useEffect(() => {
+    if (!mountedRef.current) return;
+    if (lastNavigatedTargetRef.current === requestedTarget) return;
+    lastNavigatedTargetRef.current = requestedTarget;
+    setSearchQuery('');
+    setSpeciesFilter('all');
+    setStatusFilter('all');
+    setVisitFilter('all');
+    setAdminFilter('all');
+    void openRequestedTarget(requestedTarget);
+  }, [requestedTarget, openRequestedTarget]);
+
+  const navigateCareView = useCallback(
+    (target: string) => {
+      lastNavigatedTargetRef.current = target;
+      const href = target === 'home' ? '/care' : `/care?view=${target}`;
+      router.replace(href, { scroll: false });
+      void openRequestedTarget(target);
+    },
+    [openRequestedTarget, router],
+  );
+
+  const navigateAdminSection = useCallback(
+    (sectionKey: string) => {
+      lastNavigatedTargetRef.current = sectionKey;
+      const href =
+        sectionKey === 'overview'
+          ? '/operations'
+          : `/operations?section=${sectionKey}`;
+      router.replace(href, { scroll: false });
+    },
+    [router],
+  );
 
   const resetFilters = () => {
     setSearchQuery('');
@@ -262,6 +352,8 @@ export function CareDashboard({
           (a) =>
             !farmerModalActionPattern.test(a.label) &&
             !secondaryCareToolPattern.test(a.label) &&
+            !sidebarPromotedFeaturePattern.test(a.label) &&
+            !webSidebarDuplicateActionPattern.test(a.label) &&
             !/View all animals|View all visits/i.test(a.label) &&
             !(isVet && /(My availability|Disease alerts)/i.test(a.label)),
         )
@@ -464,7 +556,7 @@ export function CareDashboard({
       active: view.section === 'home',
       onSelect: () => {
         resetFilters();
-        void workspace.act(() => workspace.home('home'));
+        navigateCareView('home');
       },
     },
     {
@@ -475,7 +567,7 @@ export function CareDashboard({
       active: view.section === 'animals',
       onSelect: () => {
         resetFilters();
-        void workspace.act(() => workspace.home('animals'));
+        navigateCareView('animals');
       },
     },
     {
@@ -486,7 +578,7 @@ export function CareDashboard({
       active: view.section === 'visits',
       onSelect: () => {
         resetFilters();
-        void workspace.act(() => workspace.home('visits'));
+        navigateCareView('visits');
       },
     },
     {
@@ -496,7 +588,7 @@ export function CareDashboard({
       active: view.section === 'prescriptions',
       onSelect: () => {
         resetFilters();
-        void workspace.act(() => workspace.home('prescriptions'));
+        navigateCareView('prescriptions');
       },
     },
   ];
@@ -511,8 +603,7 @@ export function CareDashboard({
       active: vetTab === 'home' && view.section === 'home',
       onSelect: () => {
         resetFilters();
-        setVetTab('home');
-        void workspace.act(() => workspace.home('home'));
+        navigateCareView('home');
       },
     },
     {
@@ -523,8 +614,7 @@ export function CareDashboard({
       active: vetTab === 'visits' && view.section === 'visits',
       onSelect: () => {
         resetFilters();
-        setVetTab('visits');
-        void workspace.act(() => workspace.home('visits'));
+        navigateCareView('visits');
       },
     },
     {
@@ -534,8 +624,7 @@ export function CareDashboard({
       active: vetTab === 'schedule' && view.section === null,
       onSelect: () => {
         resetFilters();
-        setVetTab('schedule');
-        void workspace.act(() => workspace.openSchedule());
+        navigateCareView('schedule');
       },
     },
     ...(activeProfile?.features?.alerts
@@ -547,8 +636,7 @@ export function CareDashboard({
             active: vetTab === 'alerts' && view.section === null,
             onSelect: () => {
               resetFilters();
-              setVetTab('alerts');
-              void workspace.act(() => workspace.openDiseaseAlerts());
+              navigateCareView('alerts');
             },
           },
         ]
@@ -560,8 +648,7 @@ export function CareDashboard({
       active: vetTab === 'prescriptions' && view.section === 'prescriptions',
       onSelect: () => {
         resetFilters();
-        setVetTab('prescriptions');
-        void workspace.act(() => workspace.home('prescriptions'));
+        navigateCareView('prescriptions');
       },
     },
   ];
@@ -569,11 +656,10 @@ export function CareDashboard({
   const handleOverviewMetricClick = (kind: 'farm' | 'animal' | 'visit' | 'request') => {
     if (controlsDisabled) return;
     if (isVet) {
-      setVetTab(kind === 'request' ? 'home' : 'visits');
-      void workspace.act(() => workspace.home(kind === 'request' ? 'home' : 'visits'));
+      navigateCareView(kind === 'request' ? 'home' : 'visits');
     } else {
       const target: CareSection = kind === 'visit' ? 'visits' : 'animals';
-      void workspace.act(() => workspace.home(target));
+      navigateCareView(target);
     }
   };
 
@@ -665,7 +751,7 @@ export function CareDashboard({
         </section>
       )}
 
-      {/* Role-Specific Underlined Section Tabs */}
+      {/* Role-Specific Underlined Section Tabs (Sidebar handles desktop navigation; keep tabs on < lg and action toolbar on all sizes) */}
       {view.profile && !operations && !inboxOnly && (
         <WorkspaceTabs
           label={
@@ -674,6 +760,7 @@ export function CareDashboard({
               : t(locale, 'খামার ও চিকিৎসা বিভাগ', 'Care dashboard sections')
           }
           busy={controlsDisabled}
+          hideTabsOnDesktop
           items={isVet ? vetTabItems : farmerTabItems}
           rightSlot={
             quickModalActions.length > 0 && !isSubView ? (
@@ -708,6 +795,7 @@ export function CareDashboard({
               : t(locale, 'ইনবক্স ফিল্টার', 'Inbox filters')
           }
           busy={controlsDisabled}
+          hideTabsOnDesktop={operations}
           items={promotedTabActions.map((action) => ({
             key: action.label,
             label: action.label,
@@ -720,6 +808,22 @@ export function CareDashboard({
             onSelect: () => {
               setSearchQuery('');
               setAdminFilter('all');
+              if (operations) {
+                const sectionId = /Users & access/i.test(action.label)
+                  ? 'users'
+                  : /Content/i.test(action.label)
+                    ? 'content'
+                    : /Pharmacy/i.test(action.label)
+                      ? 'pharmacy'
+                      : /Support/i.test(action.label)
+                        ? 'support'
+                        : /Audit/i.test(action.label)
+                          ? 'audit'
+                          : /Reports/i.test(action.label)
+                            ? 'reports'
+                            : 'overview';
+                navigateAdminSection(sectionId);
+              }
               action.run();
             },
           }))}
@@ -1154,7 +1258,7 @@ export function CareDashboard({
                 icon="paw"
                 className="min-h-11"
                 disabled={controlsDisabled}
-                onClick={() => void workspace.act(() => workspace.home('animals'))}
+                onClick={() => navigateCareView('animals')}
               >
                 {t(locale, 'খামার ও পশু পরিচালনা করুন', 'Manage Farms & Herd')}
               </Button>
@@ -1244,22 +1348,80 @@ export function CareDashboard({
           </section>
         )}
 
-        {/* Private Upload Dropzone (Animal Passport) */}
+        {/* Animal Photo Cover & Clinical Evidence Upload (Animal Passport) */}
         {view.uploadAnimalId && !view.form && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {(view.uploadOwner ? [false, true] : [true]).map((evidence) => (
-              <label
-                key={String(evidence)}
-                className="flex min-h-11 flex-col gap-2 rounded-[16px] border border-dashed border-[#1B5E52]/40 bg-white p-4 text-sm font-semibold text-[#17211F] shadow-2xs cursor-pointer hover:bg-[#EDF5F3]/40"
-              >
-                <span className="flex items-center gap-2 text-[#13483F]">
-                  <WebIcon name="plus" className="h-4 w-4 shrink-0" />
-                  {!evidence
-                    ? t(locale, 'পশুর ছবি আপলোড করুন (PNG / JPEG, সর্বোচ্চ ১ এমবি)', 'Upload animal photo (PNG / JPEG, up to 1 MiB)')
-                    : t(locale, 'চিকিৎসার প্রমাণ আপলোড করুন (PNG / JPEG, সর্বোচ্চ ১ এমবি)', 'Upload clinical evidence (PNG / JPEG, up to 1 MiB)')}
+          <section className="rounded-[16px] border border-[#CCE0DB] bg-white p-4 sm:p-5 shadow-2xs space-y-4">
+            {view.animalPhoto ? (
+              <div className="overflow-hidden rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6]">
+                <Image
+                  unoptimized
+                  src={view.animalPhoto}
+                  alt={t(locale, 'পশুর ছবি', 'Animal photo')}
+                  width={1200}
+                  height={520}
+                  className="max-h-72 w-full object-contain bg-[#F6F7F6]"
+                />
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-2 rounded-[12px] border border-dashed border-[#CCE0DB] bg-[#EDF5F3]/50 px-4 py-7 text-center">
+                <span className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-white text-[#1B5E52] border border-[#CCE0DB]">
+                  <WebIcon name="paw" className="h-6 w-6" />
+                </span>
+                <p className="text-sm font-semibold text-[#0C302A]">
+                  {t(locale, 'পশুর কোনো ছবি এখনো যোগ করা হয়নি', 'No animal photo added yet')}
+                </p>
+                <p className="text-xs text-[#465451]">
+                  {t(
+                    locale,
+                    'পশুর স্পষ্ট ছবি আপলোড করুন (PNG, JPEG বা WebP, সর্বোচ্চ ৪ এমবি)।',
+                    'Upload a clear photo of this animal (PNG, JPEG, or WebP, up to 4 MB).',
+                  )}
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3">
+              {view.uploadOwner && (
+                <label className="inline-flex min-h-11 items-center gap-2.5 rounded-[12px] border border-[#1B5E52]/40 bg-[#EDF5F3] px-4 py-2 text-sm font-semibold text-[#0C302A] cursor-pointer hover:bg-[#DCECE8] transition-colors">
+                  <WebIcon name="plus" className="h-4 w-4 shrink-0 text-[#1B5E52]" />
+                  <span>
+                    {view.animalHasPhoto
+                      ? t(locale, 'পশুর ছবি পরিবর্তন করুন', 'Change animal photo')
+                      : t(locale, 'পশুর ছবি আপলোড করুন', 'Upload animal photo')}
+                  </span>
+                  <input
+                    className="sr-only"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    disabled={view.busy || !!view.paused}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0],
+                        animalId = view.uploadAnimalId;
+                      e.target.value = '';
+                      if (file && animalId)
+                        void workspace.act(async () =>
+                          workspace.uploadAnimalPhoto(
+                            animalId,
+                            await file.arrayBuffer(),
+                            file.type || 'image/jpeg',
+                          ),
+                        );
+                    }}
+                  />
+                </label>
+              )}
+
+              <label className="inline-flex min-h-11 items-center gap-2.5 rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6] px-4 py-2 text-sm font-semibold text-[#17211F] cursor-pointer hover:bg-[#EDF5F3] transition-colors">
+                <WebIcon name="file-check" className="h-4 w-4 shrink-0 text-[#1B5E52]" />
+                <span>
+                  {t(
+                    locale,
+                    'চিকিৎসার প্রমাণ আপলোড করুন (PNG / JPEG)',
+                    'Upload clinical evidence (PNG / JPEG)',
+                  )}
                 </span>
                 <input
-                  className="block max-w-full text-xs text-[#465451] file:mr-3 file:rounded-lg file:border-0 file:bg-[#EDF5F3] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#13483F]"
+                  className="sr-only"
                   type="file"
                   accept="image/png,image/jpeg"
                   disabled={view.busy || !!view.paused}
@@ -1273,14 +1435,14 @@ export function CareDashboard({
                           animalId,
                           await file.arrayBuffer(),
                           file.type,
-                          evidence,
+                          true,
                         ),
                       );
                   }}
                 />
               </label>
-            ))}
-          </div>
+            </div>
+          </section>
         )}
 
         {/* Primary Records Grid */}
@@ -1331,19 +1493,27 @@ export function CareDashboard({
           )
         )}
 
-        {/* Compact Services & Tools Grid on Home Overview (Replaces the bulky 15-button right rail!) */}
+        {/* Compact Area & Preferences Card on Home Overview (All main features live in the left sidebar!) */}
         {workspaceMode === 'care' &&
           view.section === 'home' &&
           (serviceNavActions.length > 0 || secondaryToolActions.length > 0) && (
             <WorkspaceActions
-              actions={serviceNavActions}
-              secondaryActions={secondaryToolActions}
+              actions={
+                serviceNavActions.length > 0
+                  ? serviceNavActions
+                  : secondaryToolActions
+              }
+              secondaryActions={
+                serviceNavActions.length > 0 ? secondaryToolActions : undefined
+              }
               busy={controlsDisabled}
               layout="compact-grid"
               heading={
-                isVet
-                  ? t(locale, 'চিকিৎসক সেবা ও টুলস', 'Clinical Services & Tools')
-                  : t(locale, 'সেবা ও দ্রুত টুলস', 'Services & Quick Tools')
+                serviceNavActions.length > 0
+                  ? isVet
+                    ? t(locale, 'চিকিৎসক সেবা ও টুলস', 'Clinical Services & Tools')
+                    : t(locale, 'সেবা ও পছন্দ', 'Services & Preferences')
+                  : t(locale, 'এলাকা ও বিজ্ঞপ্তি পছন্দ', 'Area & Notification Preferences')
               }
               locale={locale}
             />

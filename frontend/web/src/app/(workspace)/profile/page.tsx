@@ -8,14 +8,13 @@ import {
   formatLiveRoleSubtitle,
   resolveLiveRoleMeta,
 } from '@palito/shared/workspace-presentation';
-import { workspaceLinks } from '@palito/shared/workspace-navigation';
 import { getFarmerPageVoiceGuide } from '@palito/shared/bangla-voice';
 import {
   formatLocaleNumber,
   normalizeLocale,
   t,
 } from '@palito/shared/i18n';
-import { Badge, Button, KpiCard, WebIcon } from '@/components/ui';
+import { Badge, KpiCard } from '@/components/ui';
 import { ProfileSettings } from '@/app/identity/profile-settings';
 import { AccountSecurityPanel } from '@/features/account-security-panel';
 import { VoiceSpeakButton } from '@/features/bangla-voice';
@@ -38,7 +37,6 @@ export default function ProfilePage() {
   const roleLabel = formatLiveRoleLabel(roleMeta, locale);
   const roleSubtitle = formatLiveRoleSubtitle(roleMeta, locale);
   const isStaff = (profile?.memberships.length ?? 0) > 0;
-  const links = workspaceLinks(profile);
   const avatarSrc =
     roleMeta.key === 'vet'
       ? '/images/vet-avatar-1.png'
@@ -143,8 +141,8 @@ export default function ProfilePage() {
             <p className="text-xs sm:text-sm text-[#13483F]">{roleSubtitle}</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {!isStaff && !!profile.features?.voice && (
+        {!isStaff && !!profile.features?.voice && (
+          <div className="flex flex-wrap items-center gap-2">
             <VoiceSpeakButton
               id="guide-profile"
               textBn={getFarmerPageVoiceGuide('profile').bn}
@@ -152,17 +150,8 @@ export default function ProfilePage() {
               locale={locale}
               variant="guide"
             />
-          )}
-          <Button
-            variant="outline"
-            icon="close"
-            className="min-h-11 bg-white text-[#B42336] border-[#F5CCD3] hover:bg-[#FDF2F4]"
-            disabled={session.shellBusy}
-            onClick={() => void session.signOut()}
-          >
-            {t(locale, 'সাইন আউট', 'Sign out')}
-          </Button>
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Role-Specific Account Summary Metrics */}
@@ -276,25 +265,13 @@ export default function ProfilePage() {
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <dt className="text-[#61706D]">
-                    {t(locale, 'চালু কর্মক্ষেত্র', 'Enabled Workspaces')}
+                    {t(locale, 'ভাষা', 'Language')}
                   </dt>
                   <dd className="font-semibold text-[#17211F]">
-                    {formatLocaleNumber(links.length, locale)}
+                    {locale === 'bn' ? 'বাংলা' : 'English'}
                   </dd>
                 </div>
               </dl>
-              <div className="pt-2 flex flex-wrap gap-2">
-                {links.map((link) => (
-                  <Link
-                    key={link.area}
-                    href={link.href}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#CCE0DB] bg-[#EDF5F3]/60 px-3 py-1.5 text-xs font-semibold text-[#13483F] hover:bg-[#CCE0DB]"
-                  >
-                    <span>{link.label}</span>
-                    <WebIcon name="chevron-right" className="h-3.5 w-3.5" />
-                  </Link>
-                ))}
-              </div>
             </section>
           </div>
         </div>

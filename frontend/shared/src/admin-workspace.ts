@@ -9,7 +9,16 @@ import {
 } from "./care.ts";
 import { farmerPhone, invalidFarmerPhone } from "./farmer-auth.ts";
 
-type AdminSection = "support" | "overview" | "users" | "content" | "pharmacy" | "audit" | "reports";
+export type AdminSection = "support" | "overview" | "users" | "content" | "pharmacy" | "audit" | "reports";
+const VALID_ADMIN_SECTIONS = new Set<AdminSection>([
+  "support",
+  "overview",
+  "users",
+  "content",
+  "pharmacy",
+  "audit",
+  "reports",
+]);
 const baseSections: { id: AdminSection; label: string; sandboxOnly?: boolean }[] = [
   { id: "overview", label: "সিস্টেম · Overview" },
   { id: "support", label: "সহায়তা · Support inbox" },
@@ -49,6 +58,13 @@ export class AdminWorkspace extends CareWorkspace {
 
   override home() {
     return this.openPage(this.page, this.cursor);
+  }
+
+  async openSection(section: string) {
+    const target: AdminSection = VALID_ADMIN_SECTIONS.has(section as AdminSection)
+      ? (section as AdminSection)
+      : "overview";
+    return this.openPage(target);
   }
 
   override clear() {
@@ -307,7 +323,6 @@ export class AdminWorkspace extends CareWorkspace {
         ...(section === "content" ? [this.action("নতুন খসড়া · New draft", async () => this.editContent())] : []),
         ...(section === "pharmacy" && result.profile.features?.extensionsSandbox ? [
           this.action("নতুন পণ্য যোগ · Add pharmacy product", async () => this.createProductForm()),
-          this.action("স্যান্ডবক্স ডিভাইস · Provision IoT collar", async () => this.provisionCollarForm()),
         ] : []),
         ...(result.nextCursor ? [this.action("পরের পাতা · Next page", () => this.openPage(section, result.nextCursor!))] : []),
         ...(cursor ? [this.action("প্রথম পাতা · First page", () => this.openPage(section))] : []),
@@ -584,35 +599,6 @@ export class AdminWorkspace extends CareWorkspace {
           stockQuantity: Number(values.stockQuantity),
         });
         await this.openPage("pharmacy");
-      },
-    );
-  }
-
-  private provisionCollarForm() {
-    this.form(
-      "স্যান্ডবক্স আইওটি কলার · Provision sandbox IoT collar",
-      [
-        { key: "serialNumber", label: "Device serial number", value: "PALITO-COLLAR-02", maxLength: 80 },
-        checked("Provision this sandbox collar and display its one-time pairing secret"),
-      ],
-      async (values) => {
-        const device = await this.write<{
-          id: string;
-          serialNumber: string;
-          provisioningSecret?: string;
-        }>("/devices/provision", {
-          serialNumber: values.serialNumber!.trim(),
-        });
-        if (device.provisioningSecret) {
-          this.showCode(
-            `Device ${device.serialNumber} (ID: ${device.id})`,
-            device.provisioningSecret,
-            new Date(Date.now() + 3600_000).toISOString(),
-            () => this.openPage("pharmacy"),
-          );
-        } else {
-          await this.openPage("pharmacy");
-        }
       },
     );
   }

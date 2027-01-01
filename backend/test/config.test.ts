@@ -39,11 +39,6 @@ test('CORS uses exact origins and production forbids insecure development config
   assert.equal(defaults.WORKER_POLL_MS, 5000);
   assert.equal(defaults.WORKER_BATCH_SIZE, 25);
   assert.equal(defaults.EXTENSIONS_SANDBOX_ENABLED, false);
-  assert.equal(defaults.TELEMETRY_ENABLED, false);
-  assert.throws(() => testConfig({ TELEMETRY_ENABLED: 'true' }), /Physical sensor telemetry/);
-  const sensor = { AUTH_MODE: 'firebase', FIREBASE_PROJECT_ID: 'palito-config-test', TELEMETRY_ENABLED: 'true' };
-  assert.equal(testConfig({ ...production, ...sensor }).TELEMETRY_ENABLED, true);
-  assert.throws(() => testConfig({ ...sensor, EXTENSIONS_SANDBOX_ENABLED: 'true' }), /Physical sensor telemetry/);
   assert.equal(defaults.PRIVATE_FILE_STORAGE, 'postgresql');
   const bucket = { PRIVATE_FILE_S3_BUCKET: 'palito-test-private', PRIVATE_FILE_S3_REGION: 'us-east-1' };
   assert.throws(() => testConfig({ PRIVATE_FILE_STORAGE: 's3' }), /bucket and region/);

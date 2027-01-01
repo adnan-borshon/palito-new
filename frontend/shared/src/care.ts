@@ -18,7 +18,6 @@ export interface CareProfile {
     educationalContent?: boolean;
     vetAdvisory?: boolean;
     consultationVideo?: boolean;
-    telemetry?: boolean;
   };
   userId: string;
   displayName: string;
@@ -31,17 +30,6 @@ type VetAdvisory = {
   uncertaintyNote: string;
   createdAt: string;
 };
-type SensorView = {
-  status: "UNPAIRED" | "WAITING" | "CONNECTED" | "DISCONNECTED";
-  activeBinding: { id: string; lastObservedAt: string | null;
-    device: { serialNumber: string; reportingIntervalSeconds: number } } | null;
-  sampleCount: number;
-  missingSampleRatio: number | null;
-  items: { id: string; observedAt: string; temperatureC: string;
-    heartRateBpm: number; activityIndex: number; batteryPct: number }[];
-};
-type SensorAlert = { id: string; title: string; summary: string; createdAt: string; status: string; version: number;
-  animal?: { id: string; name: string; tag: string } };
 type LocalArea = { code: string; district: string; upazila: string };
 type AreaList = {
   items: LocalArea[];
@@ -299,6 +287,8 @@ export interface CareView {
   form: CareForm | null;
   image: string | null;
   uploadAnimalId: string | null;
+  animalPhoto?: string | null;
+  animalHasPhoto?: boolean;
   uploadFarmId?: string | null;
   farmPhoto?: string | null;
   farmHasPhoto?: boolean;
@@ -378,6 +368,8 @@ export function careInitialView(inboxOnly = false): CareView {
     form: null,
     image: null,
     uploadAnimalId: null,
+    animalPhoto: null,
+    animalHasPhoto: false,
     uploadFarmId: null,
     farmPhoto: null,
     farmHasPhoto: false,
@@ -421,11 +413,19 @@ export class CareWorkspace {
     const clearFarm =
       patch.uploadFarmId === undefined &&
       (patch.section !== undefined || patch.uploadAnimalId !== undefined);
+    const clearAnimalPhoto =
+      patch.animalPhoto === undefined &&
+      (patch.section !== undefined ||
+        patch.uploadFarmId !== undefined ||
+        patch.uploadAnimalId === null);
     this.view = {
       ...this.view,
       ...(patch.cards ? { privateCode: null } : {}),
       ...(clearFarm
         ? { uploadFarmId: null, farmPhoto: null, farmHasPhoto: false }
+        : {}),
+      ...(clearAnimalPhoto
+        ? { animalPhoto: null, animalHasPhoto: false }
         : {}),
       ...patch,
     };
@@ -851,11 +851,6 @@ export class CareWorkspace {
               this.action("বিজ্ঞপ্তি · Notifications", () =>
                 this.notifications(),
               ),
-              ...(profile.features?.telemetry || profile.features?.extensionsSandbox
-                ? !isVet
-                  ? [this.action("সেন্সর সতর্কতা · Sensor alerts", () => this.sensorAlerts())]
-                  : []
-                : []),
               this.action("বিজ্ঞপ্তি পছন্দ · Notification prefs", () =>
                 this.preferencesForm(),
               ),
@@ -943,6 +938,12 @@ export class CareWorkspace {
               ),
               ...(animal.status === "ACTIVE"
                 ? [
+                    this.action(
+                      animal.photoFileId
+                        ? "ছবি পরিবর্তন · Change photo"
+                        : "ছবি যোগ করুন · Add photo",
+                      () => this.passport(animal.id),
+                    ),
                     this.action("Edit animal", async () =>
                       this.editAnimal(animal),
                     ),
@@ -1159,16 +1160,7 @@ export class CareWorkspace {
               ? `/farms/${farm.id}/photo?v=${farm.photoVersion}`
               : undefined,
           lines: overviewLines,
-          actions: [
-            this.action("পশু যোগ করুন · Add animal", async () =>
-              this.animalForm([farm], undefined, farm.id, () =>
-                this.farmDetail(farm.id),
-              ),
-            ),
-            this.action("খামার সম্পাদনা · Edit farm", async () =>
-              this.farmForm(farm, () => this.farmDetail(farm.id)),
-            ),
-          ],
+          actions: [],
         },
         ...(animals.length > 0
           ? animals.map((animal) => ({
@@ -1193,6 +1185,12 @@ export class CareWorkspace {
                 ),
                 ...(animal.status === "ACTIVE"
                   ? [
+                      this.action(
+                        animal.photoFileId
+                          ? "ছবি পরিবর্তন · Change photo"
+                          : "ছবি যোগ করুন · Add photo",
+                        () => this.passport(animal.id),
+                      ),
                       this.action("Edit animal", async () =>
                         this.editAnimal(animal, () => this.farmDetail(farm.id)),
                       ),
@@ -1421,6 +1419,18 @@ export class CareWorkspace {
     const owner = passport.animal;
     const profile =
       this.view.profile ?? (await this.request<CareProfile>("/me"));
+    let animalPhoto: string | null = null;
+    if (owner.photoFileId) {
+      try {
+        const bytes = await this.request<ArrayBuffer>(
+          `/files/${owner.photoFileId}/download`,
+          { binary: true },
+        );
+        animalPhoto = `data:image/png;base64,${careBase64(new Uint8Array(bytes))}`;
+      } catch {
+        animalPhoto = null;
+      }
+    }
     this.returnTo = () => this.passport(id);
     this.emit({
       section: null,
@@ -1428,13 +1438,13 @@ export class CareWorkspace {
       form: null,
       image: null,
       uploadAnimalId: id,
+      animalPhoto,
+      animalHasPhoto: !!owner.photoFileId,
       uploadOwner: owner.ownerId === profile.userId,
       actions: [
         this.action("সব খামার · Back to workspace", () => this.home()),
         ...(owner.ownerId === profile.userId
           ? [
-              ...((profile.features?.telemetry || profile.features?.extensionsSandbox) && owner.status === "ACTIVE"
-                ? [this.action("পশুর সেন্সর · Animal sensor", () => this.animalSensor(id, owner.name))] : []),
               ...(passport.vaccines && owner.status === "ACTIVE"
                 ? [
                     this.action(
@@ -1671,70 +1681,29 @@ export class CareWorkspace {
     });
     this.watchList(() => this.passport(id, cursor));
   }
-  async animalSensor(animalId: string, name: string) {
-    const sensor = await this.request<SensorView>(`/animals/${animalId}/telemetry`);
-    const binding = sensor.activeBinding;
-    const statuses: Record<SensorView["status"], string> = {
-      UNPAIRED: "সেন্সর যুক্ত নেই · No sensor paired",
-      WAITING: "প্রথম রিডিংয়ের অপেক্ষায় · Waiting for the first reading",
-      CONNECTED: "সাম্প্রতিক রিডিং পাওয়া গেছে · Recent reading received",
-      DISCONNECTED: "নতুন রিডিং আসছে না · Sensor readings have stopped",
-    };
-    const pair = async () => this.form("সেন্সর যুক্ত করুন · Pair sensor", [
-      { ...f("deviceId", "ডিভাইস আইডি · Device ID"), maxLength: 36 },
-      { ...f("pairingCode", "একবার ব্যবহারযোগ্য কোড · One-time pairing code", "", "secret"), maxLength: 64 },
-    ], async values => {
-      const deviceId = required(values, "deviceId");
-      const provisioningSecret = required(values, "pairingCode");
-      if (!/^[a-f0-9]{64}$/.test(provisioningSecret)) throw new CareFailure(400);
-      await this.write(`/animals/${animalId}/device-bindings`, { deviceId, provisioningSecret });
-      await this.animalSensor(animalId, name);
-    });
-    const unpair = async () => this.form("সেন্সর বিচ্ছিন্ন করুন · Unpair sensor", [
-      f("confirm", "আবার যুক্ত করতে নতুন কোড লাগবে · Pairing again requires a new code", "false", "check"),
-    ], async () => {
-      await this.write(`/device-bindings/${binding!.id}`, {}, undefined, "DELETE");
-      await this.animalSensor(animalId, name);
-    });
-    this.emit({ section: null, title: `${name} · সেন্সর / Sensor`, form: null, image: null, uploadAnimalId: null,
-      actions: [this.action("পাসপোর্ট · Back to passport", () => this.passport(animalId)),
-        this.action("সেন্সর সতর্কতা · Sensor alerts", () => this.sensorAlerts()),
-        binding ? this.action("বিচ্ছিন্ন করুন · Unpair", unpair) : this.action("যুক্ত করুন · Pair sensor", pair)],
-      cards: [{ id: "sensor-status", title: statuses[sensor.status], lines: binding ? [
-        binding.device.serialNumber,
-        ...(binding.lastObservedAt ? [`সর্বশেষ · Last reading ${careTime(binding.lastObservedAt)}`] : []),
-        `গত সর্বোচ্চ ৭ দিনে · Readings in up to 7 days ${sensor.sampleCount}`,
-        ...(sensor.missingSampleRatio !== null ? [`প্রত্যাশিত রিডিং অনুপস্থিত · Missed intervals ${Math.round(sensor.missingSampleRatio * 100)}%`] : []),
-      ] : [], actions: [] }, ...sensor.items.map(item => ({ id: item.id, title: careTime(item.observedAt), lines: [
-        `সেন্সরের তাপমাত্রা · Sensor temperature ${item.temperatureC} °C`,
-        `হৃদস্পন্দন · Heart rate ${item.heartRateBpm} bpm`,
-        `চলাচল সূচক · Activity index ${item.activityIndex}/100`,
-        `ব্যাটারি · Battery ${item.batteryPct}%`,
-      ], actions: [] }))],
-    });
-    this.watchList(() => this.animalSensor(animalId, name));
-  }
 
-  async sensorAlerts(cursor?: string) {
-    const alerts = await this.request<CarePage<SensorAlert>>(`/alerts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
-    this.emit({ section: null, title: "সেন্সর সতর্কতা · Sensor alerts", form: null, image: null, uploadAnimalId: null,
-      actions: [this.action("ফিরে যান · Back to workspace", () => this.home()),
-        ...(alerts.nextCursor ? [this.action("পরবর্তী · Next", () => this.sensorAlerts(alerts.nextCursor!))] : [])],
-      cards: alerts.items.length ? alerts.items.map(alert => this.sensorAlertCard(alert, () => this.sensorAlerts(cursor)))
-        : [{ id: "sensor-alert-empty", title: "কোনো সেন্সর সতর্কতা নেই · No sensor alerts", lines: [], actions: [] }],
+  async uploadAnimalPhoto(
+    animalId: string,
+    bytes: ArrayBuffer,
+    contentType: string,
+  ) {
+    const cleanType = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+    if (
+      !["image/png", "image/jpeg", "image/webp"].includes(cleanType) ||
+      bytes.byteLength < 64 ||
+      bytes.byteLength > 4194304
+    ) {
+      throw new Error(
+        "সর্বোচ্চ ৪ এমবি PNG, JPEG বা WebP ছবি নির্বাচন করুন। · Choose a PNG, JPEG, or WebP image up to 4 MB.",
+      );
+    }
+    await this.request(`/animals/${animalId}/photo`, {
+      method: "PUT",
+      raw: bytes,
+      contentType: cleanType,
     });
-    this.watchList(() => this.sensorAlerts(cursor));
-  }
-
-  private sensorAlertCard(alert: SensorAlert, refresh: () => Promise<void>): CareCard {
-    const animal = alert.animal;
-    return { id: alert.id, title: alert.title, lines: [...(animal ? [`${animal.name} · ${animal.tag}`] : []), alert.summary, careTime(alert.createdAt),
-      alert.status === "ACKNOWLEDGED" ? "স্বীকৃত · Acknowledged" : "পর্যালোচনা বাকি · Needs review"],
-      actions: [...(animal ? [this.action("পশুর সেন্সর · Animal sensor", () => this.animalSensor(animal.id, animal.name))] : []),
-        ...(alert.status === "ACKNOWLEDGED" ? [] : [this.action("স্বীকার করুন · Acknowledge", async () => {
-        await this.write(`/alerts/${alert.id}/acknowledgement`, {}, alert.version);
-        await refresh();
-      })])] };
+    await this.passport(animalId);
+    this.emit({ notice: "পশুর ছবি সংরক্ষিত হয়েছে · Animal photo saved." });
   }
 
   async upload(animalId: string, bytes: ArrayBuffer, contentType: string, evidence = false) {
@@ -2332,6 +2301,42 @@ export class CareWorkspace {
   async openVetAdvisories() {
     return this.vetAdvisories();
   }
+  async openVaccineSchedule() {
+    return this.vaccineSchedule();
+  }
+  async openPublishedContent() {
+    return this.publishedContent();
+  }
+  async openPharmacyCatalog() {
+    return this.pharmacyCatalog();
+  }
+  async openCareView(viewName: string) {
+    if (viewName === "home" || viewName === "animals" || viewName === "visits" || viewName === "prescriptions") {
+      return this.home(viewName);
+    }
+    if (!this.view.profile) {
+      const profile = await this.authenticated(async (_read, p) => p);
+      this.emit({ profile });
+    }
+    switch (viewName) {
+      case "vets":
+        return this.openVetDirectory();
+      case "vaccines":
+        return this.openVaccineSchedule();
+      case "alerts":
+        return this.openDiseaseAlerts();
+      case "advisory":
+        return this.openVetAdvisories();
+      case "pharmacy":
+        return this.openPharmacyCatalog();
+      case "content":
+        return this.openPublishedContent();
+      case "schedule":
+        return this.openSchedule();
+      default:
+        return this.home("home");
+    }
+  }
   private async schedule(after?: string) {
     const endpoint = "/vets/me/availability";
     const schedule = await this.request<{ version: number; items: CareSlot[]; nextAfter?: string }>(
@@ -2755,9 +2760,6 @@ export class CareWorkspace {
           break;
         case "outbreak":
           if (profile.features?.alerts) open("বিস্তারিত · View alerts", () => this.areaWarnings());
-          break;
-        case "device_alert":
-          if (profile.features?.telemetry || profile.features?.extensionsSandbox) open("সেন্সর সতর্কতা · View sensor alerts", () => this.sensorAlerts());
           break;
       }
     }

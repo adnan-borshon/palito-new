@@ -2,7 +2,9 @@ import { Link, router, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   Image,
+  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
   type ImageSourcePropType,
@@ -21,7 +23,9 @@ import {
   type UiLocale,
 } from "@palito/shared/i18n";
 import {
+  isSidebarItemActive,
   workspaceLinks,
+  workspaceSidebarGroups,
   type WorkspaceArea,
   type WorkspaceNavProfile,
 } from "@palito/shared/workspace-navigation";
@@ -275,11 +279,13 @@ export function WorkspaceBottomNav({
 }
 
 export function WorkspaceHeader({
+  area,
   profile,
   title,
   refresh,
   busy,
   voiceGuide,
+  activeView,
 }: {
   area: WorkspaceArea;
   profile: WorkspaceNavProfile | null;
@@ -287,14 +293,28 @@ export function WorkspaceHeader({
   refresh: CareAction;
   busy: boolean;
   voiceGuide?: { id: string; bn: string; en: string } | null;
+  activeView?: string;
 }) {
   const session = useMobileSession();
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const locale = profile?.locale ? normalizeLocale(profile.locale) : session.locale;
   const roleMeta = resolveLiveRoleMeta(profile);
   const roleLabel = formatLiveRoleLabel(roleMeta, locale);
   const isFarmer = roleMeta.key === "farmer";
   const aiEnabled = isFarmer && !!session.profile?.features?.aiChat;
   const voiceEnabled = isFarmer && !!(profile?.features?.voice ?? session.profile?.features?.voice);
+  const sidebarGroups = workspaceSidebarGroups(profile, "mobile");
+  const currentPath =
+    area === "care"
+      ? "/care"
+      : area === "finance"
+        ? "/finance"
+        : area === "operations"
+          ? "/operations"
+          : "/inbox";
+  const currentParams: Record<string, string | undefined> = activeView
+    ? { view: activeView, tab: activeView, section: activeView }
+    : {};
   const avatar =
     roleMeta.key === "vet"
       ? vetAvatar
@@ -306,6 +326,16 @@ export function WorkspaceHeader({
     <>
       <View style={styles.brandRow}>
         <View style={styles.brand}>
+          {profile && sidebarGroups.length > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(locale, "মেনু খুলুন", "Open navigation menu")}
+              onPress={() => setDrawerOpen(true)}
+              style={styles.menuPill}
+            >
+              <Icon name="menu-outline" size={20} color={colors.brandDeep} />
+            </Pressable>
+          )}
           <View style={styles.markWrap}>
             <Image
               source={mark}
@@ -406,6 +436,108 @@ export function WorkspaceHeader({
           />
         </View>
       </View>
+
+      {profile && sidebarGroups.length > 0 && (
+        <Modal
+          visible={drawerOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setDrawerOpen(false)}
+        >
+          <View style={styles.drawerBackdrop}>
+            <View style={styles.drawerPanel}>
+              <View style={styles.drawerHeader}>
+                <View style={styles.brand}>
+                  <View style={styles.markWrap}>
+                    <Image
+                      source={mark}
+                      style={styles.mark}
+                      resizeMode="contain"
+                      accessible={false}
+                    />
+                  </View>
+                  <View style={styles.brandText}>
+                    <AppText variant="label" color={colors.brandDeep}>
+                      {t(locale, "পালিতো", "Palito")}
+                    </AppText>
+                    <AppText variant="caption" color={colors.brand}>
+                      {roleLabel}
+                    </AppText>
+                  </View>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t(locale, "মেনু বন্ধ করুন", "Close navigation menu")}
+                  onPress={() => setDrawerOpen(false)}
+                  style={styles.menuPill}
+                >
+                  <Icon name="close-outline" size={20} color={colors.text} />
+                </Pressable>
+              </View>
+              <ScrollView
+                style={styles.drawerScroll}
+                contentContainerStyle={styles.drawerContent}
+              >
+                {sidebarGroups.map((group) => (
+                  <View key={group.id} style={styles.drawerGroup}>
+                    <AppText
+                      variant="caption"
+                      color={colors.muted}
+                      style={styles.drawerGroupLabel}
+                    >
+                      {group.label}
+                    </AppText>
+                    {group.items.map((item) => {
+                      const active = isSidebarItemActive(
+                        item,
+                        currentPath,
+                        currentParams,
+                      );
+                      return (
+                        <Pressable
+                          key={item.id}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => {
+                            setDrawerOpen(false);
+                            router?.push(item.href as Href);
+                          }}
+                          style={({ pressed }) => [
+                            styles.drawerItem,
+                            active && styles.drawerItemActive,
+                            pressed && styles.tabPressed,
+                          ]}
+                        >
+                          <Icon
+                            name={iconMap[item.icon]}
+                            size={18}
+                            color={active ? colors.brand : colors.muted}
+                          />
+                          <AppText
+                            variant="body"
+                            color={active ? colors.brandDeep : colors.text}
+                            style={[
+                              styles.drawerItemText,
+                              active && styles.drawerItemTextActive,
+                            ]}
+                          >
+                            {item.label}
+                          </AppText>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+            <Pressable
+              style={styles.drawerScrim}
+              accessibilityLabel={t(locale, "মেনু বন্ধ করুন", "Close navigation menu")}
+              onPress={() => setDrawerOpen(false)}
+            />
+          </View>
+        </Modal>
+      )}
     </>
   );
 }
@@ -970,5 +1102,80 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     padding: spacing.sm,
     gap: 4,
+  },
+  menuPill: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  drawerBackdrop: {
+    flex: 1,
+    flexDirection: "row",
+    backgroundColor: "rgba(12, 48, 42, 0.42)",
+  },
+  drawerScrim: {
+    flex: 1,
+  },
+  drawerPanel: {
+    width: "80%",
+    maxWidth: 310,
+    backgroundColor: colors.surface,
+    borderRightWidth: 1,
+    borderRightColor: colors.border,
+    paddingTop: spacing.xl,
+  },
+  drawerHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  drawerScroll: {
+    flex: 1,
+  },
+  drawerContent: {
+    padding: spacing.md,
+    gap: spacing.md,
+    paddingBottom: spacing.xl,
+  },
+  drawerGroup: {
+    gap: 4,
+  },
+  drawerGroupLabel: {
+    fontFamily: fonts.bold,
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+    paddingHorizontal: spacing.xs,
+    marginBottom: 2,
+  },
+  drawerItem: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 9,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  drawerItemActive: {
+    backgroundColor: colors.brandPale,
+    borderColor: "#CCE0DB",
+  },
+  drawerItemText: {
+    flex: 1,
+    fontSize: 14,
+  },
+  drawerItemTextActive: {
+    fontFamily: fonts.bold,
   },
 });

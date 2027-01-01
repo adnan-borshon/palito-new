@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import * as ExpoRouter from "expo-router";
 import { useFocusEffect } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
@@ -81,8 +82,11 @@ function tryNativeFirebaseAuth(): NativeFirebaseAuthModule | null {
   }
 }
 
-const secondaryCareToolPattern =
-  /(Notification prefs|Notifications|Set area|Sensor alerts)/i;
+const secondaryCareToolPattern = /(Notification prefs|Notifications|Set area)/i;
+const sidebarPromotedFeaturePattern =
+  /(Find a vet|Vaccine schedule|Disease alerts|Veterinary advisory|Published content|Pharmacy & orders|AI triage)/i;
+const mobileBottomNavDuplicatePattern =
+  /^(সহায়তা · Help & support|বিজ্ঞপ্তি · Notifications)$/i;
 const backActionPattern = /^(Back|ফিরে যান|ফিরুন|সব খামার)/i;
 
 type VetActiveTab = "home" | "visits" | "schedule" | "alerts" | "prescriptions";
@@ -224,6 +228,22 @@ export default function CareScreen({
   inboxOnly?: boolean;
 }) {
   const session = useMobileSession();
+  const routeParams = (
+    typeof ExpoRouter.useLocalSearchParams === "function"
+      ? ExpoRouter.useLocalSearchParams()
+      : {}
+  ) as { view?: string; section?: string };
+  const requestedTarget = operations
+    ? typeof routeParams.section === "string"
+      ? routeParams.section
+      : "overview"
+    : inboxOnly
+      ? "inbox"
+      : typeof routeParams.view === "string"
+        ? routeParams.view
+        : "home";
+  const requestedTargetRef = useRef(requestedTarget);
+  requestedTargetRef.current = requestedTarget;
   const [view, setView] = useState<CareView>(() => careInitialView(inboxOnly));
   const [showMoreTools, setShowMoreTools] = useState(false);
   const [urgentModalOpen, setUrgentModalOpen] = useState(false);
@@ -285,9 +305,35 @@ export default function CareScreen({
     }
   }, [session.profile?.locale]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const openRequestedTarget = useCallback(
+    (target: string) => {
+      if (operations) {
+        return workspace.act(() =>
+          (workspace as AdminWorkspace).openSection(target),
+        );
+      }
+      if (inboxOnly) {
+        return workspace.act(() => workspace.home());
+      }
+      if (
+        target === "home" ||
+        target === "visits" ||
+        target === "schedule" ||
+        target === "alerts" ||
+        target === "prescriptions"
+      ) {
+        setVetTab(target);
+      }
+      return workspace.act(() => workspace.openCareView(target));
+    },
+    [inboxOnly, operations, workspace],
+  );
+
+  const focusedRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
       let alive = true;
+      focusedRef.current = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const active = () =>
         AppState.currentState !== "background" &&
@@ -302,7 +348,7 @@ export default function CareScreen({
             !picking.current &&
             !workspace.view.videoCall
           ) {
-            void workspace.act(() => workspace.home());
+            void openRequestedTarget(requestedTargetRef.current);
           }
         });
       };
@@ -336,14 +382,24 @@ export default function CareScreen({
       schedule();
       return () => {
         alive = false;
+        focusedRef.current = false;
         unsubscribeFb?.();
         unsubscribeToken();
         listener.remove();
         if (timer) clearTimeout(timer);
         workspace.clear();
       };
-    }, [workspace]),
+    }, [workspace, openRequestedTarget]),
   );
+
+  const lastMobileTargetRef = useRef(requestedTarget);
+  useEffect(() => {
+    if (!focusedRef.current) return;
+    if (lastMobileTargetRef.current === requestedTarget) return;
+    lastMobileTargetRef.current = requestedTarget;
+    resetFilters();
+    void openRequestedTarget(requestedTarget);
+  }, [requestedTarget, openRequestedTarget]);
 
   const call = view.videoCall;
   useEffect(() => {
@@ -402,6 +458,98 @@ export default function CareScreen({
         evidence,
       );
     });
+  }
+
+  function selectAnimalPhoto(source: "library" | "camera") {
+    const run = async () => {
+      const animalId = view.uploadAnimalId;
+      const uid =
+        view.profile?.userId ??
+        tryNativeFirebaseAuth()?.getAuth()?.currentUser?.uid;
+      if (!animalId || !uid) return;
+      if (source === "camera") {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted) {
+          throw new Error(
+            t(
+              locale,
+              "ক্যামেরা ব্যবহারের অনুমতি প্রয়োজন।",
+              "Camera permission is required to take an animal photo.",
+            ),
+          );
+        }
+      }
+      picking.current = true;
+      const selected = await (
+        source === "camera"
+          ? ImagePicker.launchCameraAsync({
+              mediaTypes: ["images"],
+              quality: 0.75,
+              exif: false,
+              allowsMultipleSelection: false,
+            })
+          : ImagePicker.launchImageLibraryAsync({
+              mediaTypes: ["images"],
+              quality: 0.75,
+              exif: false,
+              allowsMultipleSelection: false,
+            })
+      ).finally(() => {
+        picking.current = false;
+      });
+      const currentUid = () =>
+        workspace.view.profile?.userId ??
+        tryNativeFirebaseAuth()?.getAuth()?.currentUser?.uid;
+      if (selected.canceled) {
+        if (currentUid() === uid)
+          await workspace.act(() => workspace.passport(animalId));
+        return;
+      }
+      const asset = selected.assets[0];
+      if (!asset || currentUid() !== uid) return;
+      const file = new File(asset.uri);
+      if (file.size > 4194304) {
+        throw new Error(
+          t(
+            locale,
+            "সর্বোচ্চ ৪ এমবি ছবি নির্বাচন করুন।",
+            "Choose an image up to 4 MB.",
+          ),
+        );
+      }
+      const bytes = await file.bytes();
+      const mime =
+        asset.mimeType &&
+        ["image/png", "image/jpeg", "image/webp"].includes(asset.mimeType)
+          ? asset.mimeType
+          : file.type &&
+              ["image/png", "image/jpeg", "image/webp"].includes(file.type)
+            ? file.type
+            : "image/jpeg";
+      await workspace.act(async () => {
+        await workspace.uploadAnimalPhoto(
+          animalId,
+          bytes.buffer.slice(
+            bytes.byteOffset,
+            bytes.byteOffset + bytes.byteLength,
+          ) as ArrayBuffer,
+          mime,
+        );
+      });
+    };
+    void run().catch((err) =>
+      workspace.act(async () => {
+        throw err instanceof Error
+          ? err
+          : new Error(
+              t(
+                locale,
+                "সর্বোচ্চ ৪ এমবি PNG, JPEG বা WebP ছবি নির্বাচন করুন।",
+                "Choose a PNG, JPEG, or WebP image up to 4 MB.",
+              ),
+            );
+      }),
+    );
   }
 
   function selectUpload(evidence: boolean) {
@@ -564,11 +712,20 @@ export default function CareScreen({
   const primaryActions = isAdminSubView
     ? []
     : area === "care" && view.section === "home"
-      ? filteredRemaining.filter((a) => !secondaryCareToolPattern.test(a.label))
+      ? filteredRemaining.filter(
+          (a) =>
+            !secondaryCareToolPattern.test(a.label) &&
+            !sidebarPromotedFeaturePattern.test(a.label) &&
+            !mobileBottomNavDuplicatePattern.test(a.label),
+        )
       : filteredRemaining;
   const secondaryActions =
     area === "care" && view.section === "home"
-      ? filteredRemaining.filter((a) => secondaryCareToolPattern.test(a.label))
+      ? filteredRemaining.filter(
+          (a) =>
+            secondaryCareToolPattern.test(a.label) &&
+            !mobileBottomNavDuplicatePattern.test(a.label),
+        )
       : [];
 
   const healthCard = operations
@@ -787,6 +944,11 @@ export default function CareScreen({
           title={view.title}
           busy={controlsDisabled}
           voiceGuide={pageVoiceGuide}
+          activeView={
+            operations
+              ? adminActiveSection ?? requestedTarget
+              : view.section ?? requestedTarget
+          }
           refresh={{
             label: operations
               ? t(locale, "রিফ্রেশ", "Refresh administration")
@@ -1383,23 +1545,84 @@ export default function CareScreen({
           </Card>
         )}
         {view.uploadAnimalId && !view.form && (
-          <Card>
-            {view.uploadOwner && (
+          <Card style={{ gap: 12 }}>
+            {view.animalPhoto ? (
+              <Image
+                accessibilityLabel={t(locale, "পশুর ছবি", "Animal photo")}
+                source={{ uri: view.animalPhoto }}
+                style={{
+                  height: 210,
+                  width: "100%",
+                  borderRadius: radii.md,
+                  backgroundColor: colors.background,
+                }}
+                resizeMode="cover"
+              />
+            ) : (
+              <View
+                style={{
+                  paddingVertical: 20,
+                  paddingHorizontal: 14,
+                  borderRadius: radii.md,
+                  borderWidth: 1,
+                  borderStyle: "dashed",
+                  borderColor: "#CCE0DB",
+                  backgroundColor: colors.brandPale,
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <AppText variant="label" color={colors.brandDeep}>
+                  {t(
+                    locale,
+                    "পশুর কোনো ছবি এখনো যোগ করা হয়নি",
+                    "No animal photo added yet",
+                  )}
+                </AppText>
+                <AppText
+                  variant="caption"
+                  color={colors.muted}
+                  style={{ textAlign: "center" }}
+                >
+                  {t(
+                    locale,
+                    "গ্যালারি থেকে ছবি দিন অথবা ক্যামেরায় ছবি তুলুন (সর্বোচ্চ ৪ এমবি)।",
+                    "Pick a photo from your gallery or take one with the camera (up to 4 MB).",
+                  )}
+                </AppText>
+              </View>
+            )}
+            <View style={{ gap: 8 }}>
+              {view.uploadOwner && (
+                <>
+                  <UiButton
+                    variant="primary"
+                    icon="add-circle-outline"
+                    title={
+                      view.animalHasPhoto
+                        ? t(locale, "গ্যালারি থেকে পশুর ছবি পরিবর্তন করুন", "Change animal photo")
+                        : t(locale, "পশুর ছবি আপলোড করুন", "Upload animal photo")
+                    }
+                    disabled={view.busy || !!view.paused}
+                    onPress={() => selectAnimalPhoto("library")}
+                  />
+                  <UiButton
+                    variant="secondary"
+                    icon="camera-outline"
+                    title={t(locale, "ক্যামেরায় পশুর ছবি তুলুন", "Take animal photo")}
+                    disabled={view.busy || !!view.paused}
+                    onPress={() => selectAnimalPhoto("camera")}
+                  />
+                </>
+              )}
               <UiButton
                 variant="secondary"
-                icon="add-circle-outline"
-                title={t(locale, "পশুর ছবি আপলোড করুন", "Upload animal photo")}
+                icon="document-text-outline"
+                title={t(locale, "চিকিৎসার প্রমাণ আপলোড করুন", "Upload clinical evidence")}
                 disabled={view.busy || !!view.paused}
-                onPress={() => selectUpload(false)}
+                onPress={() => selectUpload(true)}
               />
-            )}
-            <UiButton
-              variant="secondary"
-              icon="document-text-outline"
-              title={t(locale, "চিকিৎসার প্রমাণ আপলোড করুন", "Upload clinical evidence")}
-              disabled={view.busy || !!view.paused}
-              onPress={() => selectUpload(true)}
-            />
+            </View>
           </Card>
         )}
         {view.image && (

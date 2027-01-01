@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth, type Auth, type CreateRequest, type UserRecord } from 'firebase-admin/auth';
 import type { PrismaClient } from '../generated/prisma/client.js';
@@ -7,7 +6,6 @@ import { dateOnly } from '../platform/data-contracts.js';
 import { assertSyntheticSeedAllowed } from './synthetic.js';
 
 const sampleId = (number: number) => `a0110000-0000-4000-8000-${String(number).padStart(12, '0')}`;
-const sha256Hex = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex');
 
 const farmers = [
   {
@@ -119,9 +117,6 @@ const sampleProducts = [
     stockQuantity: 25,
   },
 ] as const;
-
-export const LOCAL_SAMPLE_COLLAR_ID = sampleId(90);
-export const LOCAL_SAMPLE_COLLAR_SECRET = 'palito-local-collar-secret-01';
 
 async function ensureAuthUser(auth: Auth, expected: CreateRequest & { uid: string }) {
   let user: UserRecord;
@@ -435,20 +430,6 @@ export async function seedLocalSample(prisma: PrismaClient) {
           update: {},
         });
       }
-
-      // IoT Collar ready for pairing in Care -> Passport -> Animal sensor
-      await tx.device.upsert({
-        where: { serialNumber: 'PALITO-COLLAR-01' },
-        create: {
-          id: LOCAL_SAMPLE_COLLAR_ID,
-          serialNumber: 'PALITO-COLLAR-01',
-          secretHash: sha256Hex(LOCAL_SAMPLE_COLLAR_SECRET),
-          telemetryProtocol: 'sandbox',
-          firmwareVersion: 'iot-v1',
-          status: 'ACTIVE',
-        },
-        update: {},
-      });
     });
   } finally {
     await deleteApp(app);

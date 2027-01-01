@@ -437,6 +437,39 @@ export class FinanceWorkspace {
     else this.renderHome(result.data);
   }
 
+  async openTab(tab?: string | null) {
+    if (!tab) return this.open();
+    const profile =
+      this.view.profile ??
+      (await this.authenticated(async (_send, p) => p));
+    if (!this.view.profile) this.emit({ profile });
+    const roles = new Set(profile.memberships.map((member) => member.role));
+    if (roles.has("INSURER_STAFF")) {
+      const q: "all" | "SUBMITTED" | "ACTIVE" | "claims" =
+        tab === "SUBMITTED" || tab === "ACTIVE" || tab === "claims" ? tab : "all";
+      return this.insuranceHome(q);
+    }
+    if (roles.has("BANK_STAFF")) {
+      if (tab === "requests") return this.openValuationRequests();
+      if (tab === "valuations") return this.openBankValuations();
+      const q: "all" | "SUBMITTED" | "ACTIVE" | "SETTLED" =
+        tab === "SUBMITTED" || tab === "ACTIVE" || tab === "SETTLED" ? tab : "all";
+      return this.home(q);
+    }
+    if (roles.has("ADMIN")) {
+      if (tab === "insurance") return this.insuranceHome("all");
+      if (tab === "reconcile") return this.openReconcile();
+      return this.home("all");
+    }
+    if (roles.has("VET")) {
+      return this.insuranceHome("claims");
+    }
+    // Farmer
+    if (tab === "valuations") return this.openValuationRequests();
+    if (tab === "insurance") return this.insuranceHome("all");
+    return this.home("all");
+  }
+
   refresh() {
     if (this.view.form) return;
     return this.act(this.reload ?? (() => this.open()));

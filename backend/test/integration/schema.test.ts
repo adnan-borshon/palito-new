@@ -746,12 +746,7 @@ test('Expo push consent, submission retries, receipt recovery and scoped revocat
   await pushScenario(prisma, urls(databaseName), t);
 });
 
-test('Physical sensor enrollment, HTTP telemetry, alerts, disconnect and ownership transfer use PostgreSQL', async () => {
-  const { sensorScenario } = await import('./sensor.scenario.js');
-  await sensorScenario(prisma, urls(databaseName));
-});
-
-test('M8 extensions (telemetry, alerts, bounded AI, call tokens, commerce/refund, published content & exports) and M9 cross-tenant security isolation',async()=>{
+test('M8 extensions (bounded AI, call tokens, commerce/refund, published content & exports) and M9 cross-tenant security isolation',async()=>{
  const {extensionsScenario}=await import('./extensions.scenario.js');await extensionsScenario(prisma,urls(databaseName));
 });
 

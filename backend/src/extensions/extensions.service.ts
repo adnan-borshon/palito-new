@@ -6,9 +6,8 @@ import {
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
-  UnauthorizedException,
 } from "@nestjs/common";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { Prisma } from "../generated/prisma/client.js";
 import type { AccountPrincipal } from "../identity/accounts.js";
 import { OutboxWorkerService } from "../ops/outbox.worker.js";
@@ -20,27 +19,20 @@ import type {
   AdminUsersPageDto,
   AdvanceFulfillmentDto,
   AiRequestDto,
-  AlertsPageDto,
-  BindDeviceDto,
   CancelOrderDto,
   ContentPageDto,
   CreateExportDto,
   CreateOrderDto,
   CreateProductDto,
   EmergencyRequestDto,
-  IngestTelemetryDto,
   OrdersPageDto,
   ProductsPageDto,
-  ProvisionDeviceDto,
-  SensorCredentialsDto,
   SaveContentDto,
   SetCartItemDto,
 } from "./dto.js";
 import {
   buildBoundedAiGuidance,
-  evaluateTelemetryRules,
   sanitizeAiPrompt,
-  validateTelemetryWindow,
 } from "./extensions-math.js";
 import {
   ADVISORY_CONSENT_VERSION,
@@ -55,8 +47,6 @@ import {
 type Tx = Prisma.TransactionClient;
 
 const IMMEDIATE_VET_COVERAGE_MS = 15 * 60_000;
-const SENSOR_PROTOCOL = "palito-https-v1";
-const PAIRING_PERIOD_MS = 24 * 3_600_000;
 
 const json = <T>(value: T): T =>
   JSON.parse(
@@ -79,20 +69,6 @@ function canonical(value: unknown): unknown {
 
 function sha256Hex(raw: string): string {
   return createHash("sha256").update(raw, "utf8").digest("hex");
-}
-
-function sensorSecretMatches(hash: string | null, value: string | undefined) {
-  return Boolean(hash && value && /^[a-f0-9]{64}$/.test(value) &&
-    timingSafeEqual(Buffer.from(hash, "hex"), Buffer.from(sha256Hex(value), "hex")));
-}
-
-function sensorCredentials(d: SensorCredentialsDto) {
-  if (!d.deviceSecret || !d.pairingCode || d.deviceSecret === d.pairingCode ||
-    !/^[a-f0-9]{64}$/.test(d.deviceSecret) || !/^[a-f0-9]{64}$/.test(d.pairingCode)) {
-    throw new BadRequestException("Distinct hexadecimal device and pairing credentials are required");
-  }
-  return { secretHash: sha256Hex(d.deviceSecret), pairingHash: sha256Hex(d.pairingCode),
-    pairingExpiresAt: new Date(Date.now() + PAIRING_PERIOD_MS) };
 }
 
 function instant(value: string): Date {
@@ -146,12 +122,6 @@ export class ExtensionsService {
     }
   }
 
-  private telemetryProtocol() {
-    if (this.config.TELEMETRY_ENABLED) return SENSOR_PROTOCOL;
-    this.requireExtensionsEnabled();
-    return "sandbox";
-  }
-
   private async requireAdmin(tx: Tx, p: AccountPrincipal) {
     if (!p.memberships.some(membership => membership.role === "ADMIN")) throw new ForbiddenException();
     const membership = await tx.membership.findFirst({
@@ -187,10 +157,9 @@ export class ExtensionsService {
     operation: string,
     payload: unknown,
     work: (tx: Tx) => Promise<T>,
-    gate: "sandbox" | "advisory" | "telemetry" | "administration" = "sandbox",
+    gate: "sandbox" | "advisory" | "administration" = "sandbox",
   ): Promise<T> {
-    if (gate === "telemetry") this.telemetryProtocol();
-    else if (gate === "sandbox") this.requireExtensionsEnabled();
+    if (gate === "sandbox") this.requireExtensionsEnabled();
     else if (gate === "advisory" && !isLiveAdvisoryProvider(this.config.AI_ADVISORY_PROVIDER)) throw new ServiceUnavailableException();
     if (!key || !/^[A-Za-z0-9_-]{8,100}$/.test(key)) {
       throw new BadRequestException("Valid Idempotency-Key header is required");
@@ -313,614 +282,6 @@ export class ExtensionsService {
       ],
     });
     return ledgerTx;
-  }
-
-  // ==================== M8a: Telemetry, Devices, Alerts & Farm Summary ====================
-
-  async provisionDevice(
-    p: AccountPrincipal,
-    key: string | undefined,
-    d: ProvisionDeviceDto,
-  ) {
-    const telemetryProtocol = this.telemetryProtocol();
-    const physical = telemetryProtocol === SENSOR_PROTOCOL;
-    if (physical && !p.memberships.some(membership => membership.role === "ADMIN")) throw new ForbiddenException();
-    if (physical && (!d.firmwareVersion?.trim() || !d.reportingIntervalSeconds)) {
-      throw new BadRequestException("Firmware and reporting interval are required");
-    }
-    return this.command(p, key, physical ? "sensor.provision" : "device.provision", d, async (tx) => {
-      await this.requireAdmin(tx, p);
-      const rawSecret = physical ? null : randomBytes(24).toString("hex");
-      const serialNumber = d.serialNumber.trim();
-      const existing = await tx.device.findUnique({ where: { serialNumber } });
-      if (existing) {
-        throw new ConflictException("Device serialNumber is already provisioned");
-      }
-      const device = await tx.device.create({
-        data: {
-          serialNumber,
-          ...(rawSecret ? { secretHash: sha256Hex(rawSecret) } : sensorCredentials(d)),
-          telemetryProtocol,
-          reportingIntervalSeconds: physical ? d.reportingIntervalSeconds : null,
-          firmwareVersion: d.firmwareVersion?.trim() || "iot-sandbox-v1",
-          status: "ACTIVE",
-        },
-      });
-      await tx.auditEvent.create({
-        data: {
-          actorId: p.userId,
-          actorKind: "USER",
-          action: "DEVICE_PROVISIONED",
-          targetKind: "device",
-          targetId: device.id,
-          metadata: { serialNumber },
-        },
-      });
-      return {
-        id: device.id,
-        serialNumber: device.serialNumber,
-        firmwareVersion: device.firmwareVersion,
-        status: device.status,
-        ...(rawSecret ? { provisioningSecret: rawSecret } : {
-          telemetryProtocol, reportingIntervalSeconds: device.reportingIntervalSeconds,
-          pairingExpiresAt: device.pairingExpiresAt,
-        }),
-      };
-    }, "telemetry");
-  }
-
-  async rotateSensorCredentials(p: AccountPrincipal, id: string, key: string | undefined, d: SensorCredentialsDto) {
-    if (!this.config.TELEMETRY_ENABLED) throw new ServiceUnavailableException();
-    if (!p.memberships.some(membership => membership.role === "ADMIN")) throw new ForbiddenException();
-    return this.command(p, key, `device.rotate:${id}`, d, async tx => {
-      await this.requireAdmin(tx, p);
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('device'), hashtext(${id}))`;
-      const device = await tx.device.findFirst({ where: { id, telemetryProtocol: SENSOR_PROTOCOL, status: "ACTIVE" } });
-      if (!device) throw new NotFoundException();
-      const credentials = sensorCredentials(d);
-      if (credentials.secretHash === device.secretHash || credentials.pairingHash === device.secretHash) {
-        throw new BadRequestException("Use fresh sensor credentials");
-      }
-      await tx.deviceBinding.updateMany({ where: { deviceId: id, status: "ACTIVE" },
-        data: { status: "UNBOUND", unboundAt: new Date(), version: { increment: 1 } } });
-      await tx.device.update({ where: { id }, data: credentials });
-      await tx.auditEvent.create({ data: { actorId: p.userId, actorKind: "USER", action: "DEVICE_CREDENTIALS_ROTATED",
-        targetKind: "device", targetId: id, metadata: {} } });
-      return { id, pairingExpiresAt: credentials.pairingExpiresAt };
-    }, "telemetry");
-  }
-
-  async retireSensor(p: AccountPrincipal, id: string, key: string | undefined) {
-    if (!this.config.TELEMETRY_ENABLED) throw new ServiceUnavailableException();
-    if (!p.memberships.some(membership => membership.role === "ADMIN")) throw new ForbiddenException();
-    return this.command(p, key, `sensor.retire:${id}`, {}, async tx => {
-      await this.requireAdmin(tx, p);
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('device'), hashtext(${id}))`;
-      const device = await tx.device.findFirst({ where: { id, telemetryProtocol: SENSOR_PROTOCOL } });
-      if (!device) throw new NotFoundException();
-      if (device.status === "ACTIVE") {
-        await tx.deviceBinding.updateMany({ where: { deviceId: id, status: "ACTIVE" },
-          data: { status: "UNBOUND", unboundAt: new Date(), version: { increment: 1 } } });
-        await tx.device.update({ where: { id }, data: { status: "RETIRED", pairingHash: null, pairingExpiresAt: null } });
-        await tx.auditEvent.create({ data: { actorId: p.userId, actorKind: "USER", action: "DEVICE_RETIRED",
-          targetKind: "device", targetId: id, metadata: {} } });
-      }
-      return { id, status: "RETIRED" };
-    }, "telemetry");
-  }
-
-  async bindDevice(
-    p: AccountPrincipal,
-    animalId: string,
-    key: string | undefined,
-    d: BindDeviceDto,
-  ) {
-    const telemetryProtocol = this.telemetryProtocol();
-    const physical = telemetryProtocol === SENSOR_PROTOCOL;
-    return this.command(
-      p,
-      key,
-      `${physical ? "sensor" : "device"}.bind:${animalId}`,
-      d,
-      async (tx) => {
-        if (physical) await tx.$queryRaw`SELECT id FROM palito.animals WHERE id=${animalId}::uuid FOR SHARE`;
-        else await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('animal'), hashtext(${animalId}))`;
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('device'), hashtext(${d.deviceId}))`;
-        const animal = await this.requireActiveFarmerOwner(tx, p, animalId);
-        if (animal.status !== "ACTIVE") {
-          throw new ConflictException("Only ACTIVE animals can bind telemetry devices");
-        }
-        const device = await tx.device.findUnique({ where: { id: d.deviceId } });
-        if (!device || device.status !== "ACTIVE" || device.telemetryProtocol !== telemetryProtocol) {
-          throw new NotFoundException("Active device not found");
-        }
-        const validProof = physical
-          ? sensorSecretMatches(device.pairingHash, d.provisioningSecret) && (device.pairingExpiresAt?.getTime() ?? 0) > Date.now()
-          : device.secretHash === sha256Hex(d.provisioningSecret.trim());
-        if (!validProof) {
-          throw new ForbiddenException("Invalid device provisioning proof");
-        }
-        const lastBinding = await tx.deviceBinding.findFirst({
-          where: { deviceId: device.id },
-          orderBy: { sessionEpoch: "desc" },
-        });
-        const sessionEpoch = (lastBinding?.sessionEpoch ?? 0) + 1;
-        try {
-          const binding = await tx.deviceBinding.create({
-            data: {
-              deviceId: device.id,
-              animalId: animal.id,
-              farmerId: p.userId,
-              sessionEpoch,
-              status: "ACTIVE",
-              lastSequence: 0,
-            },
-          });
-          if (physical) await tx.device.update({ where: { id: device.id }, data: { pairingHash: null, pairingExpiresAt: null } });
-          await tx.auditEvent.create({
-            data: {
-              actorId: p.userId,
-              actorKind: "USER",
-              action: "DEVICE_BOUND",
-              targetKind: "device_binding",
-              targetId: binding.id,
-              metadata: { deviceId: device.id, animalId: animal.id, sessionEpoch },
-            },
-          });
-          return binding;
-        } catch (err) {
-          if (
-            err instanceof Prisma.PrismaClientKnownRequestError &&
-            err.code === "P2002"
-          ) {
-            throw new ConflictException(
-              "Device or animal already has an ACTIVE telemetry binding",
-            );
-          }
-          throw err;
-        }
-      }, "telemetry",
-    );
-  }
-
-  async unbindDevice(
-    p: AccountPrincipal,
-    bindingId: string,
-    key: string | undefined,
-  ) {
-    const telemetryProtocol = this.telemetryProtocol();
-    return this.command(p, key, `${telemetryProtocol === SENSOR_PROTOCOL ? "sensor" : "device"}.unbind:${bindingId}`, {}, async (tx) => {
-      const binding = await tx.deviceBinding.findFirst({
-        where: { id: bindingId, farmerId: p.userId, device: { telemetryProtocol } },
-      });
-      if (!binding || binding.farmerId !== p.userId) {
-        throw new NotFoundException();
-      }
-      if (binding.status !== "ACTIVE") {
-        throw new ConflictException("Device binding is already UNBOUND");
-      }
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('device'), hashtext(${binding.deviceId}))`;
-      const updated = await tx.deviceBinding.updateMany({
-        where: { id: binding.id, status: "ACTIVE" },
-        data: {
-          status: "UNBOUND",
-          unboundAt: new Date(),
-          version: { increment: 1 },
-        },
-      });
-      if (!updated.count) throw new ConflictException("Device binding is already UNBOUND");
-      await tx.auditEvent.create({
-        data: {
-          actorId: p.userId,
-          actorKind: "USER",
-          action: "DEVICE_UNBOUND",
-          targetKind: "device_binding",
-          targetId: binding.id,
-          metadata: { deviceId: binding.deviceId, animalId: binding.animalId },
-        },
-      });
-      return tx.deviceBinding.findUniqueOrThrow({ where: { id: binding.id } });
-    }, "telemetry");
-  }
-
-  private async sensorDevice(tx: Tx, id: string, secret: string | undefined) {
-    if (!secret || !/^[a-f0-9]{64}$/.test(secret)) throw new UnauthorizedException();
-    const device = await tx.device.findFirst({ where: { id, status: "ACTIVE", telemetryProtocol: SENSOR_PROTOCOL } });
-    if (!device || !sensorSecretMatches(device.secretHash, secret)) throw new UnauthorizedException();
-    return device;
-  }
-
-  private async sensorBinding(tx: Tx, deviceId: string) {
-    const binding = await tx.deviceBinding.findFirst({
-      where: { deviceId, status: "ACTIVE", animal: { status: "ACTIVE" }, farmer: { status: "ACTIVE" } },
-      include: { animal: { select: { ownerId: true } } },
-    });
-    if (!binding || binding.farmerId !== binding.animal.ownerId) throw new ConflictException("Device is unpaired");
-    return binding;
-  }
-
-  async sensorSession(id: string, secret: string | undefined) {
-    if (!this.config.TELEMETRY_ENABLED) throw new ServiceUnavailableException();
-    return this.db.prisma.$transaction(async tx => {
-      // Authenticate before locking so an unauthenticated caller cannot hold the device's queue.
-      await this.sensorDevice(tx, id, secret);
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('device'), hashtext(${id}))`;
-      const device = await this.sensorDevice(tx, id, secret);
-      const binding = await this.sensorBinding(tx, id);
-      return { sessionEpoch: binding.sessionEpoch, lastSequence: binding.lastSequence,
-        boundAt: binding.boundAt, reportingIntervalSeconds: device.reportingIntervalSeconds };
-    });
-  }
-
-  async ingestTelemetry(
-    deviceId: string,
-    deviceSecret: string | undefined,
-    d: IngestTelemetryDto,
-  ) {
-    const telemetryProtocol = this.telemetryProtocol();
-    const physical = telemetryProtocol === SENSOR_PROTOCOL;
-    if (!deviceSecret || !deviceSecret.trim()) {
-      throw new UnauthorizedException("Missing X-Palito-Device-Secret header");
-    }
-    const observedAt = instant(d.observedAt);
-    const timestamp = d.observedAt.length === 20 ? `${d.observedAt.slice(0, -1)}.000Z` : d.observedAt;
-    if (physical && observedAt.toISOString() !== timestamp) {
-      throw new BadRequestException("Invalid sensor timestamp");
-    }
-    const now = new Date();
-    validateTelemetryWindow(observedAt, now);
-
-    return this.db.prisma.$transaction(async (tx) => {
-      let candidateId: string | undefined;
-      if (physical) {
-        await this.sensorDevice(tx, deviceId, deviceSecret);
-        const candidate = await this.sensorBinding(tx, deviceId);
-        candidateId = candidate.id;
-        // Acquire the animal lock before the device lock, matching pairing and transfer.
-        await tx.$queryRaw`SELECT id FROM palito.animals WHERE id=${candidate.animalId}::uuid FOR SHARE`;
-        await tx.$queryRaw`SELECT id FROM palito.users WHERE id=${candidate.farmerId}::uuid FOR SHARE`;
-      }
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('device'), hashtext(${deviceId}))`;
-      const device = physical ? await this.sensorDevice(tx, deviceId, deviceSecret)
-        : await tx.device.findUnique({ where: { id: deviceId } });
-      if (!device || device.status !== "ACTIVE" || device.telemetryProtocol !== telemetryProtocol) {
-        throw new NotFoundException("Active device not found");
-      }
-      if (!physical && device.secretHash !== sha256Hex(deviceSecret.trim())) {
-        throw new UnauthorizedException("Invalid device credential");
-      }
-      const binding = physical ? await this.sensorBinding(tx, device.id) : await tx.deviceBinding.findFirst({
-        where: { deviceId: device.id, status: "ACTIVE", animal: { status: "ACTIVE" } },
-        include: { animal: { select: { ownerId: true } } },
-      });
-      if (!binding || (physical && binding.id !== candidateId)) {
-        throw new ConflictException("Device has no ACTIVE livestock binding");
-      }
-      if (binding.farmerId !== binding.animal.ownerId) {
-        throw new ConflictException(
-          "Animal ownership changed; rebind device with current owner",
-        );
-      }
-      if (d.sessionEpoch !== binding.sessionEpoch) {
-        throw new ConflictException(
-          `Stale or mismatched sessionEpoch (expected ${binding.sessionEpoch})`,
-        );
-      }
-      const temperatureC = new Prisma.Decimal(d.temperatureC.toFixed(2));
-      if (physical && d.sequenceNumber === binding.lastSequence) {
-        const accepted = await tx.telemetryReading.findUnique({ where: { bindingId_sessionEpoch_sequenceNumber: {
-          bindingId: binding.id, sessionEpoch: d.sessionEpoch, sequenceNumber: d.sequenceNumber,
-        } } });
-        if (accepted?.observedAt.getTime() === observedAt.getTime() && accepted.temperatureC.equals(temperatureC) &&
-          accepted.heartRateBpm === d.heartRateBpm && accepted.activityIndex === d.activityIndex && accepted.batteryPct === d.batteryPct) {
-          return { readingId: accepted.id, sequenceNumber: accepted.sequenceNumber, duplicate: true };
-        }
-      }
-      if (d.sequenceNumber <= binding.lastSequence) {
-        throw new ConflictException(
-          "Replay or out-of-order sequenceNumber rejected",
-        );
-      }
-      if (physical && (observedAt < binding.boundAt || (binding.lastObservedAt && observedAt <= binding.lastObservedAt))) {
-        throw new ConflictException("Reading time is outside the current sensor session order");
-      }
-      const reading = await tx.telemetryReading.create({
-        data: {
-          bindingId: binding.id,
-          deviceId: device.id,
-          animalId: binding.animalId,
-          sessionEpoch: d.sessionEpoch,
-          sequenceNumber: d.sequenceNumber,
-          temperatureC,
-          heartRateBpm: d.heartRateBpm,
-          activityIndex: d.activityIndex,
-          batteryPct: d.batteryPct,
-          observedAt,
-          receivedAt: now,
-        },
-      });
-      await tx.deviceBinding.update({
-        where: { id: binding.id },
-        data: {
-          lastSequence: d.sequenceNumber,
-          lastObservedAt: observedAt,
-          lastBatteryPct: d.batteryPct,
-          version: { increment: 1 },
-        },
-      });
-
-      const triggered = evaluateTelemetryRules({
-        temperatureC: d.temperatureC,
-        heartRateBpm: d.heartRateBpm,
-        batteryPct: d.batteryPct,
-      });
-      const alerts = [];
-      // Physical collars can report surface temperature. Clinical rules require separate validation.
-      const candidates = physical ? triggered.filter(candidate => candidate.kind === "LOW_BATTERY" &&
-        (binding.lastBatteryPct === null || binding.lastBatteryPct > 15) &&
-        now.getTime() - observedAt.getTime() <= device.reportingIntervalSeconds! * 3000) : triggered;
-      for (const candidate of candidates) {
-        const alert = await tx.deviceAlert.create({
-          data: {
-            animalId: binding.animalId,
-            farmerId: binding.farmerId,
-            bindingId: binding.id,
-            readingId: reading.id,
-            ruleVersion: physical ? "sensor-maintenance-v1" : candidate.ruleVersion,
-            kind: candidate.kind,
-            severity: candidate.severity,
-            title: candidate.title,
-            summary: candidate.summary,
-            status: "OPEN",
-          },
-        });
-        alerts.push(alert);
-        await OutboxWorkerService.enqueue(tx, {
-          topic: physical ? "SENSOR_MAINTENANCE" : "DEVICE_ALERT_RAISED",
-          dedupeKey: `device-alert:${alert.id}`,
-          aggregateKind: "device_alert",
-          aggregateId: alert.id,
-          payload: {
-            recipientId: binding.farmerId,
-            animalId: binding.animalId,
-            alertId: alert.id,
-            linkKind: "device_alert",
-            linkId: alert.id,
-          },
-        });
-      }
-
-      if (physical) return { readingId: reading.id, sequenceNumber: reading.sequenceNumber, duplicate: false };
-      return json({
-        reading,
-        alertsCreated: alerts.length,
-        alerts,
-      });
-    });
-  }
-
-  async animalTelemetry(p: AccountPrincipal, animalId: string) {
-    const telemetryProtocol = this.telemetryProtocol();
-    if (telemetryProtocol === SENSOR_PROTOCOL) return this.physicalSensorView(p, animalId);
-    return this.db.prisma.$transaction(async (tx) => {
-      const animal = await tx.animal.findUnique({ where: { id: animalId } });
-      if (!animal) throw new NotFoundException();
-      const isOwner = animal.ownerId === p.userId;
-      let isConsentedVet = false;
-      if (!isOwner && p.memberships.some((m) => m.role === "VET")) {
-        const grant = await tx.careGrant.findFirst({
-          where: {
-            farmerId: animal.ownerId,
-            revokedAt: null,
-            expiresAt: { gt: new Date() },
-            appointment: {
-              animalId: animal.id,
-              vetId: p.userId,
-              status: { notIn: ["CANCELLED", "REJECTED"] },
-            },
-          },
-        });
-        if (grant) isConsentedVet = true;
-      }
-      if (!isOwner && !isConsentedVet) {
-        throw new NotFoundException();
-      }
-
-      const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000);
-      const [activeBinding, readings] = await Promise.all([
-        tx.deviceBinding.findFirst({
-          where: { animalId: animal.id, status: "ACTIVE", device: { telemetryProtocol } },
-          include: { device: { select: { id: true, serialNumber: true, firmwareVersion: true } } },
-        }),
-        tx.telemetryReading.findMany({
-          where: { animalId: animal.id, device: { telemetryProtocol }, observedAt: { gte: sevenDaysAgo } },
-          orderBy: [{ observedAt: "desc" }, { id: "desc" }],
-          take: 50,
-        }),
-      ]);
-      const latest = readings[0] ?? null;
-      const stale =
-        !latest || Date.now() - latest.observedAt.getTime() > 3_600_000;
-      const expected7dSamples = 7 * 24 * 12;
-      const missingSampleRatio = Number(
-        Math.max(0, 1 - readings.length / expected7dSamples).toFixed(3),
-      );
-      return json({
-        animalId: animal.id,
-        activeBinding,
-        stale,
-        windowDays: 7,
-        sampleCount: readings.length,
-        missingSampleRatio,
-        latestReading: latest,
-        items: readings,
-      });
-    });
-  }
-
-  private async physicalSensorView(p: AccountPrincipal, animalId: string) {
-    return this.db.prisma.$transaction(async tx => {
-      await tx.$queryRaw`SELECT id FROM palito.animals WHERE id=${animalId}::uuid FOR SHARE`;
-      await this.requireActiveFarmerOwner(tx, p, animalId);
-      const binding = await tx.deviceBinding.findFirst({
-        where: { animalId, farmerId: p.userId, status: "ACTIVE", device: { status: "ACTIVE", telemetryProtocol: SENSOR_PROTOCOL } },
-        select: { id: true, boundAt: true, lastObservedAt: true,
-          device: { select: { serialNumber: true, firmwareVersion: true, reportingIntervalSeconds: true } } },
-      });
-      if (!binding) return { animalId, status: "UNPAIRED", activeBinding: null, sampleCount: 0, missingSampleRatio: null, items: [] };
-      const now = new Date();
-      const interval = binding.device.reportingIntervalSeconds!;
-      const from = new Date(Math.max(binding.boundAt.getTime(), now.getTime() - 7 * 86_400_000));
-      const elapsedSlots = Math.floor((now.getTime() - from.getTime()) / (interval * 1000));
-      const completeUntil = new Date(from.getTime() + elapsedSlots * interval * 1000);
-      const items = await tx.telemetryReading.findMany({
-        where: { bindingId: binding.id, observedAt: { gte: from } },
-        orderBy: { observedAt: "desc" }, take: 50,
-        select: { id: true, observedAt: true, temperatureC: true, heartRateBpm: true, activityIndex: true, batteryPct: true },
-      });
-      const [counts] = await tx.$queryRaw<{ recorded: number; covered: number }[]>`
-        SELECT COUNT(*)::int AS recorded,
-          COUNT(DISTINCT floor(extract(epoch FROM (observed_at - ${from}::timestamptz)) / ${interval}::int))
-            FILTER (WHERE observed_at < ${completeUntil})::int AS covered
-        FROM palito.telemetry_readings WHERE binding_id = ${binding.id}::uuid AND observed_at >= ${from}`;
-      const { recorded, covered } = counts!;
-      const disconnected = now.getTime() - (binding.lastObservedAt ?? binding.boundAt).getTime() > interval * 3000;
-      return json({ animalId, status: disconnected ? "DISCONNECTED" : binding.lastObservedAt ? "CONNECTED" : "WAITING",
-        activeBinding: binding, sampleCount: recorded, missingSampleRatio: elapsedSlots ? 1 - covered / elapsedSlots : null, items });
-    });
-  }
-
-  async farmSummary(p: AccountPrincipal, farmId: string) {
-    const telemetryProtocol = this.telemetryProtocol();
-    return this.db.prisma.$transaction(async (tx) => {
-      const farm = await tx.farm.findFirst({
-        where: { id: farmId, ownerId: p.userId },
-      });
-      if (!farm) throw new NotFoundException();
-      const bindings = { animal: { farmId: farm.id }, farmerId: p.userId, status: "ACTIVE",
-        device: { telemetryProtocol, status: "ACTIVE" } };
-      const staleCutoff = new Date(Date.now() - 3_600_000);
-      const [animalCount, activeBindingCount, staleBindingCount, openAlertCount] =
-        await Promise.all([
-          tx.animal.count({ where: { farmId: farm.id, status: "ACTIVE" } }),
-          tx.deviceBinding.count({
-            where: bindings,
-          }),
-          telemetryProtocol === SENSOR_PROTOCOL ? tx.$queryRaw<{ count: number }[]>`
-            SELECT COUNT(*)::int AS count FROM palito.device_bindings b
-            JOIN palito.animals a ON a.id=b.animal_id JOIN palito.devices d ON d.id=b.device_id
-            WHERE a.farm_id=${farm.id}::uuid AND b.farmer_id=${p.userId}::uuid AND b.status='ACTIVE'
-              AND d.telemetry_protocol=${telemetryProtocol} AND d.status='ACTIVE'
-              AND coalesce(b.last_observed_at, b.bound_at) < now() - (d.reporting_interval_seconds * interval '3 seconds')`
-            .then(([row]) => row!.count) : tx.deviceBinding.count({
-            where: {
-              ...bindings,
-              OR: [
-                { lastObservedAt: null },
-                { lastObservedAt: { lt: staleCutoff } },
-              ],
-            },
-          }),
-          tx.deviceAlert.count({
-            where: {
-              animal: { farmId: farm.id },
-              farmerId: p.userId,
-              binding: { device: { telemetryProtocol } },
-              status: { in: ["OPEN", "ESCALATED"] },
-            },
-          }),
-        ]);
-      return json({
-        farmId: farm.id,
-        name: farm.name,
-        district: farm.district,
-        animalCount,
-        activeBindingCount,
-        staleBindingCount,
-        openAlertCount,
-      });
-    });
-  }
-
-  async listAlerts(p: AccountPrincipal, q: AlertsPageDto = {}) {
-    const scope = this.alertScope(p);
-    const limit = q.limit ?? 25;
-    const after = parseCursor(q.cursor);
-    const rows = await this.db.prisma.deviceAlert.findMany({
-      where: {
-        ...scope,
-        ...(q.status ? { status: q.status } : {}),
-        ...(after
-          ? {
-              OR: [
-                { createdAt: { lt: after.createdAt } },
-                { createdAt: after.createdAt, id: { lt: after.id } },
-              ],
-            }
-          : {}),
-      },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: limit + 1,
-      ...(this.config.TELEMETRY_ENABLED ? { include: { animal: { select: { id: true, name: true, tag: true } } } } : {}),
-    });
-    const more = rows.length > limit;
-    const items = rows.slice(0, limit);
-    return json({
-      items,
-      nextCursor: more ? encodeCursor(items.at(-1)) : null,
-    });
-  }
-
-  async alertDetail(p: AccountPrincipal, alertId: string) {
-    const alert = await this.db.prisma.deviceAlert.findFirst({
-      where: { id: alertId, ...this.alertScope(p) },
-      include: { reading: true },
-    });
-    if (!alert || alert.farmerId !== p.userId) throw new NotFoundException();
-    return json(alert);
-  }
-
-  async acknowledgeAlert(
-    p: AccountPrincipal,
-    alertId: string,
-    key: string | undefined,
-    version: number,
-  ) {
-    const scope = this.alertScope(p);
-    return this.command(
-      p,
-      key,
-      `${this.config.TELEMETRY_ENABLED ? "sensor-alert" : "alert"}.ack:${alertId}`,
-      { version },
-      async (tx) => {
-        const before = await tx.deviceAlert.findFirst({
-          where: { id: alertId, ...scope },
-        });
-        if (!before || before.farmerId !== p.userId) {
-          throw new NotFoundException();
-        }
-        if (before.status === "ACKNOWLEDGED") {
-          return before;
-        }
-        const updated = await tx.deviceAlert.updateMany({
-          where: { id: alertId, ...scope, version, status: { in: ["OPEN", "ESCALATED"] } },
-          data: {
-            status: "ACKNOWLEDGED",
-            acknowledgedById: p.userId,
-            acknowledgedAt: new Date(),
-            version: { increment: 1 },
-          },
-        });
-        if (!updated.count) throw new ConflictException();
-        return tx.deviceAlert.findUniqueOrThrow({ where: { id: alertId } });
-      }, "telemetry",
-    );
-  }
-
-  private alertScope(p: AccountPrincipal) {
-    const telemetryProtocol = this.telemetryProtocol();
-    return { farmerId: p.userId, binding: { device: { telemetryProtocol } },
-      ...(telemetryProtocol === SENSOR_PROTOCOL ? { animal: { ownerId: p.userId } } : {}) };
   }
 
   // ==================== M8b: Bounded AI Support ====================
@@ -1989,7 +1350,6 @@ export class ExtensionsService {
         policies,
         claims,
         orders,
-        openAlerts,
         outboxDeadLetter,
       ] = await Promise.all([
         tx.user.count(),
@@ -1998,10 +1358,6 @@ export class ExtensionsService {
         this.config.FINANCE_SANDBOX_ENABLED ? tx.insurancePolicy.count() : null,
         this.config.FINANCE_SANDBOX_ENABLED ? tx.insuranceClaim.count() : null,
         this.config.EXTENSIONS_SANDBOX_ENABLED ? tx.order.count() : null,
-        tx.deviceAlert.count({ where: {
-          status: { in: ["OPEN", "ESCALATED"] },
-          ...(this.config.EXTENSIONS_SANDBOX_ENABLED ? {} : { ruleVersion: "sensor-maintenance-v1" }),
-        } }),
         tx.outboxEvent.count({ where: { status: "DEAD_LETTER" } }),
       ]);
       return json({
@@ -2013,7 +1369,6 @@ export class ExtensionsService {
           ...(policies === null ? {} : { policies }),
           ...(claims === null ? {} : { claims }),
           ...(orders === null ? {} : { orders }),
-          openAlerts,
           outboxDeadLetter,
         },
       });

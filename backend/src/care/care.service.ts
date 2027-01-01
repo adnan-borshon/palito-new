@@ -557,6 +557,113 @@ export class CareService {
     });
     return { farmId: id, hasPhoto: false, photoVersion: null };
   }
+  async uploadAnimalPhoto(
+    p: AccountPrincipal,
+    id: string,
+    rawContentType: string,
+    bytes: Buffer,
+  ) {
+    const baseType = rawContentType.split(";")[0]?.trim().toLowerCase() ?? "";
+    if (!["image/png", "image/jpeg", "image/webp"].includes(baseType)) {
+      throw new BadRequestException("Use a PNG, JPEG, or WebP image.");
+    }
+    if (!Buffer.isBuffer(bytes) || bytes.length < 64 || bytes.length > 4194304) {
+      throw new BadRequestException("Choose an image up to 4 MB.");
+    }
+
+    let clean: Buffer;
+    try {
+      const image = sharp(bytes, {
+        limitInputPixels: 20000000,
+        failOn: "error",
+      });
+      const info = await image.metadata();
+      if (!["png", "jpeg", "webp"].includes(info.format ?? "")) {
+        throw new Error("Unsupported image format");
+      }
+      clean = await image
+        .rotate()
+        .resize({
+          width: 960,
+          height: 960,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .png({ compressionLevel: 9, palette: true })
+        .toBuffer();
+      if (clean.length > 1048576) {
+        clean = await sharp(bytes, {
+          limitInputPixels: 20000000,
+          failOn: "error",
+        })
+          .rotate()
+          .resize({
+            width: 640,
+            height: 640,
+            fit: "inside",
+            withoutEnlargement: true,
+          })
+          .png({ compressionLevel: 9, palette: true, colors: 128 })
+          .toBuffer();
+      }
+      if (!clean.length || clean.length > 1048576) {
+        throw new Error("Processed image too large");
+      }
+    } catch {
+      throw new BadRequestException("Provide a valid PNG, JPEG, or WebP image.");
+    }
+
+    const hash = createHash("sha256").update(clean).digest("hex");
+    const fileId = await this.db.prisma.$transaction(async (tx) => {
+      await this.lock(tx, id);
+      const animal = await this.patient(tx, p, id, true);
+      const created = await tx.privateFile.create({
+        data: {
+          animalId: id,
+          uploaderId: p.userId,
+          ownerAtUploadId: animal.ownerId,
+          purpose: "animal-photo",
+          contentType: "image/png",
+          declaredBytes: clean.length,
+          expiresAt: new Date(Date.now() + 15 * 60000),
+        },
+      });
+      await tx.privateFile.update({
+        where: { id: created.id },
+        data: {
+          bytes: new Uint8Array(clean),
+          sha256: hash,
+          status: "QUARANTINED",
+        },
+      });
+      await tx.privateFile.update({
+        where: { id: created.id },
+        data: { status: "READY" },
+      });
+      await tx.animal.update({
+        where: { id },
+        data: {
+          photoFileId: created.id,
+          version: { increment: 1 },
+        },
+      });
+      if (this.config.PRIVATE_FILE_STORAGE === "s3") {
+        await OutboxWorkerService.enqueue(tx, {
+          topic: PRIVATE_FILE_STORE_TOPIC,
+          dedupeKey: `private-file-store:${created.id}`,
+          aggregateKind: "private_file",
+          aggregateId: created.id,
+          payload: {},
+        });
+      }
+      await this.event(tx, p, id, "PRIVATE_FILE_READY", {
+        fileId: created.id,
+      });
+      return created.id;
+    });
+
+    return { animalId: id, photoFileId: fileId, sha256: hash };
+  }
   createFarm(p: AccountPrincipal, key: string | undefined, d: FarmDto) {
     if (Number(d.areaAcres) <= 0) throw new BadRequestException();
     return this.command(p, key, "farm.create", d, async (tx) => {

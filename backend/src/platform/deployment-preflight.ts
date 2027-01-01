@@ -176,7 +176,6 @@ export interface DeploymentPreflightReport {
     readonly aiAdvisoryProvider: 'disabled' | 'openai' | 'gemini';
     readonly consultationVideoProvider: 'disabled' | 'livekit';
     readonly privateFileStorage: 'postgresql' | 's3';
-    readonly telemetryEnabled: boolean;
     readonly swaggerEnabled: boolean;
   };
   readonly sloTargets: typeof PILOT_SLO_TARGETS;
@@ -302,7 +301,6 @@ export function verifyDeploymentPreflight(
       aiAdvisoryProvider: config.AI_ADVISORY_PROVIDER,
       consultationVideoProvider: config.CONSULTATION_VIDEO_PROVIDER,
       privateFileStorage: config.PRIVATE_FILE_STORAGE,
-      telemetryEnabled: config.TELEMETRY_ENABLED,
       swaggerEnabled: config.SWAGGER_ENABLED,
     }),
     sloTargets: PILOT_SLO_TARGETS,

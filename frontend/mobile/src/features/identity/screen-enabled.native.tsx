@@ -689,7 +689,6 @@ export default function IdentityScreen() {
 
   if (!enabled) return <Text style={styles.copy}>Sign-in is unavailable in this build.</Text>;
   const roles = profile?.memberships.map((membership) => membership.role) ?? [];
-  const financeStaff = roles.includes('BANK_STAFF') || roles.includes('INSURER_STAFF');
   const waitForCode = !!resendAt;
   const roleMeta = resolveLiveRoleMeta(profile);
   const roleLabel = formatLiveRoleLabel(roleMeta, profile?.locale);
@@ -745,33 +744,13 @@ export default function IdentityScreen() {
               <Text style={styles.welcome}>
                 {profile.locale === 'en' ? 'Welcome' : 'স্বাগতম'} · {profile.displayName}
               </Text>
-              <View style={styles.linksGroup}>
-                {(!roles.length || roles.includes('VET') || profile.features?.alerts) && (
-                  <Link style={styles.link} href="/care">
-                    {t(uiLocale, 'খামার ও চিকিৎসা', 'Farm & Herd Care')}
-                  </Link>
-                )}
-                {profile.features?.financeSandbox && (
-                  <Link style={styles.link} href="/finance">
-                    {financeStaff
-                      ? t(uiLocale, 'ব্যাংক ও বীমা কর্মক্ষেত্র', 'Bank & Insurance Workspace')
-                      : t(uiLocale, 'আর্থিক সেবা', 'Financial Services')}
-                  </Link>
-                )}
-                {roles.includes('ADMIN') && (
-                  <Link style={styles.link} href="/operations">
-                    {t(uiLocale, 'প্রশাসন ড্যাশবোর্ড', 'Administration Dashboard')}
-                  </Link>
-                )}
-                <Link style={styles.link} href="/inbox">
-                  {t(uiLocale, 'বিজ্ঞপ্তি ও সহায়তা', 'Inbox & Support')}
-                </Link>
-                {!roles.length && (
+              {!roles.length && (
+                <View style={styles.linksGroup}>
                   <Link style={styles.link} href="/account-security">
                     Account security
                   </Link>
-                )}
-              </View>
+                </View>
+              )}
               <ProfileSettings key={profile.userId} profile={profile} update={updateProfile} busy={busy} api={api} />
               <IdentityAction title="সাইন আউট · Sign out" disabled={busy} onPress={() => void act(logout)} />
             </>

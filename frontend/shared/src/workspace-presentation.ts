@@ -234,8 +234,6 @@ export function classifyCardPresentation(
   } else if (/advisory|triage|\bai\b|guidance|পরামর্শ/.test(lower)) {
     icon = "scan";
     tone = statusBadge?.tone ?? "info";
-  } else if (/sensor|telemetry|collar|battery|temperature/.test(lower)) {
-    icon = "radio";
   } else if (/disease|warning|outbreak|alert|সতর্কতা/.test(lower)) {
     icon = "shield-alert";
     tone = statusBadge?.tone ?? "warning";
@@ -428,7 +426,6 @@ export function classifyActionPresentation(
   else if (/report|audit|export|অডিট|প্রতিবেদন/.test(lower)) icon = "bar-chart-3";
   else if (/notification|inbox|unread|message|বিজ্ঞপ্তি/.test(lower)) icon = "bell";
   else if (/support|help|reply|সহায়তা/.test(lower)) icon = "help-circle";
-  else if (/sensor|device|telemetry|pair/.test(lower)) icon = "radio";
   else if (/refresh|reload|retry|রিলোড/.test(lower)) icon = "refresh";
   else if (/cancel|reject|revoke|close|hide|withdraw/.test(lower)) icon = "close";
   else if (/check|confirm|accept|complete|mark|sign/.test(lower)) icon = "check";

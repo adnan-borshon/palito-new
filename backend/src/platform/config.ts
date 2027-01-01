@@ -41,7 +41,6 @@ const schema = z.object({
   WORKER_POLL_MS: integer(5000, 500, 60000),
   WORKER_BATCH_SIZE: integer(25, 1, 100),
   EXTENSIONS_SANDBOX_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
-  TELEMETRY_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
   AI_ADVISORY_PROVIDER: z.enum(['disabled', 'openai', 'gemini']).default('disabled'),
   OPENAI_API_KEY: z.string().regex(/^\S{16,512}$/).optional(),
   OPENAI_ADVISORY_MODEL: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{1,59}$/).optional(),
@@ -92,9 +91,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   }
   const config = result.data;
   const deploymentTier: DeploymentTier = config.DEPLOYMENT_TIER ?? config.NODE_ENV;
-  if (config.TELEMETRY_ENABLED && (config.AUTH_MODE === 'disabled' || config.EXTENSIONS_SANDBOX_ENABLED)) {
-    throw new ConfigurationError('Physical sensor telemetry requires authenticated accounts and a dedicated deployment mode');
-  }
   if (config.AI_ADVISORY_PROVIDER === 'openai' &&
       (!config.OPENAI_API_KEY || !config.OPENAI_ADVISORY_MODEL || config.AUTH_MODE === 'disabled')) {
     throw new ConfigurationError('OpenAI advisory requires provider credentials, an approved model and authenticated accounts');

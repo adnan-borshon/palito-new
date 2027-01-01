@@ -59,9 +59,8 @@ test("M9 SEC-AUTH: unauthenticated sweep across M3-M8 protected routes always fa
       "/api/v1/me/notification-preferences",
       "/api/v1/notifications",
       "/api/v1/farms",
-      `/api/v1/farms/${uuid}/summary`,
-      `/api/v1/animals/${uuid}/telemetry`,
-      "/api/v1/alerts",
+      `/api/v1/farms/${uuid}`,
+      `/api/v1/farms/${uuid}/photo`,
       "/api/v1/ai/requests",
       "/api/v1/emergency-requests",
       "/api/v1/products",
@@ -83,7 +82,8 @@ test("M9 SEC-AUTH: unauthenticated sweep across M3-M8 protected routes always fa
     }
 
     for (const [method, path] of [
-      ["post", `/api/v1/animals/${uuid}/device-bindings`],
+      ["put", `/api/v1/animals/${uuid}/photo`],
+      ["put", `/api/v1/farms/${uuid}/photo`],
       ["post", "/api/v1/ai/requests"],
       ["post", `/api/v1/consultations/${uuid}/call-token`],
       ["post", "/api/v1/emergency-requests"],

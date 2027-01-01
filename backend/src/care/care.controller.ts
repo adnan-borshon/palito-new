@@ -219,6 +219,17 @@ export class CareController {
   ) {
     return this.care.editAnimal(r.principal, id, k, revision(v), d);
   }
+  @Put("animals/:id/photo") uploadAnimalPhoto(
+    @Req() r: AuthRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Headers("content-type") type: string | undefined,
+  ) {
+    const body = r.body as unknown;
+    if (!Buffer.isBuffer(body) || Array.isArray(body)) {
+      throw new BadRequestException("Provide a PNG, JPEG, or WebP animal photo.");
+    }
+    return this.care.uploadAnimalPhoto(r.principal, id, type ?? "", body);
+  }
   @Post("animals/:id/archive") archive(
     @Req() r: AuthRequest,
     @Param("id", ParseUUIDPipe) id: string,

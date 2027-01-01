@@ -159,6 +159,7 @@ export function WorkspaceTabs({
   items,
   busy,
   rightSlot,
+  hideTabsOnDesktop = false,
 }: {
   label: string;
   items: readonly {
@@ -171,17 +172,28 @@ export function WorkspaceTabs({
   }[];
   busy: boolean;
   rightSlot?: ReactNode;
+  hideTabsOnDesktop?: boolean;
 }) {
   const session = useWorkspaceSession();
   const locale = session.locale;
-  if (!items.length) return null;
+  if (!items.length && !rightSlot) return null;
 
   return (
-    <div className="flex flex-col gap-3 border-b border-[#DDE3E1] pb-1 sm:flex-row sm:items-end sm:justify-between">
+    <div
+      className={`flex flex-col gap-3 border-b border-[#DDE3E1] pb-1 sm:flex-row sm:items-end sm:justify-between ${
+        hideTabsOnDesktop
+          ? rightSlot
+            ? 'lg:justify-end lg:border-b-0 lg:pb-0'
+            : 'lg:hidden'
+          : ''
+      }`}
+    >
       <div
         role="tablist"
         aria-label={label}
-        className="flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className={`flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          hideTabsOnDesktop ? 'lg:hidden' : ''
+        }`}
       >
         {items.map((item) => {
           const isActive = !!item.active;
