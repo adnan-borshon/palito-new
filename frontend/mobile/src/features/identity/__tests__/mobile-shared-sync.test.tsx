@@ -121,7 +121,7 @@ test('mobile farmer Free Email OTP saves palito_otp token to expo-secure-store a
   await render(<Identity />);
 
   await fireEvent.changeText(
-    await screen.findByLabelText('Email'),
+    await screen.findByLabelText('Mobile number or Email'),
     'rahim@palito.test',
   );
   await fireEvent.press(screen.getByText(/ইমেইলে কোড পাঠান|Send Email OTP/));
@@ -455,9 +455,9 @@ test('mobile farmer Phone OTP works in Expo Go when emulator bridge is enabled a
 
   await render(<Identity />);
 
-  // Phone OTP channel is automatically selected when phoneOtpEmulatorBridge is enabled
+  // Unified auto-detect input recognizes Bangladesh phone number immediately
   await fireEvent.changeText(
-    await screen.findByLabelText('Phone'),
+    await screen.findByLabelText('Mobile number or Email'),
     '০১৭১৪-৮২৯৩১০',
   );
   await fireEvent(screen.getByLabelText('SMS consent'), 'valueChange', true);
@@ -472,6 +472,61 @@ test('mobile farmer Phone OTP works in Expo Go when emulator bridge is enabled a
     'palito_otp.mobile-phone-token-888',
   );
   expect(mockRouterReplace).toHaveBeenCalledWith('/care');
+});
+
+test('unified mobile login auto-switches staff email to password + Free MFA inside the same screen', async () => {
+  const adminProfile = {
+    userId: 'admin-unified-1',
+    displayName: 'Platform Admin',
+    locale: 'en',
+    memberships: [{ role: 'ADMIN', organizationId: 'platform' }],
+    capabilities: [],
+    profileTag: 'adm-1',
+    features: { financeSandbox: true },
+  };
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(async (url: unknown) => {
+      const u = String(url);
+      if (u.endsWith('/api/v1/auth/methods')) {
+        return { ok: true, json: async () => ({ phoneOtp: true, emailOtp: true, staffFreeMfa: true }) };
+      }
+      if (u.endsWith('/api/v1/auth/email-otp/request')) {
+        return { ok: false, status: 403, json: async () => ({ message: 'Staff must use password + MFA' }) };
+      }
+      if (u.includes('accounts:signInWithPassword')) {
+        return { ok: true, json: async () => ({ idToken: 'staff-unified-id', email: 'admin@palito.example', localId: 'adm-1' }) };
+      }
+      if (u.endsWith('/api/v1/auth/staff-mfa/status')) {
+        return { ok: true, json: async () => ({ totpEnrolled: true, emailOtpAvailable: true }) };
+      }
+      if (u.endsWith('/api/v1/auth/staff-mfa/totp/verify')) {
+        return { ok: true, json: async () => ({ sessionToken: 'palito_staff.unified-token', ...adminProfile }) };
+      }
+      if (u.endsWith('/api/v1/me')) {
+        return { ok: true, json: async () => adminProfile };
+      }
+      return { ok: false, status: 404, json: async () => ({ message: 'Not found' }) };
+    }),
+  });
+
+  await render(<Identity />);
+  await fireEvent.changeText(
+    await screen.findByLabelText('Mobile number or Email'),
+    'admin@palito.example',
+  );
+  // Trying email OTP on a staff email automatically reveals the Password field
+  await fireEvent.press(screen.getByText(/ইমেইলে কোড পাঠান|Send Email OTP/));
+  await fireEvent.changeText(
+    await screen.findByLabelText('Password'),
+    'PalitoLocalAdmin#2026',
+  );
+  await fireEvent.press(screen.getByText(/পাসওয়ার্ড দিয়ে এগিয়ে যান|Sign in with password/));
+  await fireEvent.changeText(await screen.findByLabelText('Staff MFA code'), '654321');
+  await fireEvent.press(screen.getByText(/যাচাই করে প্রবেশ করুন|Verify & Enter Workspace/));
+
+  await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith('/operations'));
 });
 
 test('mobile staff can accept a staff invitation in Expo Go without native Firebase', async () => {

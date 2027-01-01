@@ -52,7 +52,7 @@ test('a failed session check can be retried without a new SMS or exposing a cach
   jest.mocked(globalThis.fetch).mockRejectedValueOnce(new Error('Offline'));
   await render(<Identity />);
   const retry = await screen.findByText(/Retry connection/);
-  expect(screen.queryByLabelText('Phone')).toBeNull();
+  expect(screen.queryByLabelText('Mobile number or Email')).toBeNull();
   expect(screen.queryByText('Account security')).toBeNull();
   await fireEvent.press(retry);
   await screen.findByText('স্বাগতম · Alice');
@@ -77,19 +77,19 @@ test.each(['login', 'signup', 'activate'] as const)('phone %s uses the correct a
   expect(screen.queryByText('Account security')).toBeNull();
   expect(screen.queryByLabelText('Name')).toBeNull();
   if (mode === 'signup') {
-    await fireEvent.press(screen.getByText(/Create account/));
+    await fireEvent.press(screen.getByText(/নতুন ব্যবহারকারী\? অ্যাকাউন্ট তৈরি করুন|Create account/));
     await fireEvent.changeText(screen.getByLabelText('Name'), 'Alice');
   }
   if (mode === 'activate') {
-    await fireEvent.press(screen.getByText(/Activate existing account/));
+    await fireEvent.press(screen.getByText(/অ্যাক্টিভেশন কোড আছে\?|Activate existing account/));
     await fireEvent.changeText(screen.getByLabelText('Activation code'), 'a'.repeat(64));
   }
-  await fireEvent.changeText(screen.getByLabelText('Phone'), '০১৭০০-০০০০০১');
+  await fireEvent.changeText(screen.getByLabelText('Mobile number or Email'), '০১৭০০-০০০০০১');
   await fireEvent(screen.getByLabelText('SMS consent'), 'valueChange', true);
   await fireEvent.press(screen.getByText(/Send code/));
   await fireEvent.changeText(await screen.findByLabelText('Code'), '৯৮৭৬৫৪');
-  expect(screen.queryByLabelText('Phone')).toBeNull();
-  expect(screen.queryByText(/Create account/)).toBeNull();
+  expect(screen.queryByLabelText('Mobile number or Email')).toBeNull();
+  expect(screen.queryByText(/নতুন ব্যবহারকারী\? অ্যাকাউন্ট তৈরি করুন|Create account/)).toBeNull();
   expect(screen.getByText('কোড পাঠানো হয়েছে · Code sent to +8801700000001')).toBeTruthy();
   expect(jest.mocked(signInWithPhoneNumber).mock.lastCall?.[1]).toBe('+8801700000001');
   await fireEvent.press(screen.getByText(/Verify$/));
