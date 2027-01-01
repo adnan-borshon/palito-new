@@ -612,13 +612,6 @@ export default function VoicePanel({
     ],
   );
 
-  const { toggle, status, listening, transcribing, elapsed } = useVoiceRecorder({
-    locale,
-    fieldKind: "text",
-    fieldLabel: t(locale, "কণ্ঠ নির্দেশ", "Voice command"),
-    onTranscript: runCommand,
-  });
-
   return (
     <View style={styles.panel}>
       <View style={styles.headerRow}>
@@ -640,35 +633,6 @@ export default function VoicePanel({
       </View>
 
       <View style={styles.row}>
-        {!operations && !view.form && (
-          <Pressable
-            accessibilityRole="button"
-            disabled={view.busy || transcribing}
-            style={[
-              styles.primaryPill,
-              listening && styles.pillButtonDanger,
-              (view.busy || transcribing) && styles.disabled,
-            ]}
-            onPress={toggle}
-          >
-            {transcribing ? (
-              <ActivityIndicator size="small" color={colors.surface} />
-            ) : (
-              <Icon
-                name={listening ? "stop-circle-outline" : "mic-outline"}
-                size={16}
-                color={colors.surface}
-              />
-            )}
-            <Text style={styles.primaryPillText}>
-              {transcribing
-                ? t(locale, "লেখা হচ্ছে…", "Writing…")
-                : listening
-                  ? `${t(locale, "থামুন", "Stop")} · ${formatTimer(elapsed, locale)}`
-                  : t(locale, "নির্দেশ বলুন", "Speak command")}
-            </Text>
-          </Pressable>
-        )}
         <Pressable
           accessibilityRole="button"
           style={styles.pillButton}
@@ -754,9 +718,9 @@ export default function VoicePanel({
         </View>
       )}
 
-      {!!(status || message) && (
+      {!!message && (
         <Text style={styles.statusText} accessibilityLiveRegion="polite">
-          {status} {message}
+          {message}
         </Text>
       )}
     </View>
