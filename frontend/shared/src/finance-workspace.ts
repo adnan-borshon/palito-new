@@ -350,6 +350,7 @@ export class FinanceWorkspace {
     this.revisions.reset();
     this.identity = null;
     this.inFlightMe = null;
+    this.activeActionEpoch = null;
     this.keys.clear();
     this.reload = null;
     this.loanQueue = "all";
@@ -361,6 +362,7 @@ export class FinanceWorkspace {
   }
 
   private inFlightMe: { epoch: number; promise: Promise<CareProfile> } | null = null;
+  private activeActionEpoch: number | null = null;
 
   private fetchProfile(epoch: number): Promise<CareProfile> {
     if (this.inFlightMe && this.inFlightMe.epoch === epoch) {
@@ -482,7 +484,7 @@ export class FinanceWorkspace {
         await this.act(async () => {
           await reload();
           refreshed = true;
-        });
+        }, true);
         return refreshed;
       },
       clear: reload => {
@@ -497,29 +499,33 @@ export class FinanceWorkspace {
     this.reload = work;
   }
 
-  async act(work: () => Promise<void>) {
-    if (this.view.busy) return;
+  async act(work: () => Promise<void>, silent = false) {
+    if (this.view.busy || this.activeActionEpoch === this.generation) return;
     const epoch = this.generation;
-    this.emit({ busy: true, notice: "" });
+    this.activeActionEpoch = epoch;
+    if (!silent) this.emit({ busy: true, notice: "" });
     try {
       await work();
     } catch (error) {
       if (epoch === this.generation) {
-        if (
+        const authFailure =
           error instanceof CareFailure &&
-          [401, 403, 404, 503].includes(error.status)
-        ) {
+          [401, 403, 404, 503].includes(error.status);
+        if (authFailure) {
           this.clear();
         }
-        this.emit({
-          notice:
-            error instanceof Error
-              ? error.message
-              : "Financial services could not load. Please retry.",
-        });
+        if (!silent || authFailure) {
+          this.emit({
+            notice:
+              error instanceof Error
+                ? error.message
+                : "Financial services could not load. Please retry.",
+          });
+        }
       }
     } finally {
-      if (epoch === this.generation) this.emit({ busy: false });
+      if (this.activeActionEpoch === epoch) this.activeActionEpoch = null;
+      if (!silent && epoch === this.generation) this.emit({ busy: false });
     }
   }
 

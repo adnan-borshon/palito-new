@@ -34,8 +34,10 @@ export default function MobileProfileScreen() {
   const isFarmer = !profile?.memberships.length;
   const links = workspaceLinks(profile);
 
+  const profileUserId = profile?.userId ?? null;
+
   useEffect(() => {
-    if (!profile || !isFarmer) return;
+    if (!profileUserId || !isFarmer) return;
     let active = true;
     void Promise.all([
       mobileAuthedRequest<{ items?: unknown[] }>('/farms?limit=100').catch(
@@ -55,7 +57,7 @@ export default function MobileProfileScreen() {
     return () => {
       active = false;
     };
-  }, [profile, isFarmer]);
+  }, [profileUserId, isFarmer]);
 
   async function handleSignOut() {
     setBusy(true);

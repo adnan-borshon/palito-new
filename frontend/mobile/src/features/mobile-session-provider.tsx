@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -53,26 +54,53 @@ export function MobileSessionProvider({ children }: { children: ReactNode }) {
   const [preferredLocale, setPreferredLocale] = useState<UiLocale>('bn');
   const [busy, setBusy] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const inFlightRefreshRef = useRef<Promise<Profile | null> | null>(null);
 
   const setProfile = useCallback((next: Profile | null) => {
-    setProfileState(next);
+    setProfileState((prev) => {
+      if (prev === next) return prev;
+      if (
+        prev &&
+        next &&
+        prev.userId === next.userId &&
+        prev.profileTag === next.profileTag &&
+        prev.locale === next.locale &&
+        prev.displayName === next.displayName &&
+        prev.memberships.length === next.memberships.length &&
+        JSON.stringify(prev.memberships) === JSON.stringify(next.memberships) &&
+        JSON.stringify(prev.features ?? null) ===
+          JSON.stringify(next.features ?? null)
+      ) {
+        return prev;
+      }
+      return next;
+    });
     if (next?.locale) setPreferredLocale(normalizeLocale(next.locale));
   }, []);
 
   const refreshProfile = useCallback(async (): Promise<Profile | null> => {
     if (!isMobileAuthEnabled()) return null;
-    try {
-      const cred = await resolveMobileBearer(false);
-      if (!cred) {
-        setProfileState(null);
+    if (inFlightRefreshRef.current) return inFlightRefreshRef.current;
+    const task = (async () => {
+      try {
+        const cred = await resolveMobileBearer(false);
+        if (!cred) {
+          setProfileState(null);
+          return null;
+        }
+        const me = await mobileAuthedRequest<Profile>('/me');
+        setProfile(me);
+        return me;
+      } catch {
         return null;
       }
-      const me = await mobileAuthedRequest<Profile>('/me');
-      setProfile(me);
-      return me;
-    } catch {
-      return null;
-    }
+    })();
+    inFlightRefreshRef.current = task;
+    return task.finally(() => {
+      if (inFlightRefreshRef.current === task) {
+        inFlightRefreshRef.current = null;
+      }
+    });
   }, [setProfile]);
 
   useEffect(() => {

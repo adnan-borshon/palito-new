@@ -397,6 +397,7 @@ export class CareWorkspace {
   private keys = new Map<string, string>();
   private identity: string | null = null;
   private inFlightMe: { epoch: number; promise: Promise<CareProfile> } | null = null;
+  private activeActionEpoch: number | null = null;
   private section: CareSection = "home";
   private returnTo: () => Promise<void> = () => this.home();
   private readonly transport: CareTransport;
@@ -436,6 +437,7 @@ export class CareWorkspace {
     this.liveList = null;
     this.identity = null;
     this.inFlightMe = null;
+    this.activeActionEpoch = null;
     this.keys.clear();
     this.returnTo = () => this.home();
     this.emit(careInitialView(this.inboxOnly));
@@ -489,28 +491,31 @@ export class CareWorkspace {
   protected request<T>(path: string, request?: CareRequest): Promise<T> {
     return this.authenticated((send) => send<T>(path, request));
   }
-  async act(work: () => Promise<void>) {
-    if (this.view.busy) return;
+  async act(work: () => Promise<void>, silent = false) {
+    if (this.view.busy || this.activeActionEpoch === this.generation) return;
     const epoch = this.generation;
-    this.emit({ busy: true, notice: "" });
+    this.activeActionEpoch = epoch;
+    if (!silent) this.emit({ busy: true, notice: "" });
     try {
       await work();
     } catch (error) {
       if (epoch === this.generation) {
-        if (
+        const authFailure =
           error instanceof CareFailure &&
-          [401, 403, 404].includes(error.status)
-        )
-          this.clear();
-        this.emit({
-          notice:
-            error instanceof Error
-              ? error.message
-              : "Request failed. Please retry.",
-        });
+          [401, 403, 404].includes(error.status);
+        if (authFailure) this.clear();
+        if (!silent || authFailure) {
+          this.emit({
+            notice:
+              error instanceof Error
+                ? error.message
+                : "Request failed. Please retry.",
+          });
+        }
       }
     } finally {
-      if (epoch === this.generation) this.emit({ busy: false });
+      if (this.activeActionEpoch === epoch) this.activeActionEpoch = null;
+      if (!silent && epoch === this.generation) this.emit({ busy: false });
     }
   }
   protected async write<T>(
@@ -624,7 +629,7 @@ export class CareWorkspace {
         await this.act(async () => {
           await reload();
           refreshed = true;
-        });
+        }, true);
         return refreshed;
       },
       clear: reload => {

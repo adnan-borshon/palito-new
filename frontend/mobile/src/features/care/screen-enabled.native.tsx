@@ -254,11 +254,24 @@ export default function CareScreen({
     setAdminFilter("all");
   };
 
+  const { profile: sessionProfile, refreshProfile: refreshSessionProfile } =
+    session;
+  const syncedProfileUserRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (view.profile && view.profile.userId !== session.profile?.userId) {
-      void session.refreshProfile();
+    const viewUserId = view.profile?.userId ?? null;
+    if (!viewUserId) {
+      syncedProfileUserRef.current = null;
+      return;
     }
-  }, [view.profile, session]);
+    if (
+      viewUserId !== sessionProfile?.userId &&
+      syncedProfileUserRef.current !== viewUserId
+    ) {
+      syncedProfileUserRef.current = viewUserId;
+      void refreshSessionProfile();
+    }
+  }, [view.profile?.userId, sessionProfile?.userId, refreshSessionProfile]);
 
   // Keep workspace synced when user switches language in header
   useEffect(() => {
@@ -307,8 +320,7 @@ export default function CareScreen({
       if (!fb) load();
       const listener = AppState.addEventListener("change", (state) => {
         if (state === "active") load();
-        else if (state === "background" || !workspace.view.videoCall)
-          workspace.clear();
+        else if (state === "background" && !picking.current) workspace.clear();
       });
       const schedule = () => {
         if (!alive) return;

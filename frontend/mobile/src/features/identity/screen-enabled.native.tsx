@@ -130,12 +130,14 @@ export default function IdentityScreen() {
     return () => clearTimeout(timer);
   }, [resendAt]);
 
+  const { setProfile: setSessionProfile } = session;
+
   const updateProfile = useCallback(
     (next: Profile | null) => {
       setProfileState(next);
-      session.setProfile(next);
+      setSessionProfile(next);
     },
-    [session],
+    [setSessionProfile],
   );
 
   const api = useCallback(async (path: string, init: RequestInit = {}) => {
@@ -185,7 +187,10 @@ export default function IdentityScreen() {
     const unsubToken = subscribeMobileToken(() => { void refresh(); });
     const listener = AppState.addEventListener('change', state => {
       if (state === 'active') void refresh();
-      else { generation++; setProfileState(null); }
+      else if (state === 'background') {
+        generation++;
+        setProfileState(null);
+      }
     });
     return () => {
       live = false;

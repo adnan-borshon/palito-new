@@ -8,6 +8,8 @@ import {
 } from '@/lib/mobile-session';
 import Identity from '../screen-enabled.native';
 import StaffIdentity from '../staff-enabled.native';
+import { MobileSessionProvider } from '../../mobile-session-provider';
+import CareScreen from '../../care/screen-enabled.native';
 import { AiAssistantModal } from '../../ai/ai-assistant-modal.native';
 import { FinanceSelectionModal } from '../../finance/finance-selection-modal.native';
 
@@ -599,4 +601,175 @@ test('mobile staff can accept a staff invitation in Expo Go without native Fireb
   await fireEvent.press(screen.getByText('Accept Staff Invitation'));
 
   await screen.findByText(/Invitation accepted!/);
+});
+
+test('Identity wrapped in MobileSessionProvider restores farmer session without infinite /me loop or session error', async () => {
+  await saveMobileSessionToken('palito_otp.existing-farmer-token');
+  let meCalls = 0;
+
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(async (url: unknown) => {
+      const u = String(url);
+      if (u.endsWith('/api/v1/me')) {
+        meCalls += 1;
+        return {
+          ok: true,
+          // Return a brand-new object reference on every call like real fetch().json()
+          json: async () => ({
+            userId: 'farmer-loop-test',
+            displayName: 'Karim Uddin',
+            locale: 'bn',
+            memberships: [],
+            capabilities: ['profile:rename'],
+            profileTag: 'v1',
+            features: { voice: true, aiChat: true },
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ items: [], nextCursor: null }) };
+    }),
+  });
+
+  await render(
+    <MobileSessionProvider>
+      <Identity />
+    </MobileSessionProvider>,
+  );
+
+  await screen.findByText('স্বাগতম · Karim Uddin');
+  // Let any runaway effects flush
+  await new Promise((resolve) => setTimeout(resolve, 150));
+
+  expect(screen.queryByText(/Unable to check your current session/i)).toBeNull();
+  expect(screen.queryByText(/Checking sign-in/i)).toBeNull();
+  expect(meCalls).toBeLessThanOrEqual(2);
+});
+
+test('farmer Phone OTP login inside MobileSessionProvider routes cleanly to /care without /me storm', async () => {
+  let meCalls = 0;
+
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(async (url: unknown) => {
+      const u = String(url);
+      if (u.endsWith('/api/v1/auth/methods')) {
+        return {
+          ok: true,
+          json: async () => ({ phoneOtp: true, emailOtp: true, staffFreeMfa: true }),
+        };
+      }
+      if (u.endsWith('/api/v1/auth/phone-otp/request')) {
+        return {
+          ok: true,
+          json: async () => ({ sessionInfo: 'sess-farmer-1', cooldownSeconds: 60 }),
+        };
+      }
+      if (u.endsWith('/api/v1/auth/phone-otp/verify')) {
+        return {
+          ok: true,
+          json: async () => ({
+            sessionToken: 'palito_otp.phone-login-token',
+            userId: 'farmer-phone-1',
+            displayName: 'Karim Uddin',
+            locale: 'bn',
+            memberships: [],
+            capabilities: ['profile:rename'],
+            profileTag: 'v1',
+            features: { voice: true, aiChat: true },
+          }),
+        };
+      }
+      if (u.endsWith('/api/v1/me')) {
+        meCalls += 1;
+        return {
+          ok: true,
+          json: async () => ({
+            userId: 'farmer-phone-1',
+            displayName: 'Karim Uddin',
+            locale: 'bn',
+            memberships: [],
+            capabilities: ['profile:rename'],
+            profileTag: 'v1',
+            features: { voice: true, aiChat: true },
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ items: [], nextCursor: null }) };
+    }),
+  });
+
+  await render(
+    <MobileSessionProvider>
+      <Identity />
+    </MobileSessionProvider>,
+  );
+
+  await fireEvent.changeText(
+    await screen.findByLabelText('Mobile number or Email'),
+    '01700000101',
+  );
+  await fireEvent(screen.getByLabelText('SMS consent'), 'valueChange', true);
+  await fireEvent.press(screen.getByText(/Send code/));
+  await fireEvent.changeText(await screen.findByLabelText('Code'), '123456');
+  await fireEvent.press(screen.getByText(/Verify/));
+
+  await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith('/care'));
+  await new Promise((resolve) => setTimeout(resolve, 150));
+
+  expect(screen.queryByText(/Unable to check your current session/i)).toBeNull();
+  expect(meCalls).toBeLessThanOrEqual(3);
+});
+
+test('CareScreen inside MobileSessionProvider loads farmer dashboard cleanly and background sync does not flash Please wait', async () => {
+  await saveMobileSessionToken('palito_otp.care-farmer-token');
+  let meCalls = 0;
+
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(async (url: unknown) => {
+      const u = String(url);
+      if (u.endsWith('/api/v1/me')) {
+        meCalls += 1;
+        return {
+          ok: true,
+          json: async () => ({
+            userId: 'farmer-care-1',
+            displayName: 'Karim Uddin',
+            locale: 'en',
+            memberships: [],
+            capabilities: ['profile:rename'],
+            profileTag: 'v1',
+            features: { voice: false, aiChat: true },
+          }),
+        };
+      }
+      if (u.includes('/api/v1/sync/revisions')) {
+        return {
+          ok: true,
+          json: async () => ({
+            userId: 'farmer-care-1',
+            access: 'farmer-scope',
+            revision: 'rev-1',
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ items: [], nextCursor: null }) };
+    }),
+  });
+
+  await render(
+    <MobileSessionProvider>
+      <CareScreen />
+    </MobileSessionProvider>,
+  );
+
+  await screen.findByText('Farmer dashboard');
+  await new Promise((resolve) => setTimeout(resolve, 150));
+
+  expect(screen.queryByText(/Please wait|অপেক্ষা করুন/)).toBeNull();
+  expect(meCalls).toBeLessThanOrEqual(4);
 });

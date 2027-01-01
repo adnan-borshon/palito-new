@@ -314,11 +314,24 @@ export default function FinanceScreen() {
       }),
   );
 
+  const { profile: sessionProfile, refreshProfile: refreshSessionProfile } =
+    session;
+  const syncedProfileUserRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (view.profile && view.profile.userId !== session.profile?.userId) {
-      void session.refreshProfile();
+    const viewUserId = view.profile?.userId ?? null;
+    if (!viewUserId) {
+      syncedProfileUserRef.current = null;
+      return;
     }
-  }, [view.profile, session]);
+    if (
+      viewUserId !== sessionProfile?.userId &&
+      syncedProfileUserRef.current !== viewUserId
+    ) {
+      syncedProfileUserRef.current = viewUserId;
+      void refreshSessionProfile();
+    }
+  }, [view.profile?.userId, sessionProfile?.userId, refreshSessionProfile]);
 
   useEffect(() => {
     if (
@@ -360,7 +373,7 @@ export default function FinanceScreen() {
       if (!fb) load();
       const listener = AppState.addEventListener("change", (state) => {
         if (state === "active") load();
-        else workspace.clear();
+        else if (state === "background") workspace.clear();
       });
       const schedule = () => {
         if (!alive) return;

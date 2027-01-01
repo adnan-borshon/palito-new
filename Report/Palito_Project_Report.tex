@@ -1,0 +1,548 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[top=0.95in,bottom=0.95in,left=0.95in,right=0.95in]{geometry}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{parskip}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks,colorlinks=true,linkcolor=BrandDeep,urlcolor=BrandBlue,citecolor=BrandTeal]{hyperref}
+
+% Palito Brand Color Palette (Deep Riverine Pine-Teal & Mineral Stone)
+\definecolor{BrandTeal}{HTML}{1B5E52}
+\definecolor{BrandDark}{HTML}{13483F}
+\definecolor{BrandDeep}{HTML}{0C302A}
+\definecolor{BrandTint}{HTML}{EDF5F3}
+\definecolor{BrandBorder}{HTML}{CCE0DB}
+\definecolor{BrandBlue}{HTML}{1E4E8C}
+\definecolor{InkColor}{HTML}{17211F}
+\definecolor{MutedColor}{HTML}{465451}
+\definecolor{RuleGray}{HTML}{DDE3E1}
+
+\color{InkColor}
+\setstretch{1.14}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5.5pt}
+\setlength{\emergencystretch}{1.5em}
+
+% Section Title Styling
+\titleformat{\section}
+  {\Large\bfseries\color{BrandDeep}}
+  {\thesection.}{0.5em}{}
+  [\vspace{-0.4em}\textcolor{BrandBorder}{\rule{\textwidth}{1pt}}]
+
+\titleformat{\subsection}
+  {\large\bfseries\color{BrandDark}}
+  {\thesubsection}{0.5em}{}
+
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\color{InkColor}}
+  {\thesubsubsection}{0.5em}{}
+
+% Header & Footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{MutedColor}CSE 3422: Software Engineering Laboratory}
+\fancyhead[R]{\small\color{BrandTeal}\textbf{Palito Project Report}}
+\fancyfoot[C]{\small\color{MutedColor}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{RuleGray}\leaders\hrule height \headrulewidth\hfill}}
+
+% Custom Callout Box
+\newtcolorbox{summarybox}[1]{
+  colback=BrandTint,
+  colframe=BrandTeal,
+  coltitle=white,
+  fonttitle=\bfseries,
+  title=#1,
+  arc=3mm,
+  boxrule=0.8pt,
+  left=10pt,
+  right=10pt,
+  top=8pt,
+  bottom=8pt
+}
+
+\captionsetup{
+  font=small,
+  labelfont={bf,color=BrandDeep},
+  textfont={color=MutedColor}
+}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+
+% =========================================================
+% TITLE PAGE
+% =========================================================
+\begin{titlepage}
+  \thispagestyle{empty}
+  \vspace*{-0.6cm}
+  \noindent\textcolor{BrandTeal}{\rule{\textwidth}{4pt}}
+
+  \vspace{0.8cm}
+  \begin{center}
+    {\large\bfseries\color{BrandTeal} CSE 3422: SOFTWARE ENGINEERING LABORATORY}\\[0.3cm]
+    {\Large\bfseries\color{MutedColor} FINAL PROJECT REPORT}\\[1.0cm]
+
+    {\Huge\bfseries\color{BrandDeep} Palito}\\[0.35cm]
+    {\Large\color{InkColor} A Bilingual Livestock Healthcare, Digital Health Passport,\\and Agricultural Finance Platform for Bangladesh}\\[1.1cm]
+  \end{center}
+
+  \begin{summarybox}{Project Snapshot}
+    \textbf{System Name:} Palito (Web \& Cross-Platform Mobile Application)\\
+    \textbf{Deployment Status:} Completed, Verified, and Deployed in Production\\
+    \textbf{Target Users:} Livestock Farmers, Veterinarians, Bank Staff, Insurers, and Platform Administrators\\
+    \textbf{Primary Languages:} Bangla (Default) and English, with Voice Typing and Audio Guidance
+  \end{summarybox}
+
+  \vspace{0.85cm}
+  \begin{center}
+    {\large\bfseries\color{BrandDeep} Submitted By}\\[0.35cm]
+    \renewcommand{\arraystretch}{1.28}
+    \begin{tabularx}{\textwidth}{L{4.5cm} L{2.4cm} L{2.2cm} Y}
+      \toprule
+      \textbf{Student Name} & \textbf{Student ID} & \textbf{Role} & \textbf{Primary Responsibilities} \\
+      \midrule
+      \textbf{Adnan Hossain Borshon} & 0112310246 & Team Leader & Project management, mobile application, code merging, and bug fixing \\
+      \textbf{Rahnuma Khan} & 0112310260 & Member & Frontend web development and software testing \\
+      \textbf{Md Rohan} & 0112310269 & Member & Frontend web development and software testing \\
+      \textbf{Rohan Jabed} & 0112310161 & Member & Backend API, database, security, and integrations \\
+      \bottomrule
+    \end{tabularx}
+  \end{center}
+
+  \vfill
+  \begin{center}
+    {\normalsize\color{MutedColor} Department of Computer Science and Engineering}\\[0.15cm]
+    {\normalsize\color{MutedColor} Submission Date: \today}
+  \end{center}
+  \vspace{0.2cm}
+  \noindent\textcolor{BrandTeal}{\rule{\textwidth}{2pt}}
+\end{titlepage}
+
+% =========================================================
+% ABSTRACT & TABLE OF CONTENTS
+% =========================================================
+\pagenumbering{roman}
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+
+Livestock farming is a major part of rural life and the agricultural economy in Bangladesh. Millions of households depend on cattle, goats, buffaloes, and sheep for daily income and financial security. Even though this sector is huge, most farm operations still run on paper notebooks, verbal memory, and informal local contacts. When an animal gets sick, farmers often struggle to reach a licensed veterinarian quickly, and they rarely have a complete vaccination or treatment history to share. Because there are no verified digital records of animal ownership or health, banks and insurance companies also hesitate to offer fair agricultural loans or livestock insurance policies to small farmers.
+
+\textbf{Palito} was designed, built, and deployed to fix these everyday gaps in one connected platform. Palito brings together five key user groups---livestock farmers, verified veterinarians, bank staff, insurance staff, and platform administrators---across a responsive web application and a cross-platform mobile app for Android and iOS. The platform is built Bangla-first with full English switching, field-aware Bangla and English voice typing, and spoken page audio guides so rural farmers with limited typing experience can use every screen comfortably.
+
+On the engineering side, Palito uses Next.js 16 and React 19 for the web client, Expo and React Native for the mobile client, a shared TypeScript package for consistent business logic, NestJS 12 for the backend REST API, and PostgreSQL 18 with Prisma 7 for reliable data storage. The system integrates Firebase Authentication, Google Gemini AI for veterinary guidance and voice transcription, LiveKit for video consultations, and Expo Push Notifications for timely care reminders. All modules have been tested across automated unit, integration, security, and end-to-end suites and deployed as a production-ready platform.
+
+\newpage
+\tableofcontents
+\listoffigures
+\listoftables
+\newpage
+
+\pagenumbering{arabic}
+
+% =========================================================
+% SECTION 1: PROJECT MOTIVATION
+% =========================================================
+\section{Project Motivation}
+
+\subsection{Why We Selected This Project}
+Before choosing a topic for CSE 3422, our team looked closely at real problems in Bangladesh where software could create practical daily value instead of duplicating an existing app. Many student projects focus on urban e-commerce or basic task managers, while rural agriculture and livestock care still receive very little practical software support. Several members of our team have family ties to rural districts where dairy and goat farming are common sources of livelihood. Talking to local farm owners made one thing clear: farmers already own smartphones and use mobile internet every day, yet they have no dependable Bangla-language platform to manage their farms, keep animal health records, talk to verified vets, or apply for fair loans and insurance.
+
+\subsection{Problems the Project Solves}
+Through background research and discussions with livestock owners and veterinary students, we identified five connected problems that hurt farmers and financial institutions every day:
+
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Missing Digital Farm and Animal Records:} Most small and medium farms track animal births, weights, breeds, and vaccines in paper registers or by memory. When an animal is sold, treated, or evaluated for a loan, there is no trustworthy health passport showing its full history.
+  \item \textbf{Slow Access to Licensed Veterinarians:} During urgent illness or local outbreaks---such as Foot-and-Mouth Disease (FMD), Lumpy Skin Disease (LSD), Peste des Petits Ruminants (PPR), or Anthrax---farmers often waste hours calling around to find an available vet. Unverified advice from informal sellers leads to wrong medicine doses and animal loss.
+  \item \textbf{Language and Typing Barriers:} Most agricultural management tools are written in English with dense forms and technical jargon. Rural farmers need simple Bangla screens, audio read-aloud guidance, and voice typing that understands local district names and spoken Bangla numbers.
+  \item \textbf{Barriers to Agricultural Loans and Livestock Insurance:} Banks and insurers face high risk when they cannot verify whether an animal is healthy, vaccinated, or already used as collateral elsewhere. As a result, farmers either get rejected or turn to informal lenders with very high interest rates.
+  \item \textbf{Disconnected Stakeholders:} Farmers, clinics, banks, and insurance companies currently work in separate silos. A vet's prescription does not connect to an insurer's claim review, and a bank's valuation does not link cleanly to the animal's health passport.
+\end{enumerate}
+
+\subsection{Why Solving This Problem Is Important}
+Livestock is not a side business in Bangladesh; it is a pillar of national food security and rural employment. According to the \textbf{Department of Livestock Services (DLS)} under the Ministry of Fisheries and Livestock for fiscal year 2023--2024 \cite{dls2024}, Bangladesh's ruminant population includes roughly \textbf{25.01 million cattle}, \textbf{27.12 million goats}, \textbf{3.90 million sheep}, and \textbf{1.52 million buffaloes} (over 57.5 million ruminants in total, alongside nearly 396 million poultry).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig5_livestock_context_bd.png}
+  \caption{Bangladesh ruminant livestock population and national economic impact based on Department of Livestock Services (DLS) FY 2023--24 data \cite{dls2024}.}
+  \label{fig:bd-livestock}
+\end{figure}
+
+As shown in Figure~\ref{fig:bd-livestock}, the livestock sub-sector contributes approximately \textbf{1.83\% to Bangladesh's total GDP} and \textbf{16.54\% to agricultural GDP}, growing at roughly \textbf{3.07\% per year} with an economic output exceeding 81,897 crore Taka \cite{dls2024}. Roughly \textbf{20\% of the population works directly} in livestock production, and around \textbf{50\% depends on it indirectly} \cite{dls2024}. Losing even one dairy cow to a preventable disease can push a rural family into years of debt. Building a clear, accessible digital system that links veterinary healthcare, verified animal passports, AI-assisted early guidance, and transparent financial services directly protects rural incomes and strengthens the national food supply.
+
+% =========================================================
+% SECTION 2: PROJECT OBJECTIVES AND SCOPE
+% =========================================================
+\section{Project Objectives and Scope}
+
+\subsection{Main Objectives}
+Our team set five concrete engineering and product objectives for Palito:
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Build a Unified Cross-Platform System:} Deliver full feature parity across a responsive Next.js web portal and a native Expo React Native mobile app, powered by a shared TypeScript domain package and a single NestJS backend.
+  \item \textbf{Make Livestock Healthcare Accessible in Bangla:} Provide every farmer with digital farm profiles (including farm photos), animal health passports, calf growth tracking, vaccination schedules, vet booking, urgent visit requests, live video consultations, and signed digital prescriptions.
+  \item \textbf{Remove Literacy and Typing Friction:} Integrate Bangla and English voice typing across text inputs using Google Gemini transcription, paired with zero-cost Bangla/English audio guides on pages and cards.
+  \item \textbf{Enable Verified Agricultural Finance and Insurance:} Connect animal passports directly to bank livestock valuations, 70\% loan-to-value (LTV) loan management, livestock insurance enrollment, veterinary claim referrals, and balanced double-entry accounting.
+  \item \textbf{Enforce Strong Security and Data Integrity:} Protect all users with verified sign-in (Bangladesh phone OTP, email OTP, and staff two-factor authentication), strict role-based access control (RBAC), immutable medical records, and automated deployment checks.
+\end{itemize}
+
+\subsection{Target Users}
+Palito serves five distinct stakeholder groups, each receiving a dedicated, role-scoped workspace upon login:
+
+\begin{table}[H]
+  \centering
+  \renewcommand{\arraystretch}{1.28}
+  \begin{tabularx}{\textwidth}{L{3.4cm} Y}
+    \toprule
+    \textbf{User Role} & \textbf{How They Use Palito} \\
+    \midrule
+    \textbf{Livestock Farmers} & Register farms with photos, maintain animal and calf health passports, track vaccines, use AI and voice tools, book regular or urgent vet visits, read prescriptions, and apply for loans or livestock insurance. \\
+    \textbf{Licensed Veterinarians} & Publish half-hour consultation slots, review urgent and regular appointment requests, conduct farm visits or LiveKit video consultations, sign immutable diagnoses and prescriptions, verify vaccines, and issue local disease alerts. \\
+    \textbf{Bank Staff} & Review farmer valuation requests, record independent livestock valuations with maker-checker approval, evaluate 70\% LTV loan quotes, disburse approved loans, and track repayments and collateral reservations. \\
+    \textbf{Insurance Staff} & Underwrite livestock insurance policies, activate coverage after premium confirmation, review death claims, refer clinical cases to verified vets, and process debt-first claim settlements. \\
+    \textbf{System Administrators} & Manage organizations and staff invitations, issue farmer activation codes, moderate educational articles and veterinary pharmacy orders, reply to support tickets, and monitor audit logs and worker health. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Target user groups and their role-scoped responsibilities inside Palito.}
+  \label{tab:target-users}
+\end{table}
+
+\subsection{Major Functionalities Within Scope}
+The deployed Palito platform covers the following core functional areas:
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Identity and Access Control:} Single auto-detect login screen supporting Bangladesh phone numbers (\texttt{+880}) with OTP, email OTP, farmer account activation, and staff email/password with TOTP or email two-factor authentication (2FA).
+  \item \textbf{Farm and Herd Care:} Farm registration, farm detail pages with cover photo uploads (gallery or camera), animal registration directly under a farm, digital health passports, calf lineage and growth tracking, vaccination schedules, and private clinical evidence uploads.
+  \item \textbf{Veterinary Services and Telemedicine:} Verified vet directory with district and species filters, vet schedule publishing, regular booking, a guided 3-step Urgent Visit flow, LiveKit encrypted video calls, signed digital prescriptions, follow-up adherence reminders, and area disease warnings.
+  \item \textbf{AI Assistant and Voice Tools:} Multimodal Gemini AI Farm Assistant with optional animal context and photo attachments, universal Bangla/English voice typing for forms and AI chat, and spoken audio guides for pages and cards.
+  \item \textbf{Agricultural Finance and Insurance:} Independent bank valuation workflow, collateral reservation checks, loan quotes and repayment schedules, livestock insurance enrollment, vet-referred claim verification, and an append-only double-entry ledger.
+  \item \textbf{Support, Pharmacy, Content, and Admin Operations:} Notification inbox, private help and support tickets, veterinary pharmacy catalog and order tracking, Bangla/English educational articles, outbox worker monitoring, and compliance exports.
+\end{itemize}
+
+\subsection{Out-of-Scope Boundaries}
+To keep the system focused, reliable, and compliant, the following items are intentionally outside the scope of the current release:
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Peer-to-Peer Local Farm Investment:} Public crowdfunding or local retail investment in farmer herds is excluded to avoid unregulated financial solicitation.
+  \item \textbf{Custom IoT Hardware Manufacturing:} Palito supports pairing external telemetry collars and viewing sensor alerts, but building physical collar hardware is outside the software scope.
+  \item \textbf{General E-Commerce Marketplace:} The built-in pharmacy module only handles prescription-checked veterinary medicines and care supplies rather than general consumer retail.
+  \item \textbf{Cross-Border Livestock Trade:} All workflows, currency formatting (BDT), phone validation (\texttt{+880}), and administrative districts (all 64 districts) are tailored specifically for Bangladesh.
+\end{itemize}
+
+% =========================================================
+% SECTION 3: TECHNOLOGY STACK ANALYSIS
+% =========================================================
+\section{Technology Stack Analysis}
+
+Before finalizing our tools, we researched how software teams adopt technologies across six major markets: the \textbf{United States (USA)}, \textbf{Europe}, \textbf{Japan}, \textbf{China}, \textbf{Australia}, and \textbf{Bangladesh}. Our analysis relies on verified industry datasets, including the \textit{Stack Overflow Developer Survey (2024 and 2025)} \cite{so2024,so2025}, \textit{JetBrains State of Developer Ecosystem 2024} \cite{jetbrains2024}, \textit{State of JS 2024} \cite{stateofjs2024}, the \textit{UX Tools Design Tools Survey} \cite{uxtools2024}, and the \textit{GitHub Octoverse \& Innovation Graph} \cite{github2024}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig1_frontend_backend_adoption.png}
+  \caption{Global developer usage of leading frontend frameworks and backend runtimes/frameworks (Stack Overflow Developer Survey 2025 \cite{so2025}).}
+  \label{fig:fe-be-adoption}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig2_database_devops_adoption.png}
+  \caption{Adoption of database engines and UI/UX, version control, container, and project management tools (Stack Overflow 2025 \cite{so2025}; UX Tools Survey \cite{uxtools2024}).}
+  \label{fig:db-devops-adoption}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig3_regional_adoption_heatmap.png}
+  \caption{Regional comparison of preferred software engineering technologies across the USA, Europe, Japan, China, Australia, and Bangladesh across all nine evaluation categories.}
+  \label{fig:regional-matrix}
+\end{figure}
+
+\subsection{Category 1: Frontend Framework / Library}
+According to the Stack Overflow Developer Survey 2025, \textbf{React} leads all web UI libraries at \textbf{46.9\%} usage (up from 39.5\% in 2024), while \textbf{Next.js} reached \textbf{21.5\%} (up from 17.9\% in 2024) \cite{so2024,so2025}. In the State of JS 2024 survey, roughly \textbf{81.8\%} of JavaScript developers reported having used React, with Vue.js second and Angular third \cite{stateofjs2024}. On mobile, React Native (with Expo) and Flutter dominate cross-platform apps.
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{USA \& Australia:} React and Next.js hold the clear majority in SaaS startups and enterprise web portals; React Native/Expo is widely used by teams sharing TypeScript with web apps.
+  \item \textbf{Europe:} React leads overall, while Angular retains strong enterprise adoption in banking and government projects across Germany, France, and the UK.
+  \item \textbf{Japan \& China:} React and Vue.js split the market closely; Vue.js has especially strong community and enterprise backing in China (alongside mini-program frameworks), while React and Next.js are growing quickly in Japan \cite{jetbrains2024}.
+  \item \textbf{Bangladesh:} React, Next.js, and React Native/Flutter are the top skills requested by local product startups and international outsourcing firms in Dhaka and Chattogram.
+\end{itemize}
+
+\subsection{Category 2: Backend Framework}
+\textbf{Node.js} remains the most widely used backend runtime globally at \textbf{48.7\%} in 2025 (40.8\% in 2024) \cite{so2024,so2025}. Among specific backend frameworks in 2025, \textbf{Express} sits at \textbf{19.9\%}, \textbf{Spring Boot} at \textbf{14.7\%}, \textbf{Django} at \textbf{12.6\%}, \textbf{Laravel} at \textbf{8.9\%}, and \textbf{NestJS} grew steadily from \textbf{5.8\%} in 2024 to \textbf{6.7\%} in 2025 \cite{so2024,so2025}.
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{USA \& Australia:} Node.js (Express/NestJS), Python (Django/FastAPI), and .NET/Go dominate cloud APIs, with strong TypeScript adoption (35\% globally in JetBrains 2024 \cite{jetbrains2024}).
+  \item \textbf{Europe:} Java Spring Boot leads large banking and telecom systems, while TypeScript/NestJS is favored for modular microservices.
+  \item \textbf{Japan \& China:} Enterprise Java (Spring Boot) and Go dominate high-scale platforms in China and traditional enterprises in Japan, alongside growing Node.js adoption in modern web startups \cite{jetbrains2024}.
+  \item \textbf{Bangladesh:} Laravel (PHP) remains common in small agencies, while Node.js, NestJS, Django, and Spring Boot dominate fintech, healthcare, and export-oriented engineering firms.
+\end{itemize}
+
+\subsection{Category 3: Database Technology}
+\textbf{PostgreSQL} ranked as the \textbf{\#1 database worldwide} for the third straight year in Stack Overflow 2025, climbing from \textbf{48.7\%} in 2024 to \textbf{55.6\%} (and 58.2\% among professional developers), ahead of \textbf{MySQL (40.5\%)}, \textbf{SQLite (37.5\%)}, \textbf{Redis (28.0\%)}, and \textbf{MongoDB (24.0\%)} \cite{so2024,so2025}.
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{USA, Europe, Japan \& Australia:} PostgreSQL is the default choice for transactional web and financial systems because of strict ACID compliance, JSONB support, and rich constraints.
+  \item \textbf{China:} MySQL and distributed SQL variants (such as TiDB and OceanBase) remain deeply rooted in large internet companies, with PostgreSQL growing steadily in newer services.
+  \item \textbf{Bangladesh:} MySQL has high legacy adoption due to PHP/Laravel systems, while PostgreSQL is rapidly becoming the standard for fintech, healthcare, and TypeScript/Prisma applications.
+\end{itemize}
+
+\subsection{Category 4: Security Framework / Authentication Solution}
+Modern systems avoid building custom password cryptography from scratch and instead pair proven identity providers with standards such as OAuth 2.0, OpenID Connect, JWT, and OWASP security guidelines \cite{owasp2024}.
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{USA \& Australia:} \textbf{Auth0 (Okta)} dominates B2B SaaS, while \textbf{Firebase Authentication} leads mobile-first consumer products due to native Android/iOS SDKs and SMS/phone sign-in support.
+  \item \textbf{Europe:} Strict GDPR and data-sovereignty rules have accelerated adoption of self-hosted open-source identity servers like \textbf{Keycloak}, alongside OAuth 2.0 and Spring Security.
+  \item \textbf{Japan \& China:} Japan uses Firebase Authentication, Auth0, and LINE/OAuth federation widely; China relies primarily on domestic OAuth ecosystems (WeChat/Alipay login) and custom enterprise IAM.
+  \item \textbf{Bangladesh:} \textbf{Firebase Authentication} combined with server-side JWT/session cookies, OTP verification, and role-based middleware is the most practical and widely adopted pattern for web and mobile apps.
+\end{itemize}
+
+\subsection{Category 5: UI/UX Design Tool}
+According to the UX Tools Design Tools Survey, \textbf{Figma} holds an overwhelming \textbf{82.3\% market share} for interface design (and \textbf{93.1\%} among individual product designers in companies), far ahead of Sketch and Adobe XD \cite{uxtools2024}.
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{USA, Europe, Australia \& Bangladesh:} Figma is the clear industry standard for wireframing, clickable prototypes, design tokens, and developer handoff.
+  \item \textbf{Japan:} Figma leads modern product teams, with Adobe XD still used in some older design agencies.
+  \item \textbf{China:} Figma is popular among international-facing teams, alongside local cloud alternatives such as MasterGo and JSDesign.
+\end{itemize}
+
+\subsection{Category 6: Version Control and Project Management Tools}
+Git is nearly universal for source control, and \textbf{GitHub} reached roughly \textbf{81\%} developer adoption in 2025 \cite{so2025}. For task tracking, \textbf{Jira} holds \textbf{46.4\%} usage among tracked project management tools, while \textbf{Trello} holds \textbf{13.7\%} alongside GitHub Projects and Linear \cite{so2025}. Notably, GitHub Innovation Graph data highlighted \textbf{Bangladesh as \#1 globally in year-over-year developer growth (+66.5\%)} \cite{github2024}.
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{USA, Europe \& Australia:} GitHub and GitLab dominate code hosting, paired with Jira for enterprise teams and GitHub Projects/Linear for agile startups.
+  \item \textbf{Japan:} GitHub leads source hosting, often paired with Nulab Backlog or Jira.
+  \item \textbf{China:} GitLab (self-hosted) and Gitee are common inside corporate firewalls alongside Jira and PingCode.
+  \item \textbf{Bangladesh:} GitHub is dominant across universities and IT firms, with GitHub Projects, Trello, and Jira used for sprint planning.
+\end{itemize}
+
+\subsection{Category 7: Testing Tool / Framework}
+JetBrains 2024 reported that \textbf{95\%} of surveyed developers now write automated tests (up from 85\% previously) \cite{jetbrains2024}. In the JavaScript/TypeScript world, State of JS 2024 confirms \textbf{Jest} as the most widely used unit testing framework at work, with \textbf{Vitest} and Node's built-in \texttt{node:test} runner gaining fast adoption for speed \cite{stateofjs2024}. Java and Python teams across Europe, Japan, and China continue to rely heavily on JUnit and PyTest. In Bangladesh, Jest, Postman, JUnit, and Node's native test runner are standard in software companies.
+
+\subsection{Category 8: Test Automation Tools}
+In 2024, \textbf{Playwright} surpassed \textbf{Cypress} in professional end-to-end (E2E) usage in the State of JS survey thanks to fast multi-browser support (Chromium, Firefox, WebKit) and reliable auto-waiting \cite{stateofjs2024}. Selenium remains widespread in legacy enterprise QA across Japan, China, and Bangladesh, while modern teams in the USA, Europe, Australia, and progressive Bangladeshi engineering teams increasingly pair \textbf{Playwright} with \textbf{GitHub Actions} for automated CI pipelines.
+
+\subsection{Category 9: Software Maintenance Tools}
+Maintaining live software requires containerization, error tracking, static code analysis, and observability. \textbf{Docker} jumped to \textbf{71.1\%} developer usage in 2025 (up from 59\% in 2024) \cite{so2024,so2025}. \textbf{Sentry} leads developer-focused error monitoring globally, \textbf{Datadog} leads enterprise cloud APM in the USA, Japan, and Australia, \textbf{Prometheus/Grafana} dominates open-source Kubernetes metrics in Europe and China, and \textbf{SonarQube} plus \textbf{ESLint} enforce static code quality in CI/CD pipelines \cite{jetbrains2024,so2025}. In Bangladesh, Docker, ESLint, GitHub Actions, structured logging (Pino/Winston), and Sentry form the most cost-effective and reliable maintenance stack.
+
+% =========================================================
+% SECTION 4: SELECTED TECHNOLOGIES AND JUSTIFICATION
+% =========================================================
+\section{Selected Technologies and Justification}
+
+Rather than picking tools by personal habit, our team selected every component of Palito based on five practical criteria: \textbf{project requirements} (bilingual web + mobile + secure financial/medical data), \textbf{ease of development}, \textbf{scalability}, \textbf{security}, and \textbf{tight integration} across one unified TypeScript codebase.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabularx}{\textwidth}{L{3.0cm} L{3.9cm} Y}
+    \toprule
+    \textbf{Category} & \textbf{Selected Technology} & \textbf{Primary Justification for Palito} \\
+    \midrule
+    Frontend (Web) & Next.js 16, React 19, Tailwind CSS v4 & Fast App Router pages, mobile-responsive UI, strong SEO/accessibility, and clean sharing of TypeScript logic with mobile. \\
+    Frontend (Mobile) & Expo SDK, React Native, Expo Router, \texttt{expo-audio} & Single codebase for Android and iOS; supports native camera/gallery farm photos, audio recording for voice typing, and push alerts. \\
+    Shared Core & TypeScript (\texttt{@palito/shared}) & Keeps API clients, Bangla/English i18n, voice number parsers, color tokens, and business rules identical on Web and Mobile. \\
+    Backend API & NestJS 12 (Node.js 24, TypeScript) & Structured modular architecture (Care, Finance, Identity, Ops, AI), strict DTO validation (\texttt{class-validator}), and easy scaling. \\
+    Database \& ORM & PostgreSQL 18 + Prisma 7 & ACID transactions, double-entry ledger integrity, custom SQL triggers, type-safe queries, and 28 SHA-256 verified migrations. \\
+    Auth \& Security & Firebase Auth, OTP, Staff 2FA (TOTP/Email), Helmet, CSRF & Supports Bangladesh \texttt{+880} phone sign-in, email OTP, staff MFA, \texttt{HttpOnly} web cookies, mobile \texttt{SecureStore} tokens, and RBAC. \\
+    UI/UX Design & Figma + Custom Design Tokens & Real-time team collaboration and WCAG AA/AAA color system (Deep Riverine Pine-Teal \texttt{\#1B5E52} + Mineral Stone \texttt{\#F6F7F6}). \\
+    VCS \& PM & Git, GitHub, GitHub Issues & Industry-standard branch/PR workflow enabling 4 team members to merge web, mobile, and backend features safely. \\
+    Testing & Node Test Runner, Jest, React Testing Library & Fast zero-bloat unit/integration tests for backend and shared logic; native component testing for mobile screens. \\
+    Test Automation & Playwright + TypeScript Checks + ESLint & Automated browser verification across desktop and 360px mobile viewports, plus strict zero-warning linting. \\
+    Maintenance & Docker Compose, Pino Logger, Deployment Preflight & Reproducible Postgres environments, secret-redacting JSON logs, health endpoints (\texttt{/health/live}, \texttt{/health/ready}), and migration guards. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Summary of selected technologies for Palito and their engineering justifications.}
+  \label{tab:selected-tech}
+\end{table}
+
+\subsection{Why One Shared TypeScript Ecosystem Worked Best}
+Choosing TypeScript across \textbf{Next.js (Web)}, \textbf{Expo React Native (Mobile)}, \textbf{NestJS (Backend)}, and \textbf{\texttt{@palito/shared}} was our highest-impact architectural decision:
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Zero Duplicated Business Logic:} Complex workflows---such as converting spoken Bangla fractions (\textit{der} $\rightarrow$ 1.5, \textit{ponchash hajar} $\rightarrow$ 50000), validating animal birth dates, calculating 70\% LTV loan ceilings, and localizing every status badge---are written once in \texttt{frontend/shared} and consumed identically by both Web and Mobile.
+  \item \textbf{Faster Team Velocity and Easier Bug Fixing:} Any team member can read a backend DTO and immediately understand the exact shape expected by the web and mobile clients, which cut integration bugs sharply during merging.
+  \item \textbf{Production-Grade Financial and Medical Safety:} PostgreSQL 18 gives us database-level triggers that block editing signed veterinary records or unbalanced ledger entries, backed by least-privilege roles (\texttt{palito\_migrator} for schema updates vs.\ \texttt{palito\_runtime} for API requests).
+  \item \textbf{Real Accessibility Without High Running Costs:} Using \texttt{expo-audio} and browser \texttt{MediaRecorder} paired with Google Gemini for voice typing lets voice input work reliably on every phone and browser without requiring custom speech model training, while page audio guides run through a lightweight TTS proxy with offline fallback.
+\end{enumerate}
+
+% =========================================================
+% SECTION 5: SYSTEM ARCHITECTURE, FEATURES & FUNCTIONALITIES
+% =========================================================
+\section{System Architecture, Project Features, and Functionalities}
+
+\subsection{How the Deployed System Works}
+Palito follows a clean three-tier architecture with an asynchronous outbox worker for background jobs. Both the Next.js web portal and the Expo mobile app talk to the NestJS API under \texttt{/api/v1}. Web browsers authenticate through \texttt{HttpOnly}, \texttt{SameSite=Lax} session cookies protected by CSRF tokens, while mobile clients authenticate with encrypted bearer tokens stored in \texttt{expo-secure-store}. Every mutating request uses \texttt{Idempotency-Key} headers and optimistic version checks (\texttt{If-Match}) so double-taps on slow rural mobile networks never create duplicate loans, duplicate animals, or duplicate appointments.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig4_system_architecture.png}
+  \caption{End-to-end production system architecture of the Palito platform.}
+  \label{fig:architecture}
+\end{figure}
+
+\subsection{Major Features and How They Solve the Identified Problems}
+
+\subsubsection{Unified Auto-Detect Sign-In and Role-Scoped Workspaces}
+Instead of forcing users to guess between separate farmer and staff login pages, Palito offers one clean sign-in card on both Web and Mobile. When a user types a Bangladesh mobile number (\texttt{+880} or Bangla digits), the interface automatically switches to Phone OTP verification. When a user enters an email address, it handles farmer Email OTP or staff Email + Password with mandatory two-factor authentication (Authenticator App TOTP or Email 2FA). Once signed in, the server routes each user directly to their authorized workspace (Farmer, Veterinarian, Bank Staff, Insurer, or Administrator) and enforces membership checks on every API call.
+
+\subsubsection{Farm Management, Farm Photos, and Digital Animal Health Passports}
+Farmers can register multiple farms with district, address, and land area in acres. Each farm card displays its live animal count, its uploaded farm cover photo (stripped of EXIF/GPS data and resized cleanly on the server using Sharp), and one-tap buttons to \textbf{View Farm Details}, \textbf{Add Animal} (automatically pre-selecting that farm), or \textbf{Edit Farm}. Opening a farm shows full herd statistics, species breakdown, estimated herd value in BDT, photo upload/camera/remove controls, and every animal registered under that farm.
+
+Each animal receives a permanent \textbf{Digital Health Passport} containing its unique tag, species, breed, sex, age, weight history, calf lineage (if born on the farm), vaccination card (distinguishing farmer-reported doses from vet-verified doses), private photos, clinical evidence, and immutable signed medical records. This directly solves the lack of trustworthy livestock history.
+
+\subsubsection{Veterinary Care, 3-Step Urgent Visits, Video Calls, and Digital Prescriptions}
+Farmers can browse verified veterinarians by district and animal species, book open 30-minute farm visits or remote video consultations, and grant time-limited consent (valid up to 72 hours after the visit, withdrawable at any time). For emergencies, a guided \textbf{3-Step Urgent Visit} modal helps farmers pick the sick animal, describe symptoms (using text or voice), and immediately find nearby open urgent slots. Veterinarians manage their schedule, run encrypted \textbf{LiveKit} video consultations, and sign immutable diagnoses and multi-medicine prescriptions that automatically generate daily follow-up adherence reminders for the farmer.
+
+\subsubsection{Palito AI Farm Assistant}
+Built on the official Google Gemini SDK (\texttt{@google/genai}), the Palito AI Farm Assistant provides 24/7 Bangla and English livestock care guidance. Farmers can attach an animal's profile context and upload a photo of a symptom or skin lesion; the assistant responds with clear structured guidance, an urgency level (\textit{routine}, \textit{consult vet}, or \textit{urgent vet}), and quick action buttons to book a licensed vet or check vaccination schedules. Strict per-user daily quotas, prompt sanitization, and safety boundaries keep AI advice helpful and responsible.
+
+\subsubsection{Universal Bangla \& English Voice Typing and Audio Guides}
+To break typing barriers for rural farmers, every major text field (farm name, district, address, animal name, breed, weight, symptoms, and AI chat composer) includes a microphone button. Both the mobile app (\texttt{expo-audio}) and web app (\texttt{MediaRecorder}) record voice clips up to 25 seconds and send them to \texttt{POST /api/v1/ai/transcribe}, where Gemini performs field-aware transcription tuned to all 64 Bangladesh districts, local livestock terms, and spoken Bangla numbers (such as converting \textit{der ekhor} to \texttt{1.5} or \textit{ponchash hajar} to \texttt{50000}). Raw audio is never saved to disk or logged. Separately, every page and summary card features a speaker button that reads information aloud in natural Bangla or English using our \texttt{GET /api/v1/tts} audio proxy with offline device TTS fallback.
+
+\subsubsection{Agricultural Finance, Independent Valuations, and Livestock Insurance}
+Palito bridges the trust gap between farmers and financial institutions:
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Independent Bank Valuations:} Farmers request a bank valuation directly from an animal's passport. Bank staff assess the animal using its verified health and vaccine history, and a second checker approves the valuation (maker-checker separation).
+  \item \textbf{Collateralized Loans (70\% LTV Cap):} Approved valuations unlock transparent loan quotes capped at 70\% of verified animal value, preventing double-pledging of the same animal across active loans.
+  \item \textbf{Livestock Insurance and Claims:} Active animals can be enrolled in coverage plans. If an insured animal dies, farmers submit a claim with photo evidence; insurers can refer the case to a licensed veterinarian for an independent clinical opinion before approving settlement.
+  \item \textbf{Double-Entry Ledger:} Every disbursement, repayment, premium payment, and claim settlement is recorded in an append-only double-entry ledger where total debits always equal total credits, settling secured bank debt first and crediting any remainder directly to the farmer's wallet.
+\end{itemize}
+
+\subsubsection{Area Disease Alerts, Veterinary Pharmacy, Inbox, and Admin Operations}
+Licensed veterinarians can publish upazila- or district-wide disease warnings (FMD, LSD, PPR, Anthrax) that notify nearby farmers immediately. Farmers also have access to a prescription-checked veterinary pharmacy catalog, Bangla/English educational articles, an account notification inbox, and private support tickets. Administrators oversee organizations, staff invitations, farmer activation codes, content publishing, pharmacy fulfillment, outbox worker metrics, and audit logs.
+
+\subsection{External API Integrations}
+Palito connects to five external services through dedicated, server-side adapters so API keys never reach web or mobile clients:
+
+\begin{table}[H]
+  \centering
+  \renewcommand{\arraystretch}{1.26}
+  \begin{tabularx}{\textwidth}{L{3.5cm} L{3.3cm} Y}
+    \toprule
+    \textbf{External API / Service} & \textbf{Used In} & \textbf{Purpose in Palito} \\
+    \midrule
+    \textbf{Google Gemini API} (\texttt{@google/genai}) & AI Farm Assistant \& Voice Typing & Provides multimodal Bangla/English veterinary guidance with urgency classification and field-aware speech-to-text transcription. \\
+    \textbf{Firebase Authentication} & Identity \& Staff Auth & Verifies Bangladesh phone numbers (\texttt{+880}), email credentials, and ID tokens with server-side revocation checks. \\
+    \textbf{LiveKit Cloud} & Telemedicine Video & Generates short-lived, appointment-scoped WebRTC room tokens for encrypted farmer--veterinarian video calls. \\
+    \textbf{Expo Push Service} & Mobile Notifications & Delivers urgent visit updates, disease alerts, and vaccination reminders (including Bangla audio tones) to Android and iOS devices. \\
+    \textbf{Google Translate TTS Proxy} & Audio Guide & Streams natural Bangla and English MP3 speech through \texttt{GET /api/v1/tts} for page and card read-aloud accessibility. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{External APIs integrated into the deployed Palito platform.}
+  \label{tab:external-apis}
+\end{table}
+
+% =========================================================
+% SECTION 6: TESTING, QA & DEPLOYMENT
+% =========================================================
+\section{Testing, Quality Assurance, and Deployment}
+
+Because Palito handles sensitive health records and financial transactions, our team built automated verification directly into our development workflow before deployment:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Shared Domain Suite (\texttt{@palito/shared}):} 85 automated tests covering farm and herd management, farm photo upload/delete, pre-selected animal registration, calf lineage rules, Bangla voice number parsing, double-entry ledger math, collateral lock rules, and offline/sync recovery.
+  \item \textbf{Backend API \& Security Suite (\texttt{@palito/backend}):} 65 automated unit and HTTP harness tests verifying strict DTO validation (rejecting unknown fields), RBAC authorization boundaries, CSRF protection, rate limiting, Gemini AI chat and voice transcription bounds, and a 28-migration SHA-256 deployment preflight verifier.
+  \item \textbf{Web Suite (\texttt{@palito/web}) \& Browser E2E:} 8 unit tests (including automated WCAG 2.1 AA/AAA contrast verification across every color token) plus Playwright browser checks across 360px mobile and 1280px desktop viewports confirming zero console errors, zero horizontal overflow, and full voice/form flows.
+  \item \textbf{Mobile Suite (\texttt{@palito/mobile}):} 10 Jest test suites (46 tests) covering Expo Router navigation, unified phone/email sign-in, voice recording and transcription state cleanup, and native UI components.
+  \item \textbf{Production Deployment Readiness:} All four workspaces pass strict TypeScript checks (\texttt{tsc --noEmit}), zero-warning ESLint/Expo Lint, Next.js production builds, NestJS production compilation, and automated PostgreSQL schema verification with separated migrator and runtime roles.
+\end{itemize}
+
+% =========================================================
+% SECTION 7: TEAM ROLES AND RESPONSIBILITIES
+% =========================================================
+\clearpage
+\section{Team Roles and Responsibilities}
+
+Our four-member team divided Palito cleanly across project management, mobile engineering, frontend web engineering, backend/database engineering, and quality assurance so everyone had clear ownership while collaborating closely on shared interfaces.
+
+\begin{table}[H]
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.24}
+  \begin{tabularx}{\textwidth}{L{3.5cm} L{2.0cm} L{2.3cm} Y}
+    \toprule
+    \textbf{Team Member} & \textbf{ID} & \textbf{Role} & \textbf{Key Contributions} \\
+    \midrule
+    \textbf{Adnan Hossain Borshon} & 0112310246 & Team Leader & Project planning and milestone tracking; full Expo React Native mobile app development (unified sign-in, Care, Finance, AI modal, voice recording/playback, farm photo picker); Git branch merging, release integration, and cross-platform bug fixing. \\
+    \textbf{Rahnuma Khan} & 0112310260 & Frontend \& Testing & Next.js web application interfaces (Farm \& Herd dashboard, Urgent Visit flow, AI drawer, Profile \& Inbox views); responsive mobile-web layout tuning; bilingual Bangla/English copy checks; automated frontend and E2E testing. \\
+    \textbf{Md Rohan} & 0112310269 & Frontend \& Testing & Next.js finance, veterinarian, and administrator console pages; reusable UI component library and Deep Riverine Pine-Teal design tokens; WCAG accessibility checks; cross-role regression and UI testing. \\
+    \textbf{Rohan Jabed} & 0112310161 & Backend Developer & NestJS REST API architecture; PostgreSQL 18 schema, SQL triggers, and 28 Prisma migrations; Firebase Auth, OTP, Staff 2FA, CSRF, and RBAC guards; Outbox Worker; Google Gemini, LiveKit, Sharp photo processing, and TTS integrations. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Team structure, student IDs, assigned roles, and completed contributions.}
+  \label{tab:team-roles}
+\end{table}
+
+\subsection{How the Team Divided Work and Collaborated}
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Shared Contract First:} Before building each feature, Rohan Jabed (Backend) and Adnan Hossain Borshon (Leader/Mobile) agreed on the API endpoints and TypeScript types inside \texttt{@palito/shared}. This allowed Rahnuma Khan and Md Rohan (Frontend/Testing) to build and test web screens in parallel with mobile and backend work.
+  \item \textbf{Git Branching and Controlled Merging:} Each member worked on dedicated feature branches and opened pull requests on GitHub. Adnan Hossain Borshon reviewed and merged branches, resolved merge conflicts between shared, web, mobile, and backend packages, and verified that \texttt{typecheck}, \texttt{lint:all}, and automated tests passed after every merge.
+  \item \textbf{Continuous Testing and Bug Fixing:} Rahnuma Khan and Md Rohan ran structured role-by-role test passes (Farmer, Vet, Bank, Insurer, Admin) across both desktop and mobile viewports and logged UI, localization, and workflow bugs. Adnan Hossain Borshon and Rohan Jabed resolved cross-platform integration issues quickly until all test suites passed cleanly.
+\end{enumerate}
+
+% =========================================================
+% SECTION 8: CONCLUSION
+% =========================================================
+\section{Conclusion}
+
+Palito shows how thoughtful software engineering can solve real everyday problems in Bangladesh's livestock sector. By uniting farmers, licensed veterinarians, banks, insurers, and administrators on a single bilingual web and mobile platform, the system replaces fragile paper records with verified digital animal passports, fast veterinary access, AI-supported guidance, Bangla voice typing, and transparent agricultural finance. Through disciplined technology selection, shared TypeScript architecture, strong database integrity, and systematic testing across our four-member team, Palito has been built and deployed as a dependable, user-friendly platform ready to serve rural livestock communities across Bangladesh.
+
+% =========================================================
+% SECTION 9: REFERENCES
+% =========================================================
+\clearpage
+\addcontentsline{toc}{section}{References}
+\begin{thebibliography}{99}
+
+\bibitem{dls2024}
+Department of Livestock Services (DLS), Ministry of Fisheries and Livestock, Government of the People's Republic of Bangladesh, ``Livestock Economy at a Glance (FY 2023--2024),'' Dhaka, Bangladesh, 2024. Available: \url{https://dls.gov.bd/}
+
+\bibitem{so2024}
+Stack Overflow, ``2024 Stack Overflow Developer Survey: Technology, Databases, and Web Frameworks,'' 2024. Available: \url{https://survey.stackoverflow.co/2024/}
+
+\bibitem{so2025}
+Stack Overflow, ``2025 Stack Overflow Developer Survey: Most Popular Technologies, Databases, and Tools,'' 2025. Available: \url{https://survey.stackoverflow.co/2025/}
+
+\bibitem{jetbrains2024}
+JetBrains, ``The State of Developer Ecosystem 2024,'' JetBrains Research, 2024. Available: \url{https://www.jetbrains.com/lp/devecosystem-2024/}
+
+\bibitem{stateofjs2024}
+Devographics, ``State of JS 2024: Front-end Frameworks and Testing Tools,'' 2024. Available: \url{https://2024.stateofjs.com/}
+
+\bibitem{uxtools2024}
+UX Tools, ``Design Tools Survey: UI Design Market Share and Collaboration,'' 2024. Available: \url{https://uxtools.co/survey/}
+
+\bibitem{github2024}
+GitHub, ``Octoverse 2024 \& GitHub Innovation Graph: Global and Bangladesh Developer Growth,'' GitHub Inc., 2024. Available: \url{https://github.blog/news-insights/octoverse/}
+
+\bibitem{nextjs2025}
+Vercel, ``Next.js 16 Documentation: App Router, Server Components, and Security Headers,'' 2025. Available: \url{https://nextjs.org/docs}
+
+\bibitem{expo2025}
+Expo, ``Expo SDK and Expo Router Official Documentation,'' 2025. Available: \url{https://docs.expo.dev/}
+
+\bibitem{nestjs2025}
+Kamil My\'sliwiec et al., ``NestJS Framework Documentation: Architecture, Guards, and Validation,'' 2025. Available: \url{https://docs.nestjs.com/}
+
+\bibitem{postgres2025}
+The PostgreSQL Global Development Group, ``PostgreSQL 18 Documentation: Transactions, Triggers, and Role Privileges,'' 2025. Available: \url{https://www.postgresql.org/docs/}
+
+\bibitem{prisma2025}
+Prisma Data Inc., ``Prisma ORM Documentation: Schema Migrations and Type-Safe Client,'' 2025. Available: \url{https://www.prisma.io/docs}
+
+\bibitem{gemini2025}
+Google AI for Developers, ``Gemini API and \texttt{@google/genai} SDK Documentation,'' 2025. Available: \url{https://ai.google.dev/gemini-api/docs}
+
+\bibitem{owasp2024}
+OWASP Foundation, ``OWASP Top Ten Web Application Security Risks \& Authentication Cheat Sheet,'' 2024. Available: \url{https://owasp.org/}
+
+\end{thebibliography}
+
+\end{document}
