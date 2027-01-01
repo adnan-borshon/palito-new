@@ -182,7 +182,7 @@ export default function MobileProfileScreen() {
                       {t(locale, 'নিরাপত্তা স্তর', 'Security Level')}
                     </AppText>
                     <AppText variant="label" color={colors.brandDeep}>
-                      {t(locale, 'এমএফএ যাচাইকৃত', 'MFA Verified')}
+                      {t(locale, 'সুরক্ষিত (২-ধাপ যাচাই)', 'Protected (2-Step)')}
                     </AppText>
                   </View>
                 </>
@@ -249,8 +249,8 @@ export default function MobileProfileScreen() {
               <AppText variant="small" color={colors.muted}>
                 {t(
                   locale,
-                  'আপনার মোবাইল এবং ওয়েব অ্যাকাউন্ট একত্রে সিঙ্ক করা। সব ডিভাইস থেকে লগআউট করলে ওয়েব ও মোবাইল উভয়ই বন্ধ হবে।',
-                  'Your mobile app and web portal share the same identity. Signing out all devices revokes both web and mobile sessions immediately.',
+                  'সব ডিভাইস থেকে সাইন আউট করলে আপনার মোবাইল এবং ওয়েব উভয় সেশনই বন্ধ হয়ে যাবে।',
+                  'Signing out of all devices ends your session on both mobile and web.',
                 )}
               </AppText>
               {isFarmer ? (
@@ -265,8 +265,8 @@ export default function MobileProfileScreen() {
                 <Link href="/staff-identity" style={styles.linkBtn}>
                   {t(
                     locale,
-                    'স্টাফ এমএফএ ও পুনরুদ্ধার',
-                    'Staff MFA & Account Recovery',
+                    'স্টাফ নিরাপত্তা ও পুনরুদ্ধার',
+                    'Staff Security & Recovery',
                   )}
                 </Link>
               )}

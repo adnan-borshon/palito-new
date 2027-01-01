@@ -644,7 +644,7 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
               {t(
                 locale,
                 'অনুমোদনের আগে নির্ধারিত সহায়তা প্রক্রিয়ার মাধ্যমে অনুরোধকারীর পরিচয় যাচাই করুন।',
-                'Verify the requester through the documented support process before approving. Approval does not remove Firebase MFA automatically.',
+                'Verify the requester through the documented support process before approving. Approval does not reset two-step verification automatically.',
               )}
             </p>
             {queue === null && (

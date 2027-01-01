@@ -221,8 +221,8 @@ export default function IdentityPage() {
         setMessage(
           t(
             locale,
-            'এটি একটি স্টাফ / অফিস অ্যাকাউন্ট। আপনার পাসওয়ার্ড লিখে এমএফএ যাচাই সম্পন্ন করুন।',
-            'This is a staff / organization account. Enter your password below to continue with MFA.',
+            'এটি একটি স্টাফ অ্যাকাউন্ট। এগিয়ে যেতে নিচে আপনার পাসওয়ার্ড লিখুন।',
+            'This is a staff account. Enter your password below to continue.',
           ),
         );
       } else if (error instanceof IdentityRequestError && error.status === 403) {
@@ -510,7 +510,7 @@ export default function IdentityPage() {
         const hint = resolver.hints.find((factor) => factor.factorId === 'phone');
         if (!hint) {
           throw new Error(
-            t(locale, 'এই অ্যাকাউন্টে SMS MFA পাওয়া যায়নি।', 'No SMS factor enrolled on this account.'),
+            t(locale, 'এই অ্যাকাউন্টে এসএমএস যাচাইকরণ চালু নেই।', 'SMS verification is not set up on this account.'),
           );
         }
         captcha.current?.clear();
@@ -891,8 +891,8 @@ export default function IdentityPage() {
                   className="w-full !bg-transparent !border-transparent !text-[#0F602D] hover:!bg-[#EBF4EE]/60 !text-sm !font-semibold"
                 >
                   {usePassword
-                    ? t(locale, 'বিনামূল্যে ৬-অঙ্কের ইমেইল কোড দিয়ে সাইন ইন করুন', 'Use 6-digit Email OTP instead')
-                    : t(locale, 'পাসওয়ার্ড দিয়ে সাইন ইন করুন (অফিস / স্টাফ অ্যাকাউন্ট)', 'Sign in with password (Staff / Organization)')}
+                    ? t(locale, 'ইমেইল কোড দিয়ে সাইন ইন করুন', 'Sign in with Email Code')
+                    : t(locale, 'পাসওয়ার্ড দিয়ে সাইন ইন করুন (স্টাফ অ্যাকাউন্ট)', 'Sign in with password (Staff)')}
                 </button>
               )}
 
@@ -1071,7 +1071,7 @@ export default function IdentityPage() {
                       setCode('');
                     }}
                   >
-                    {t(locale, 'ইমেইল ওটিপি', 'Email OTP')}
+                    {t(locale, 'ইমেইল কোড', 'Email Code')}
                   </button>
                 )}
                 <button

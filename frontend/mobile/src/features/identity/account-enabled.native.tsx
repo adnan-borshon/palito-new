@@ -57,16 +57,16 @@ function accountProvider(): AccountProvider {
     return {
       async check() {
         throw new Error(
-          "Direct SMS phone change requires the installed native Palito build or the Palito website. You can request assisted phone recovery or sign out all devices here.",
+          "Phone number updates are available on the Palito website. You can request assisted recovery or sign out all devices here.",
         );
       },
       async begin() {
         throw new Error(
-          "Direct SMS phone change requires the installed native Palito build or the Palito website.",
+          "Phone number updates are available on the Palito website.",
         );
       },
       async sync() {
-        throw new Error("Native Firebase session required.");
+        throw new Error("Please sign in again to continue.");
       },
       async revoke() {
         await mobileAuthedRequest("/sessions/revoke-all", {

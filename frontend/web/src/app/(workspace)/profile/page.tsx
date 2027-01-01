@@ -207,7 +207,7 @@ export default function ProfilePage() {
             />
             <KpiCard
               label={t(locale, 'নিরাপত্তা স্তর', 'Security Level')}
-              value={t(locale, 'এমএফএ যাচাইকৃত', 'MFA Verified')}
+              value={t(locale, 'সুরক্ষিত (২-ধাপ যাচাই)', 'Protected (2-Step)')}
               icon="shield-check"
               tone="success"
             />

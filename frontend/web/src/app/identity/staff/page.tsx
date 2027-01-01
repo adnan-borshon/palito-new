@@ -244,7 +244,7 @@ export default function StaffIdentity() {
     } catch (err) {
       if ((err as { code?: string } | null)?.code === "auth/multi-factor-auth-required") {
         throw new Error(
-          "This account has Firebase SMS MFA enrolled. Switch to 'SMS MFA (Firebase)' above to sign in.",
+          "This account uses SMS verification. Switch to 'SMS Verification' above to sign in.",
         );
       }
       throw err;
@@ -267,10 +267,10 @@ export default function StaffIdentity() {
       setFreeMessage("Enter the 6-digit code from your Authenticator app.");
     } else if (status.emailOtpAvailable) {
       setFreeMethod("email");
-      setFreeMessage("Credentials verified. Choose Email OTP or Authenticator App to complete MFA.");
+      setFreeMessage("Password verified. Choose Email Code or Authenticator App to continue.");
     } else {
       setFreeMethod("totp");
-      setFreeMessage("Credentials verified. Set up your free Authenticator App below.");
+      setFreeMessage("Password verified. Set up your Authenticator app below.");
     }
   }
 
@@ -285,7 +285,7 @@ export default function StaffIdentity() {
     })) as { challengeId: string };
     setFreeChallengeId(res.challengeId);
     setFreeCode("");
-    setFreeMessage("A 6-digit Staff MFA code has been sent to your verified email.");
+    setFreeMessage("A 6-digit verification code has been sent to your email.");
   }
 
   async function setupFreeTotp() {
@@ -360,7 +360,7 @@ export default function StaffIdentity() {
 
   return (
     <IdentityShell
-      badge="Staff MFA · Verified Organization Access"
+      badge="Staff Portal · Verified Organization Access"
       topNav={
         <nav aria-label="Account" className="flex flex-wrap gap-2">
           <Link
@@ -386,7 +386,7 @@ export default function StaffIdentity() {
             aria-pressed={mfaMode === "sms"}
             onClick={() => setMfaMode("sms")}
           >
-            SMS MFA (Firebase)
+            SMS Verification
           </button>
           <button
             type="button"
@@ -394,7 +394,7 @@ export default function StaffIdentity() {
             aria-pressed={mfaMode === "free"}
             onClick={() => setMfaMode("free")}
           >
-            Free Email / Authenticator MFA
+            Email / Authenticator
           </button>
         </div>
       )}
@@ -403,10 +403,10 @@ export default function StaffIdentity() {
         <div className="space-y-4">
           <div className="space-y-1">
             <h1 className="text-2xl font-bold text-[#0A401E]">
-              Staff Sign In (Free Email / TOTP MFA)
+              Staff Sign In
             </h1>
             <p className="text-sm text-[#475569]">
-              Verify your organization email and password, then complete second-factor authentication using a free 6-digit email OTP or Authenticator app (Google Authenticator / Authy).
+              Sign in with your organization email and password, then verify using an email code or Authenticator app (Google Authenticator / Authy).
             </p>
           </div>
 
@@ -454,12 +454,12 @@ export default function StaffIdentity() {
                 />
               </label>
               <button type="submit" className="identity-primary" disabled={freeBusy}>
-                Continue to Free MFA
+                Continue
               </button>
             </form>
           ) : (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Choose free second factor">
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Choose verification method">
                 {freeEmailMfaAvailable && (
                   <button
                     type="button"
@@ -470,7 +470,7 @@ export default function StaffIdentity() {
                       setFreeCode("");
                     }}
                   >
-                    6-Digit Email OTP
+                    Email Code
                   </button>
                 )}
                 <button
@@ -482,7 +482,7 @@ export default function StaffIdentity() {
                     setFreeCode("");
                   }}
                 >
-                  Authenticator App (TOTP)
+                  Authenticator App
                 </button>
               </div>
 
@@ -493,7 +493,7 @@ export default function StaffIdentity() {
                   disabled={freeBusy}
                   onClick={() => void freeAct(requestFreeEmailMfa)}
                 >
-                  Send 6-Digit Email MFA Code
+                  Send Email Verification Code
                 </button>
               )}
 
@@ -523,7 +523,7 @@ export default function StaffIdentity() {
                         void navigator.clipboard?.writeText(freeTotpSetup.otpauthUri!)
                       }
                     >
-                      Copy otpauth:// URI
+                      Copy setup link
                     </button>
                   )}
                 </div>
@@ -541,7 +541,7 @@ export default function StaffIdentity() {
                 >
                   <div className="space-y-1">
                     <label htmlFor="staff-free-mfa-code" className="block">
-                      {freeMethod === "email" ? "Email MFA code" : "Authenticator 6-digit code"}
+                      {freeMethod === "email" ? "Email verification code" : "Authenticator 6-digit code"}
                     </label>
                     <p id="staff-free-mfa-hint" className="text-xs text-[#64748B]">
                       Enter the 6-digit verification code.

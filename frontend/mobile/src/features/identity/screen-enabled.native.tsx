@@ -277,8 +277,8 @@ export default function IdentityScreen() {
         setMessage(
           t(
             loc,
-            'এটি একটি স্টাফ / অফিস অ্যাকাউন্ট। আপনার পাসওয়ার্ড লিখে এমএফএ যাচাই সম্পন্ন করুন।',
-            'This is a staff / organization account. Enter your password below to continue with MFA.',
+            'এটি একটি স্টাফ অ্যাকাউন্ট। এগিয়ে যেতে নিচে আপনার পাসওয়ার্ড লিখুন।',
+            'This is a staff account. Enter your password below to continue.',
           ),
         );
       } else if (error instanceof MobileApiError && error.status === 403) {
@@ -301,8 +301,8 @@ export default function IdentityScreen() {
         setMessage(
           t(
             loc,
-            'মোবাইল ফোন ওটিপি এন্ডপয়েন্ট পাওয়া যায়নি (HTTP 404)। ব্যাকএন্ড রিবিল্ড করে রিস্টার্ট করুন (start-palito.ps1) অথবা ইমেইল ওটিপি ব্যবহার করুন।',
-            'Mobile phone OTP endpoint not found (HTTP 404). Rebuild and restart the backend server (start-palito.ps1) or use Email OTP.',
+            'এই মুহূর্তে মোবাইল কোড পাঠানো যাচ্ছে না। অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন অথবা ইমেইল দিয়ে সাইন ইন করুন।',
+            'Mobile verification is temporarily unavailable. Please try again shortly or sign in with your email.',
           ),
         );
       } else if (error instanceof MobileApiError && error.message) {
@@ -377,7 +377,7 @@ export default function IdentityScreen() {
           ...(mode === 'activate' ? { activationCode: activationCode.trim().toLowerCase() } : {}),
           locale: session.locale,
         });
-        if (!result.sessionToken) throw new Error('Missing mobile session token');
+        if (!result.sessionToken) throw new Error('Sign-in could not be completed. Please try again.');
         await saveMobileSessionToken(result.sessionToken);
         const current = await api('/me');
         if (AppState.currentState !== 'background') updateProfile(current);
@@ -499,7 +499,7 @@ export default function IdentityScreen() {
           }),
         },
       );
-      if (!result.sessionToken) throw new Error('Missing mobile session token');
+      if (!result.sessionToken) throw new Error('Sign-in could not be completed. Please try again.');
       await saveMobileSessionToken(result.sessionToken);
       const current = await api('/me');
       if (AppState.currentState !== 'background') updateProfile(current);
@@ -631,7 +631,7 @@ export default function IdentityScreen() {
           body: JSON.stringify(body),
         },
       );
-      if (!result.sessionToken) throw new Error('Missing mobile session token');
+      if (!result.sessionToken) throw new Error('Sign-in could not be completed. Please try again.');
       await saveMobileSessionToken(result.sessionToken);
       const current = await api('/me');
       if (AppState.currentState !== 'background') updateProfile(current);
@@ -701,7 +701,9 @@ export default function IdentityScreen() {
             </View>
             <View style={styles.flex}>
               <Text accessibilityRole="header" style={styles.heroTitle}>
-                পালিতো · {profile ? 'My account' : 'Palito sign-in'}
+                {profile
+                  ? t(uiLocale, 'পালিতো · আমার অ্যাকাউন্ট', 'Palito · My Account')
+                  : t(uiLocale, 'পালিতো', 'Palito')}
               </Text>
               <Text style={styles.heroSub}>
                 {profile
@@ -748,7 +750,7 @@ export default function IdentityScreen() {
                   <Link style={styles.link} href="/finance">
                     {financeStaff
                       ? t(uiLocale, 'ব্যাংক ও বীমা কর্মক্ষেত্র', 'Bank & Insurance Workspace')
-                      : t(uiLocale, 'আর্থিক সেবা (স্যান্ডবক্স)', 'Financial Services (Sandbox)')}
+                      : t(uiLocale, 'আর্থিক সেবা', 'Financial Services')}
                   </Link>
                 )}
                 {roles.includes('ADMIN') && (
@@ -868,18 +870,6 @@ export default function IdentityScreen() {
                     }
                   }}
                 />
-                {isPhoneInput && (
-                  <Text style={styles.detectedPill}>
-                    {t(uiLocale, 'মোবাইল ওটিপি (+৮৮০) শনাক্ত হয়েছে', 'Mobile Phone OTP (+880) detected')}
-                  </Text>
-                )}
-                {isEmailInput && (
-                  <Text style={styles.detectedPill}>
-                    {usePassword || !authMethods.emailOtp
-                      ? t(uiLocale, 'স্টাফ / অফিস পাসওয়ার্ড + এমএফএ', 'Staff / Organization Password + MFA')
-                      : t(uiLocale, 'বিনামূল্যে ইমেইল ওটিপি শনাক্ত হয়েছে', 'Free Email OTP detected')}
-                  </Text>
-                )}
               </View>
 
               {/* Auto-revealed Password field for Email + Password (Staff / Organization) */}
@@ -953,8 +943,8 @@ export default function IdentityScreen() {
                 >
                   <Text style={styles.textLinkPrimary}>
                     {usePassword
-                      ? t(uiLocale, 'বিনামূল্যে ৬-অঙ্কের ইমেইল কোড দিয়ে সাইন ইন করুন', 'Use 6-digit Email OTP instead')
-                      : t(uiLocale, 'পাসওয়ার্ড দিয়ে সাইন ইন করুন (অফিস / স্টাফ অ্যাকাউন্ট)', 'Sign in with password (Staff / Organization)')}
+                      ? t(uiLocale, 'ইমেইল কোড দিয়ে সাইন ইন করুন', 'Sign in with Email Code')
+                      : t(uiLocale, 'পাসওয়ার্ড দিয়ে সাইন ইন করুন (স্টাফ অ্যাকাউন্ট)', 'Sign in with password (Staff)')}
                   </Text>
                 </Pressable>
               )}
@@ -1076,14 +1066,14 @@ export default function IdentityScreen() {
             /* STEP 2C: STAFF FREE MFA (EMAIL OTP / AUTHENTICATOR APP) */
             <>
               <Text style={styles.sectionTitle}>
-                {t(uiLocale, 'দ্বিতীয় ধাপ যাচাই (এমএফএ)', 'Complete Staff MFA')}
+                {t(uiLocale, 'নিরাপত্তা যাচাই', 'Security Verification')}
               </Text>
               <Text style={styles.hint}>{verifiedEmail}</Text>
               <View style={styles.channelRow}>
                 {staffEmailMfaAvailable && (
                   <View style={styles.flex}>
                     <IdentityAction
-                      title={t(uiLocale, 'ইমেইল ওটিপি', 'Email OTP')}
+                      title={t(uiLocale, 'ইমেইল কোড', 'Email Code')}
                       selected={staffFreeMethod === 'email'}
                       disabled={busy}
                       onPress={() => {
@@ -1218,7 +1208,6 @@ const styles = StyleSheet.create({
   group: { gap: 6 },
   copy: { fontSize: 15, color: colors.text },
   hint: { fontSize: 12, color: colors.muted },
-  detectedPill: { fontSize: 12, fontWeight: '600', color: colors.brandDark },
   statusBox: { fontSize: 14, color: colors.brandDeep, backgroundColor: colors.brandPale, borderRadius: radii.md, padding: 12, borderWidth: 1, borderColor: '#D8E9DE' },
   secretBox: { gap: 6, backgroundColor: colors.brandPale, borderRadius: radii.md, padding: 12, borderWidth: 1, borderColor: '#D8E9DE' },
   secretCode: { fontSize: 13, fontWeight: '700', color: colors.brandDeep },

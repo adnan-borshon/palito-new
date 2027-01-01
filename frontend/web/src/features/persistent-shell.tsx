@@ -241,7 +241,7 @@ export function PersistentWorkspaceShell({
                   >
                     <WebIcon name="shield-check" className="h-4 w-4 shrink-0 text-[#64748B]" />
                     <span className="min-w-0 wrap-anywhere">
-                      {t(locale, 'স্টাফ সাইন ইন', 'Staff MFA Sign In')}
+                      {t(locale, 'স্টাফ সাইন ইন', 'Staff Sign In')}
                     </span>
                   </Link>
                 </>
@@ -304,8 +304,8 @@ export function PersistentWorkspaceShell({
                     className={`h-2 w-2 rounded-full ${paused ? 'bg-[#D97706]' : 'bg-[#15803D]'}`}
                   />
                   {paused
-                    ? t(locale, 'সংযোগ বিরতি', 'Paused')
-                    : t(locale, 'লাইভ সিঙ্ক', 'Live sync')}
+                    ? t(locale, 'সংযোগ বিচ্ছিন্ন', 'Reconnecting…')
+                    : t(locale, 'সংযুক্ত', 'Connected')}
                 </span>
                 <button
                   type="button"
@@ -351,8 +351,8 @@ export function PersistentWorkspaceShell({
                   className="w-3.5 h-3.5"
                 />
                 {paused
-                  ? t(locale, 'অফলাইন · বিরতি', 'Offline · Paused')
-                  : t(locale, 'লাইভ সিঙ্ক', 'Live Sync')}
+                  ? t(locale, 'সংযোগ বিচ্ছিন্ন', 'Reconnecting…')
+                  : t(locale, 'সংযুক্ত', 'Connected')}
               </Badge>
               {profile && (
                 <div

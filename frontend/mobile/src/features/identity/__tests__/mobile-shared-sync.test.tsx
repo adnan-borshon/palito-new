@@ -193,13 +193,13 @@ test('mobile staff Free TOTP MFA exchanges Firebase REST token for palito_staff 
   await render(<StaffIdentity />);
   await fireEvent.changeText(screen.getByLabelText('Staff Email'), 'bank@palito.example');
   await fireEvent.changeText(screen.getByLabelText('Staff Password'), 'PalitoLocalStaff#2026');
-  await fireEvent.press(screen.getByText('Continue to Free MFA'));
+  await fireEvent.press(screen.getByText('Continue'));
 
   await fireEvent.changeText(
-    await screen.findByLabelText('Staff Free MFA code'),
+    await screen.findByLabelText('Staff verification code'),
     '654321',
   );
-  await fireEvent.press(screen.getByText('Verify MFA & Open Workspace'));
+  await fireEvent.press(screen.getByText('Verify & Open Workspace'));
 
   await waitFor(() =>
     expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
@@ -527,6 +527,37 @@ test('unified mobile login auto-switches staff email to password + Free MFA insi
   await fireEvent.press(screen.getByText(/যাচাই করে প্রবেশ করুন|Verify & Enter Workspace/));
 
   await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith('/operations'));
+});
+
+test('mobile login never displays raw HTTP 404 or debug detected pills to end users', async () => {
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(async (url: unknown) => {
+      const u = String(url);
+      if (u.endsWith('/api/v1/auth/methods')) {
+        return { ok: true, json: async () => ({ phoneOtp: true, emailOtp: true }) };
+      }
+      if (u.endsWith('/api/v1/auth/phone-otp/request')) {
+        return { ok: false, status: 404, json: async () => ({ message: 'Cannot POST /api/v1/auth/phone-otp/request' }) };
+      }
+      return { ok: false, status: 404, json: async () => ({ message: 'Not Found' }) };
+    }),
+  });
+
+  await render(<Identity />);
+  await fireEvent.changeText(
+    await screen.findByLabelText('Mobile number or Email'),
+    '01714829310',
+  );
+  // No noisy "detected" debug pill
+  expect(screen.queryByText(/detected|শনাক্ত হয়েছে/i)).toBeNull();
+
+  await fireEvent(screen.getByLabelText('SMS consent'), 'valueChange', true);
+  await fireEvent.press(screen.getByText(/Send code/));
+
+  const alert = await screen.findByRole('alert');
+  expect(alert.props.children).not.toMatch(/HTTP 404|Cannot POST|start-palito/i);
 });
 
 test('mobile staff can accept a staff invitation in Expo Go without native Firebase', async () => {

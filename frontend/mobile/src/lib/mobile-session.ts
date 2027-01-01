@@ -153,6 +153,25 @@ export class MobileApiError extends Error {
   }
 }
 
+function friendlyHttpMessage(status: number, rawMessage?: string): string {
+  const clean = rawMessage?.trim();
+  if (
+    clean &&
+    !/^(Cannot (GET|POST|PATCH|PUT|DELETE)\b|HTTP \d+|Internal server error|Not Found)$/i.test(
+      clean,
+    )
+  ) {
+    return clean;
+  }
+  if (status === 401) return 'Please sign in again.';
+  if (status === 403) return 'You do not have permission for this action.';
+  if (status === 404) return 'This service is temporarily unavailable. Please try again later.';
+  if (status === 409) return 'This information changed recently. Please refresh and try again.';
+  if (status === 429) return 'Too many attempts. Please wait a moment and try again.';
+  if (status >= 500) return 'Palito is temporarily unavailable. Please try again shortly.';
+  return 'Something went wrong. Please try again.';
+}
+
 export async function mobilePublicRequest<T = unknown>(
   path: string,
   init: RequestInit = {},
@@ -173,7 +192,10 @@ export async function mobilePublicRequest<T = unknown>(
     const msg = Array.isArray(payload?.message)
       ? payload.message[0]
       : payload?.message;
-    throw new MobileApiError(response.status, msg ?? `HTTP ${response.status}`);
+    throw new MobileApiError(
+      response.status,
+      friendlyHttpMessage(response.status, msg),
+    );
   }
   return (await response.json()) as T;
 }
@@ -213,7 +235,10 @@ export async function mobileAuthedRequest<T = unknown>(
     const msg = Array.isArray(payload?.message)
       ? payload.message[0]
       : payload?.message;
-    throw new MobileApiError(response.status, msg ?? `HTTP ${response.status}`);
+    throw new MobileApiError(
+      response.status,
+      friendlyHttpMessage(response.status, msg),
+    );
   }
   return (await response.json()) as T;
 }
@@ -316,7 +341,7 @@ export async function firebaseRestEmailPasswordSignIn(
     endpoint = `${emuUrl.origin}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey || 'synthetic-emulator-key')}`;
   } else {
     if (!apiKey) {
-      throw new Error('Firebase API key is not configured for staff sign-in.');
+      throw new Error('Staff sign-in is temporarily unavailable. Please try again later.');
     }
     endpoint = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`;
   }
@@ -340,7 +365,7 @@ export async function firebaseRestEmailPasswordSignIn(
     const code = data?.error?.message ?? 'INVALID_LOGIN_CREDENTIALS';
     if (code.includes('MFA') || code.includes('MULTI_FACTOR')) {
       throw new Error(
-        'This account has Firebase SMS MFA enrolled. Use the SMS MFA tab in a native Dev Build.',
+        'This account requires SMS verification. Please use the SMS verification option.',
       );
     }
     throw new Error('Invalid staff email or password.');
@@ -382,7 +407,7 @@ export async function firebaseRestEmailPasswordSignUp(
       ? `${(emulatorHost.startsWith('http') ? emulatorHost : `http://${emulatorHost}`).replace(/\/+$/, '')}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(apiKey || 'synthetic-emulator-key')}`
       : `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(apiKey ?? '')}`;
   if (!emulatorHost && !apiKey) {
-    throw new Error('Firebase API key is not configured.');
+    throw new Error('Account setup is temporarily unavailable. Please try again later.');
   }
   const res = await fetch(endpoint, {
     method: 'POST',

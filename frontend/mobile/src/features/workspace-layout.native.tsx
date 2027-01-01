@@ -182,10 +182,10 @@ export function WorkspaceBottomNav({
           <Icon name={bottomNavIcons.staff} size={18} color={colors.muted} />
           <Link
             href="/staff-identity"
-            accessibilityLabel="Staff MFA sign-in"
+            accessibilityLabel="Staff sign-in"
             style={styles.bottomNavLink}
           >
-            Staff MFA
+            {en ? "Staff" : "স্টাফ"}
           </Link>
         </View>
       )}

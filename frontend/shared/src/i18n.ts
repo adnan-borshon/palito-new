@@ -82,11 +82,11 @@ const EXACT_BN: Record<string, string> = {
   "Identity administration": "স্টাফ ও অ্যাক্সেস প্রশাসন",
   "Account security": "অ্যাকাউন্ট নিরাপত্তা",
   "Sign out": "সাইন আউট",
-  "Live sync": "লাইভ সিঙ্ক",
-  "Live DB Sync": "লাইভ সিঙ্ক",
-  "Live Sync": "লাইভ সিঙ্ক",
-  "Paused": "বিরতি",
-  "Offline · Paused": "অফলাইন · বিরতি",
+  "Live sync": "সংযুক্ত",
+  "Live DB Sync": "সংযুক্ত",
+  "Live Sync": "সংযুক্ত",
+  "Paused": "সংযোগ বিচ্ছিন্ন",
+  "Offline · Paused": "সংযোগ বিচ্ছিন্ন",
   "সংযোগ যাচাই হচ্ছে · Sync paused. Editing will resume when Palito reconnects.":
     "সংযোগ বিচ্ছিন্ন — পুনরায় সংযুক্ত হলে সম্পাদনা চালু হবে।",
   "Cancel": "বাতিল",
@@ -279,6 +279,11 @@ const EXACT_BN: Record<string, string> = {
   "স্যান্ডবক্সে সংরক্ষিত": "সফলভাবে সংরক্ষিত হয়েছে",
   "Saved in sandbox": "সফলভাবে সংরক্ষিত হয়েছে",
   "AI triage (sandbox)": "এআই স্বাস্থ্য সহায়তা",
+  "Bounded AI triage (advisory only, sandbox)": "এআই স্বাস্থ্য পরামর্শ",
+  "Verified veterinary pharmacy (sandbox)": "ভেটেরিনারি ফার্মেসি",
+  "Sandbox payment simulator": "ডিজিটাল পেমেন্ট (বিকাশ / নগদ / ব্যাংক)",
+  "Sandbox wallet balance": "পালিতো ওয়ালেট ব্যালেন্স",
+  "Insurance & claim settlement sandbox": "পশুবীমা ও দাবি",
   "Submit death claim": "মৃত্যু দাবি জমা দিন",
   "Renew policy": "পলিসি নবায়ন করুন",
   "Choose this animal": "এই পশুটি বেছে নিন",
@@ -287,7 +292,7 @@ const EXACT_BN: Record<string, string> = {
   "Submit vet clinical opinion": "চিকিৎসকের ক্লিনিক্যাল মতামত দিন",
   "Approve claim (maker/checker)": "দাবি অনুমোদন করুন",
   "Reject claim": "দাবি প্রত্যাখ্যান করুন",
-  "Settle claim (debt-first ledger)": "দাবি নিষ্পত্তি করুন (ঋণ-প্রথম লেজার)",
+  "Settle claim (debt-first ledger)": "দাবি নিষ্পত্তি করুন",
   "Only active animals can be insured.": "শুধুমাত্র সক্রিয় পশুর জন্য বীমা আবেদন করা যাবে।",
   "Add your animal in Care before applying.": "আবেদনের আগে খামার ও পশু বিভাগে পশু নিবন্ধন করুন।",
   "Coverage window activates only after premium confirmation.":
@@ -388,6 +393,10 @@ const EXACT_BN: Record<string, string> = {
   "Audited summary export": "অডিটকৃত সারসংক্ষেপ এক্সপোর্ট",
   "Summary": "সারসংক্ষেপ",
   "No records to show.": "কোনো রেকর্ড পাওয়া যায়নি।",
+  "This service is unavailable or not enabled in this environment.":
+    "সেবা সাময়িকভাবে বন্ধ রয়েছে।",
+  "The server could not load your records. Try again.":
+    "তথ্য লোড করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
   "Next page": "পরের পাতা",
   "New draft": "নতুন খসড়া",
   "Edit article": "নিবন্ধ সম্পাদনা",
@@ -395,7 +404,10 @@ const EXACT_BN: Record<string, string> = {
   "Create educational draft": "নতুন শিক্ষামূলক খসড়া তৈরি",
   "Edit educational article": "শিক্ষামূলক নিবন্ধ সম্পাদনা",
   "Add pharmacy product": "নতুন ফার্মেসি পণ্য যোগ",
-  "Provision IoT collar": "স্যান্ডবক্স আইওটি কলার যুক্ত করুন",
+  "Provision IoT collar": "আইওটি কলার যুক্ত করুন",
+  "Provision sandbox IoT collar": "আইওটি কলার যুক্ত করুন",
+  "স্যান্ডবক্স ডিভাইস": "আইওটি ডিভাইস",
+  "স্যান্ডবক্স আইওটি কলার": "আইওটি কলার",
   "Customer orders": "গ্রাহক অর্ডার",
   "Pharmacy catalog": "ফার্মেসি পণ্য",
   "SKU (letters, numbers, hyphens)": "SKU (অক্ষর, সংখ্যা, হাইফেন)",
@@ -406,7 +418,7 @@ const EXACT_BN: Record<string, string> = {
   "Initial stock quantity": "প্রাথমিক মজুদ সংখ্যা",
   "Device serial number": "ডিভাইস সিরিয়াল নম্বর",
   "Provision this sandbox collar and display its one-time pairing secret":
-    "এই স্যান্ডবক্স কলার যুক্ত করুন এবং একবার ব্যবহারযোগ্য পেয়ারিং কোড দেখুন",
+    "এই কলার যুক্ত করুন এবং একবার ব্যবহারযোগ্য পেয়ারিং কোড দেখুন",
   "Completed": "সম্পন্ন",
   "Stale Leases": "স্থবির লিজ (Stale Leases)",
   "Accepted by the phone provider": "ফোন প্রোভাইডার কর্তৃক গৃহীত",
@@ -496,11 +508,33 @@ const EXACT_EN: Record<string, string> = {
   "Create sandbox premium intent": "Pay premium via bKash / Nagad / Bank",
   "Complete sandbox payment": "Confirm Payment",
   "Saved in sandbox": "Saved successfully",
+  "This service is unavailable or not enabled in this environment.":
+    "This service is unavailable right now.",
+  "The server could not load your records. Try again.":
+    "Something went wrong while loading your records. Please try again.",
   "AI triage (sandbox)": "AI Health Triage",
+  "Bounded AI triage (advisory only, sandbox)": "AI Health Guidance",
+  "Verified veterinary pharmacy (sandbox)": "Veterinary Pharmacy",
+  "Sandbox payment simulator": "Digital Payment (bKash / Nagad / Bank)",
+  "Sandbox wallet balance": "Palito Wallet",
+  "Insurance & claim settlement sandbox": "Insurance & Claims",
+  "Back to finance sandbox": "Back to Finance",
+  "Approve valuation (maker/checker)": "Approve Valuation",
+  "Approve claim (maker/checker)": "Approve Claim",
+  "Settle claim (debt-first ledger)": "Settle Claim",
+  "Provision sandbox IoT collar": "Provision IoT Collar",
+  "Provision this sandbox collar and display its one-time pairing secret":
+    "Pair this IoT collar and display its one-time pairing code",
+  "I agree to the displayed coverage, premium and duration under ins-sandbox-v1. I authorize the insurer to review the application and any attached evidence.":
+    "I agree to the displayed coverage, premium, and duration, and authorize the insurer to review my application and attached documents.",
   "Complete this sandbox payment to activate the approved insurance policy.":
     "Confirm this payment to activate the approved insurance policy.",
   "Sandbox ledger preview only — no real-money transfer or withdrawal is enabled.":
     "Palito digital ledger account — balances and disbursements are recorded on the integrated double-entry ledger.",
+  "স্যান্ডবক্স প্রিভিউ · Sandbox financial preview only. Displayed balances and loans are non-withdrawable ledger records; no real money is transferred.":
+    "Palito digital ledger account — balances and transactions are recorded on the integrated ledger.",
+  "Sandbox financial preview only. Displayed balances and loans are non-withdrawable ledger records; no real money is transferred.":
+    "Palito digital ledger account — balances and transactions are recorded on the integrated ledger.",
 };
 
 function translateSegmentBn(seg: string): string {
@@ -752,6 +786,8 @@ function polishEnSegment(seg: string): string {
   if (EXACT_EN[trimmed]) return EXACT_EN[trimmed];
   return trimmed
     .replace(/^Sandbox ledger balance:/i, "Palito Wallet Balance:")
+    .replace(/^Farmer estimate \(non-authoritative\):/i, "Farmer estimate:")
+    .replace(/^70% LTV Cap:/i, "Max Loan Cap (70%):")
     .replace(/^Account:\s*USER_WALLET:([a-z0-9-]+)/i, (_, id) => `Wallet Account: #${id.slice(-8)}`)
     .replace(/^Withdrawable:\s*No$/i, "Integrated Ledger Account")
     .replace(/^Provider:\s*SANDBOX_SIMULATOR$/i, "Channel: Digital Payment Gateway");

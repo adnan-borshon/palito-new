@@ -266,3 +266,21 @@ test('developer typography registry resolves Bengali and English font presets cl
   assert.match(shadhinotaPair.bnCssValue, /Shadhinota/);
   assert.equal(shadhinotaPair.enCssValue, 'var(--font-lora)');
 });
+
+test('user-facing localizeText removes sandbox, maker/checker, debt-first, and internal technical jargon', () => {
+  for (const [raw, locale] of [
+    ['Bounded AI triage (advisory only, sandbox)', 'en'],
+    ['Bounded AI triage (advisory only, sandbox)', 'bn'],
+    ['Verified veterinary pharmacy (sandbox)', 'en'],
+    ['Sandbox payment simulator', 'en'],
+    ['Sandbox wallet balance', 'en'],
+    ['Approve valuation (maker/checker)', 'en'],
+    ['Settle claim (debt-first ledger)', 'en'],
+    ['Settle claim (debt-first ledger)', 'bn'],
+    ['Farmer estimate (non-authoritative): BDT 50000.00', 'en'],
+    ['I agree to the displayed coverage, premium and duration under ins-sandbox-v1. I authorize the insurer to review the application and any attached evidence.', 'en'],
+  ] as const) {
+    const out = localizeText(raw, locale);
+    assert.doesNotMatch(out, /sandbox|maker\/checker|debt-first|ins-sandbox-v1|non-authoritative|স্যান্ডবক্স|ঋণ-প্রথম/i);
+  }
+});

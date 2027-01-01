@@ -258,7 +258,7 @@ export class CareFailure extends Error {
               : status === 429
                 ? "একটু অপেক্ষা করুন · Too many requests. Try again shortly."
                 : status >= 500
-                  ? "সার্ভারে সমস্যা · The server could not load your records. Try again."
+                  ? "সার্ভারে সমস্যা · Something went wrong while loading your records. Please try again."
                   : "সেশন বা অনুমতি যাচাই করুন · Check sign-in and access.",
     );
     this.status = status;

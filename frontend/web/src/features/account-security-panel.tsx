@@ -150,13 +150,13 @@ export function AccountSecurityPanel({
           <WebIcon name="shield-check" className="mt-0.5 h-5 w-5 shrink-0 text-[#15803D]" />
           <div className="space-y-1 text-sm text-[#1F2937]">
             <p className="font-bold text-[#0A401E]">
-              {t(locale, 'প্রাতিষ্ঠানিক এমএফএ নিরাপত্তা', 'Organizational MFA Security')}
+              {t(locale, 'প্রাতিষ্ঠানিক অ্যাকাউন্ট নিরাপত্তা', 'Organization Account Security')}
             </p>
             <p className="text-[#475569]">
               {t(
                 locale,
-                'স্টাফ অ্যাকাউন্টের পাসওয়ার্ড, এমএফএ এবং সেশন পুনরুদ্ধার স্টাফ নিরাপত্তা পোর্টাল থেকে পরিচালিত হয়।',
-                'Staff password resets, SMS MFA changes, and lost-factor recovery are managed through the Staff Security portal.',
+                'স্টাফ অ্যাকাউন্টের পাসওয়ার্ড, নিরাপত্তা যাচাই এবং অ্যাকাউন্ট পুনরুদ্ধার স্টাফ নিরাপত্তা পোর্টাল থেকে পরিচালিত হয়।',
+                'Staff password resets, verification settings, and account recovery are managed through the Staff Security portal.',
               )}
             </p>
           </div>
@@ -166,7 +166,7 @@ export function AccountSecurityPanel({
           className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#D8E9DE] bg-white px-4 py-2 text-sm font-semibold text-[#0F602D] hover:bg-[#EBF4EE]"
         >
           <WebIcon name="shield-check" className="h-4 w-4 shrink-0" />
-          {t(locale, 'স্টাফ এমএফএ ও পুনরুদ্ধার খুলুন', 'Open Staff MFA & Recovery')}
+          {t(locale, 'স্টাফ নিরাপত্তা ও পুনরুদ্ধার খুলুন', 'Open Staff Security & Recovery')}
         </Link>
       </div>
     );

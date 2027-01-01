@@ -60,7 +60,7 @@ function getNativeStaffFirebase(): NativeFirebaseStaffAuth | null {
 function staffProvider(opened: () => void): StaffProvider {
   const fb = () => {
     const mod = getNativeStaffFirebase();
-    if (!mod) throw new Error("Native Firebase is unavailable in Expo Go. Use Free Email / Authenticator MFA.");
+    if (!mod) throw new Error("SMS verification is unavailable here. Please use Email or Authenticator sign-in.");
     return mod;
   };
   function current() {
@@ -230,10 +230,10 @@ export default function StaffScreen() {
       setFreeMessage("Enter the 6-digit code from your Authenticator app.");
     } else if (status.emailOtpAvailable) {
       setFreeMethod("email");
-      setFreeMessage("Credentials verified. Choose 6-Digit Email OTP or Authenticator App.");
+      setFreeMessage("Password verified. Choose Email Code or Authenticator App.");
     } else {
       setFreeMethod("totp");
-      setFreeMessage("Credentials verified. Set up your free Authenticator App below.");
+      setFreeMessage("Password verified. Set up your Authenticator app below.");
     }
   }
 
@@ -247,7 +247,7 @@ export default function StaffScreen() {
     );
     setFreeChallengeId(res.challengeId);
     setFreeCode("");
-    setFreeMessage("A 6-digit Staff MFA code has been sent to your verified email.");
+    setFreeMessage("A 6-digit verification code has been sent to your email.");
   }
 
   async function setupFreeTotp() {
@@ -292,7 +292,7 @@ export default function StaffScreen() {
               }),
             },
           );
-    if (!result.sessionToken) throw new Error("Missing staff mobile session token");
+    if (!result.sessionToken) throw new Error("Sign-in could not be completed. Please try again.");
     await saveMobileSessionToken(result.sessionToken);
     const me = await mobileAuthedRequest<Profile>("/me");
     session.setProfile(me);
@@ -326,7 +326,7 @@ export default function StaffScreen() {
     setInviteName("");
     setInviteRegNo("");
     setFreeSubFlow("signin");
-    setFreeMessage("Invitation accepted! Sign in with your email, password, and MFA below.");
+    setFreeMessage("Invitation accepted! Sign in with your email and password below.");
   }
 
   async function requestFreeStaffRecovery() {
@@ -345,7 +345,7 @@ export default function StaffScreen() {
 
   const { step, busy, form, message } = view;
   const { fields, primary, choices, help } = staffLayout[step];
-  if (!enabled) return <Text>Native sign-in is not configured for this build.</Text>;
+  if (!enabled) return <Text>Staff sign-in is currently unavailable.</Text>;
   const stageIndex =
     step === "login" || step === "create" || step === "recover"
       ? 0
@@ -383,7 +383,7 @@ export default function StaffScreen() {
           <View style={styles.toggleRow}>
             <View style={{ flex: 1 }}>
               <IdentityAction
-                title="SMS MFA"
+                title="SMS Verification"
                 selected={mfaMode === "sms"}
                 disabled={busy || freeBusy}
                 onPress={() => setMfaMode("sms")}
@@ -391,7 +391,7 @@ export default function StaffScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <IdentityAction
-                title="Free Email / TOTP"
+                title="Email / Authenticator"
                 selected={mfaMode === "free"}
                 disabled={busy || freeBusy}
                 onPress={() => setMfaMode("free")}
@@ -408,10 +408,10 @@ export default function StaffScreen() {
               onPress={() => router.replace("/identity")}
             />
             <Text accessibilityRole="header" style={styles.heading}>
-              Staff Free MFA (Email / TOTP)
+              Staff Sign In
             </Text>
             <Text style={styles.copy}>
-              Shared with the web portal. Sign in with your staff email and password, then verify using 6-digit Email OTP or Authenticator App.
+              Sign in with your organization email and password, then verify using an email code or Authenticator app.
             </Text>
             {(freeBusy || !!freeMessage) && (
               <Text accessibilityRole="alert" style={styles.statusBox}>
@@ -549,7 +549,7 @@ export default function StaffScreen() {
                   </View>
                   <IdentityAction
                     primary
-                    title="Continue to Free MFA"
+                    title="Continue"
                     disabled={freeBusy || !freeEmail.trim() || !freePassword}
                     onPress={() => void freeAct(startFreeStaffLogin)}
                   />
@@ -559,7 +559,7 @@ export default function StaffScreen() {
                     onPress={() => { setFreeSubFlow("invite"); setFreeMessage(""); }}
                   />
                   <IdentityAction
-                    title="Lost MFA / Account Recovery"
+                    title="Account Recovery"
                     disabled={freeBusy}
                     onPress={() => { setFreeSubFlow("recover"); setFreeMessage(""); }}
                   />
@@ -571,7 +571,7 @@ export default function StaffScreen() {
                   {freeEmailAvailable && (
                     <View style={{ flex: 1 }}>
                       <IdentityAction
-                        title="Email OTP"
+                        title="Email Code"
                         selected={freeMethod === "email"}
                         disabled={freeBusy}
                         onPress={() => {
@@ -583,7 +583,7 @@ export default function StaffScreen() {
                   )}
                   <View style={{ flex: 1 }}>
                     <IdentityAction
-                      title="Authenticator (TOTP)"
+                      title="Authenticator App"
                       selected={freeMethod === "totp"}
                       disabled={freeBusy}
                       onPress={() => {
@@ -597,7 +597,7 @@ export default function StaffScreen() {
                 {freeMethod === "email" && !freeChallengeId && (
                   <IdentityAction
                     primary
-                    title="Send 6-Digit Email MFA Code"
+                    title="Send Email Verification Code"
                     disabled={freeBusy}
                     onPress={() => void freeAct(requestFreeEmailMfa)}
                   />
@@ -621,11 +621,11 @@ export default function StaffScreen() {
                   <>
                     <View style={styles.group}>
                       <Text style={styles.copy}>
-                        {freeMethod === "email" ? "Email MFA 6-digit code" : "Authenticator 6-digit code"}
+                        {freeMethod === "email" ? "Email 6-digit code" : "Authenticator 6-digit code"}
                       </Text>
                       <TextInput
                         style={styles.input}
-                        accessibilityLabel="Staff Free MFA code"
+                        accessibilityLabel="Staff verification code"
                         keyboardType="number-pad"
                         textContentType="oneTimeCode"
                         maxLength={6}
@@ -636,7 +636,7 @@ export default function StaffScreen() {
                     </View>
                     <IdentityAction
                       primary
-                      title="Verify MFA & Open Workspace"
+                      title="Verify & Open Workspace"
                       disabled={freeBusy || freeCode.length !== 6}
                       onPress={() => void freeAct(verifyFreeStaffMfa)}
                     />
