@@ -6,7 +6,7 @@ import { colors, fonts, radii } from '@/theme';
 
 interface ExpoSpeechLite {
   stop: () => Promise<void>;
-  getAvailableVoicesAsync: () => Promise<Array<{ identifier: string; language: string }>>;
+  getAvailableVoicesAsync: () => Promise<{ identifier: string; language: string }[]>;
   speak: (
     text: string,
     options?: {
@@ -82,7 +82,7 @@ export async function speakNativeFarmerText(
     const enVoice =
       available.find((v) => /^en\b/i.test(v.language)) ?? available[0];
 
-    const useEnglish = locale === 'en' || !bnVoice;
+    const useEnglish = locale === 'en';
     const voice = useEnglish ? enVoice : bnVoice;
     const copy = useEnglish ? textEn || textBn : textBn || textEn;
     const parts = copy.match(/[\s\S]{1,180}(?:\s|$)|[\s\S]{1,180}/g) ?? [];

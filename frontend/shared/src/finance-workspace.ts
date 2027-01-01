@@ -724,7 +724,7 @@ export class FinanceWorkspace {
           )),
           group: "ঋণসমূহ · Loans",
         })),
-        ...(wallet?.entries ?? []).slice(0, 5).map((entry) => ({
+        ...(wallet?.entries ?? []).slice(0, 25).map((entry) => ({
           id: entry.id,
           group: "সাম্প্রতিক লেজার · Recent ledger entries",
           title: `লেজার এন্ট্রি · ${entry.direction} · ${displayBdt(entry.amountMinor)}`,

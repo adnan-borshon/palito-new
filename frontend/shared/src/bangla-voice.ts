@@ -293,6 +293,8 @@ export type FarmerVoicePageKey =
   | "care:passport"
   | "care:subview"
   | "finance:lending"
+  | "finance:wallet"
+  | "finance:loans"
   | "finance:valuations"
   | "finance:insurance"
   | "inbox"
@@ -327,6 +329,14 @@ const FARMER_PAGE_VOICE_GUIDES: Record<FarmerVoicePageKey, { bn: string; en: str
     bn: "এখানে আপনার পালিতো ওয়ালেট ব্যালেন্স ও কৃষি ঋণের হিসাব রয়েছে। ঋণের আবেদন করতে প্রথমে পশুর ব্যাংক মূল্যায়ন করান, তারপর জামানত ও ঋণ কোট বোতামে চাপ দিন।",
     en: "Here you can check your Palito Wallet balance and agricultural loans. To request a loan, first request a bank valuation for your animal, then tap Collateral and Quote.",
   },
+  "finance:wallet": {
+    bn: "এখানে আপনার পালিতো ওয়ালেট ব্যালেন্স এবং সব জমা ও খরচের লেনদেন আলাদাভাবে সাজানো আছে। নিচে সার্চ ও ফিল্টার দিয়ে যেকোনো লেনদেন খুঁজতে পারবেন।",
+    en: "Here you can review your Palito Wallet balance and your transaction ledger separately, and search or filter transactions by type.",
+  },
+  "finance:loans": {
+    bn: "এখানে আপনার সব কৃষি ঋণের আবেদন ও চলমান ঋণের তালিকা রয়েছে। নতুন ঋণ নিতে প্রথমে পশুর ব্যাংক মূল্যায়ন করান, তারপর জামানত ও ঋণ কোট বোতামে চাপ দিন।",
+    en: "Here are all your agricultural loan applications and active loans. To apply for a loan, first request a bank valuation, then tap Collateral and Quote.",
+  },
   "finance:valuations": {
     bn: "ব্যাংক থেকে ঋণ পেতে হলে আগে আপনার সুস্থ পশুর মূল্যায়নের অনুরোধ পাঠাতে হয়। ব্যাংক কর্মকর্তা মূল্যায়ন অনুমোদন করলে আপনি মূল্যের ৭০ শতাংশ পর্যন্ত ঋণ কোট পাবেন।",
     en: "To unlock livestock loans, submit a bank valuation request for an active animal here. Once approved by the bank, you can request a loan quote up to 70 percent of the value.",
@@ -352,14 +362,60 @@ export function getFarmerPageVoiceGuide(key: FarmerVoicePageKey): {
   return FARMER_PAGE_VOICE_GUIDES[key];
 }
 
+const HAS_BANGLA = /[\u0980-\u09FF]/;
+const HAS_LATIN = /[A-Za-z]/;
+
+/**
+ * Strips bilingual duplicate segments ("ডা. রাইসা রহমান · Dr. Raisa Rahman") so speech
+ * only reads the active language for that part — never reading both languages back-to-back.
+ */
+function pickSingleLanguageForSpeech(text: string, locale: "bn" | "en"): string {
+  const segments = text.split(" · ").map((s) => s.trim()).filter(Boolean);
+  if (segments.length <= 1) return text;
+
+  const out: string[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const cur = segments[i]!;
+    const next = segments[i + 1];
+    if (next) {
+      const curBn = HAS_BANGLA.test(cur) && !HAS_LATIN.test(cur);
+      const nextEn = HAS_LATIN.test(next) && !HAS_BANGLA.test(next);
+      const curEn = HAS_LATIN.test(cur) && !HAS_BANGLA.test(cur);
+      const nextBn = HAS_BANGLA.test(next) && !HAS_LATIN.test(next);
+
+      if (curBn && nextEn) {
+        // Preserve amounts when English side carries a BDT figure (e.g., "স্যান্ডবক্স ওয়ালেট · Sandbox ledger balance: BDT 15000.00")
+        if (locale === "bn") {
+          const bdtMatch = /BDT\s+[0-9][0-9,]*(?:\.[0-9]{1,2})?/i.exec(next);
+          out.push(bdtMatch ? `${cur}, ব্যালেন্স ${bdtMatch[0]}` : cur);
+        } else {
+          out.push(next);
+        }
+        i++;
+        continue;
+      }
+      if (curEn && nextBn) {
+        out.push(locale === "bn" ? next : cur);
+        i++;
+        continue;
+      }
+    }
+    out.push(cur);
+  }
+  return out.join(" · ");
+}
+
 function cleanSpeechText(text: string, locale: "bn" | "en"): string {
-  const localized = localizeText(text, locale);
+  const singleLang = pickSingleLanguageForSpeech(text, locale);
+  const localized = localizeText(singleLang, locale);
   if (locale === "bn") {
     return banglaDigits(
       localized
         .replaceAll(" · ", ", ")
+        .replace(/৳\s*([০-৯0-9,]+(?:\.[০-৯0-9]{1,2})?)/g, "$1 টাকা")
         .replaceAll("৳", " টাকা ")
-        .replace(/\bBDT\b/g, "টাকা")
+        .replace(/\bBDT\s+([০-৯0-9,]+(?:\.[০-৯0-9]{1,2})?)/gi, "$1 টাকা")
+        .replace(/\bBDT\b/gi, "টাকা")
         .replace(/\s+/g, " ")
         .trim(),
     );
@@ -372,8 +428,8 @@ function cleanSpeechText(text: string, locale: "bn" | "en"): string {
 }
 
 /**
- * Formats a single Care/Finance/Inbox card for on-demand farmer speech playback.
- * Returns null for `privateLines` cards so private support transcripts are never spoken aloud.
+ * Formats ONLY a single Care/Finance/Inbox card for focused on-demand farmer speech playback.
+ * Never reads other cards/sections, strips bilingual duplicates, and skips `privateLines` cards.
  */
 export function narrateCardForFarmer(
   card: Pick<CareCard, "title" | "lines" | "privateLines">,

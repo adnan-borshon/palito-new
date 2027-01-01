@@ -181,19 +181,20 @@ export function WorkspaceTabs({
       <div
         role="tablist"
         aria-label={label}
-        className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-1"
+        className="flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {items.map((item) => {
           const isActive = !!item.active;
           return (
             <button
               key={item.key}
+              id={`tab-${item.key}`}
               type="button"
               role="tab"
               aria-selected={isActive}
               disabled={busy}
               onClick={item.onSelect}
-              className={`relative inline-flex min-h-11 min-w-0 items-center justify-center sm:justify-start gap-2 rounded-t-[10px] px-3.5 py-2.5 text-xs sm:text-sm font-semibold wrap-anywhere transition-colors cursor-pointer disabled:opacity-50 ${
+              className={`relative inline-flex min-h-11 shrink-0 items-center justify-center sm:justify-start gap-2 rounded-t-[10px] px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 ${
                 isActive
                   ? 'bg-[#EBF4EE]/70 text-[#0A401E] after:content-[""] after:absolute after:inset-x-0 after:bottom-[-1px] after:border-b-[3px] after:border-[#15803D]'
                   : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]'
@@ -489,11 +490,15 @@ export function WorkspaceRecords({
   busy,
   locale,
   columns = 2,
+  compact = false,
+  hideGroupHeadings = false,
 }: {
   cards: readonly CareCard[];
   busy: boolean;
   locale?: UiLocale;
   columns?: 1 | 2 | 3;
+  compact?: boolean;
+  hideGroupHeadings?: boolean;
 }) {
   const session = useWorkspaceSession();
   const activeLocale = locale ?? session.locale;
@@ -515,18 +520,22 @@ export function WorkspaceRecords({
       sections.push({ label, items: [card] });
     }
   }
-  const showGroupHeadings = sections.some((section) => section.label !== null);
+  const showGroupHeadings =
+    !hideGroupHeadings && sections.some((section) => section.label !== null);
 
   const gridClassFor = (len: number) => {
-    if (len === 1 || columns === 1) return 'grid grid-cols-1 gap-4';
-    if (columns === 3) return 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4';
-    return 'grid grid-cols-1 md:grid-cols-2 gap-4';
+    if (columns === 1) return 'grid grid-cols-1 gap-3';
+    if (!compact && len === 1) return 'grid grid-cols-1 gap-4';
+    if (columns === 3) return 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5';
+    return compact
+      ? 'grid grid-cols-1 md:grid-cols-2 gap-3'
+      : 'grid grid-cols-1 md:grid-cols-2 gap-4';
   };
 
   return (
-    <div className="space-y-5">
+    <div className={compact ? 'space-y-4' : 'space-y-5'}>
       {sections.map((section, sectionIdx) => (
-        <div key={section.label ?? `group-${sectionIdx}`} className="space-y-3">
+        <div key={section.label ?? `group-${sectionIdx}`} className="space-y-2.5">
           {showGroupHeadings && section.label && (
             <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-1.5">
               <h2 className="text-xs sm:text-sm font-bold text-[#475569]">
@@ -541,45 +550,59 @@ export function WorkspaceRecords({
             {section.items.map((card) => {
               const { icon, tone, statusBadge, thumbnail } =
                 classifyCardPresentation(card, activeLocale);
+              const maxInitialLines = compact ? 3 : 4;
               const visibleLines =
-                card.lines.length > 4 && !expandedCards[card.id]
-                  ? card.lines.slice(0, 4)
+                card.lines.length > maxInitialLines && !expandedCards[card.id]
+                  ? card.lines.slice(0, maxInitialLines)
                   : card.lines;
-              const hasOverflow = card.lines.length > 4;
+              const hasOverflow = card.lines.length > maxInitialLines;
               const isExpanded = !!expandedCards[card.id];
               const cardVoice = isFarmerVoice
-                ? narrateCardForFarmer(card)
+                ? narrateCardForFarmer({ ...card, lines: visibleLines })
                 : null;
               return (
                 <article
                   key={card.id}
-                  className={`min-w-0 flex flex-col justify-between gap-3.5 rounded-[16px] border p-4 sm:p-5 shadow-2xs transition-colors ${
+                  className={`min-w-0 flex flex-col justify-between rounded-[14px] border shadow-2xs transition-colors ${
+                    compact ? 'gap-2.5 p-3.5 sm:p-4' : 'gap-3.5 p-4 sm:p-5 rounded-[16px]'
+                  } ${
                     card.urgent
                       ? 'border-[#FECDD3] bg-[#FFF1F2]/50'
                       : 'border-[#E2E8F0] bg-white hover:border-[#15803D]/40'
                   }`}
                 >
-                  <div className="min-w-0 space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-3">
+                  <div className={compact ? 'min-w-0 space-y-2' : 'min-w-0 space-y-3'}>
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
                         {thumbnail ? (
                           <Image
                             unoptimized
                             src={thumbnail}
                             alt=""
-                            width={48}
-                            height={48}
-                            className="h-12 w-12 shrink-0 rounded-[12px] border border-[#D8E9DE] object-cover"
+                            width={compact ? 40 : 48}
+                            height={compact ? 40 : 48}
+                            className={`${
+                              compact ? 'h-10 w-10 rounded-[10px]' : 'h-12 w-12 rounded-[12px]'
+                            } shrink-0 border border-[#D8E9DE] object-cover`}
                           />
                         ) : (
                           <span
                             aria-hidden="true"
-                            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border ${iconBadgeTones[tone]}`}
+                            className={`flex shrink-0 items-center justify-center border ${
+                              compact ? 'h-9 w-9 rounded-[10px]' : 'h-11 w-11 rounded-[12px]'
+                            } ${iconBadgeTones[tone]}`}
                           >
-                            <WebIcon name={icon} className="h-5 w-5" />
+                            <WebIcon
+                              name={icon}
+                              className={compact ? 'h-4 w-4' : 'h-5 w-5'}
+                            />
                           </span>
                         )}
-                        <h3 className="min-w-0 flex-1 break-words text-base font-bold text-[#1F2937] leading-snug">
+                        <h3
+                          className={`min-w-0 flex-1 break-words font-bold text-[#1F2937] leading-snug ${
+                            compact ? 'text-sm sm:text-[15px]' : 'text-base'
+                          }`}
+                        >
                           {localizeText(card.title, activeLocale)}
                         </h3>
                       </div>
@@ -602,11 +625,19 @@ export function WorkspaceRecords({
                     </div>
 
                     {visibleLines.length > 0 && (
-                      <div className="space-y-1.5 rounded-[12px] border border-[#F1F5F9] bg-[#F8FAFC] p-3">
+                      <div
+                        className={
+                          compact
+                            ? 'space-y-1 border-t border-[#F1F5F9] pt-2'
+                            : 'space-y-1.5 rounded-[12px] border border-[#F1F5F9] bg-[#F8FAFC] p-3'
+                        }
+                      >
                         {visibleLines.map((line, i) => (
                           <p
                             key={i}
-                            className={`whitespace-pre-wrap break-words text-sm leading-relaxed tabular-nums ${
+                            className={`whitespace-pre-wrap break-words leading-relaxed tabular-nums ${
+                              compact ? 'text-xs sm:text-[13px]' : 'text-sm'
+                            } ${
                               i === 0 ? 'font-semibold text-[#1F2937]' : 'text-[#475569]'
                             }`}
                           >
@@ -626,14 +657,14 @@ export function WorkspaceRecords({
                                   [card.id]: !prev[card.id],
                                 }))
                               }
-                              className="inline-flex min-h-11 items-center text-xs font-semibold text-[#0F602D] hover:underline cursor-pointer"
+                              className="inline-flex min-h-10 items-center text-xs font-semibold text-[#0F602D] hover:underline cursor-pointer"
                             >
                               {isExpanded
                                 ? t(activeLocale, 'কম দেখুন', 'Show less')
                                 : t(
                                     activeLocale,
-                                    `আরও তথ্য (${formatLocaleNumber(card.lines.length - 4, activeLocale)})`,
-                                    `More details (${card.lines.length - 4})`,
+                                    `আরও তথ্য (${formatLocaleNumber(card.lines.length - maxInitialLines, activeLocale)})`,
+                                    `More details (${card.lines.length - maxInitialLines})`,
                                   )}
                             </button>
                           </div>
@@ -643,7 +674,7 @@ export function WorkspaceRecords({
                   </div>
 
                   {card.actions.length > 0 && (
-                    <div className="pt-1 border-t border-[#F1F5F9]">
+                    <div className="pt-1.5 border-t border-[#F1F5F9]">
                       <WorkspaceActions
                         actions={card.actions}
                         busy={busy}

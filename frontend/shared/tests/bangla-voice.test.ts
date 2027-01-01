@@ -102,7 +102,18 @@ test("narrateCardForFarmer and getFarmerPageVoiceGuide produce clean farmer audi
   assert.match(spoken.bn, /ভিজিট/);
   assert.match(spoken.bn, /১৫০০০/);
   assert.ok(!spoken.bn.includes("Appointment"));
+  assert.ok(!spoken.bn.includes("Dr. Raisa Rahman"));
   assert.match(spoken.en, /Shapla/);
+  assert.ok(!spoken.en.includes("ডা. রাইসা রহমান"));
+
+  const walletSpoken = narrateCardForFarmer({
+    title: "স্যান্ডবক্স ওয়ালেট · Sandbox ledger balance: BDT 15000.00",
+    lines: ["Account: USER_WALLET:00000000-0000-4000-8000-000000000001 · Withdrawable: No"],
+  });
+  assert.ok(walletSpoken);
+  assert.match(walletSpoken.bn, /১৫০০০/);
+  assert.match(walletSpoken.bn, /টাকা/);
+  assert.ok(!walletSpoken.bn.includes("Sandbox"));
 
   assert.equal(
     narrateCardForFarmer({
@@ -116,4 +127,12 @@ test("narrateCardForFarmer and getFarmerPageVoiceGuide produce clean farmer audi
   const guide = getFarmerPageVoiceGuide("inbox");
   assert.match(guide.bn, /স্পিকার আইকনে/);
   assert.match(guide.en, /speaker icon/i);
+
+  const walletGuide = getFarmerPageVoiceGuide("finance:wallet");
+  assert.match(walletGuide.bn, /ওয়ালেট/);
+  assert.match(walletGuide.en, /Palito Wallet/i);
+
+  const loansGuide = getFarmerPageVoiceGuide("finance:loans");
+  assert.match(loansGuide.bn, /কৃষি ঋণ/);
+  assert.match(loansGuide.en, /loan/i);
 });

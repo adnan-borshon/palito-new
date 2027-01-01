@@ -353,12 +353,12 @@ test('AiAssistantModal loads shared threads and sends a message via Mobile Beare
     />,
   );
 
-  await screen.findByText('Palito AI Assistant');
+  await screen.findByText('Palito Farm Assistant');
   await fireEvent.changeText(
     screen.getByLabelText('Type your question'),
     'My cow has mild fever',
   );
-  await fireEvent.press(screen.getByLabelText('Ask'));
+  await fireEvent.press(screen.getByLabelText('Send'));
 
   await waitFor(() =>
     expect(
@@ -367,4 +367,24 @@ test('AiAssistantModal loads shared threads and sends a message via Mobile Beare
       ),
     ).toBeTruthy(),
   );
+});
+
+test('AiAssistantModal is hidden for non-farmer roles (Vet/Bank/Insurer/Admin)', async () => {
+  const { queryByText } = await render(
+    <AiAssistantModal
+      visible
+      onClose={jest.fn()}
+      locale="en"
+      profile={{
+        userId: 'vet-1',
+        displayName: 'Dr. Raisa',
+        locale: 'en',
+        memberships: [{ id: 'm1', organizationId: 'o1', role: 'VET' }],
+        capabilities: [],
+        profileTag: 't-vet',
+        features: { aiChat: false },
+      }}
+    />,
+  );
+  expect(queryByText('Palito Farm Assistant')).toBeNull();
 });

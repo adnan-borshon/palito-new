@@ -22,7 +22,9 @@ type SpeechWindow = Window & {
 
 let sessionMicConsent = false;
 let activeSpeakId: string | null = null;
+let activeAudio: HTMLAudioElement | null = null;
 let speakSerial = 0;
+let voicesListenerAttached = false;
 const speakListeners = new Set<() => void>();
 
 function notifySpeakListeners() {
@@ -40,47 +42,191 @@ function getActiveSpeakId() {
   return activeSpeakId;
 }
 
+function ensureVoicesReady() {
+  if (typeof window === "undefined" || !window.speechSynthesis) return;
+  window.speechSynthesis.getVoices();
+  if (!voicesListenerAttached) {
+    voicesListenerAttached = true;
+    window.speechSynthesis.addEventListener?.("voiceschanged", () => {
+      window.speechSynthesis.getVoices();
+    });
+  }
+}
+
 export function stopFarmerSpeech() {
   speakSerial += 1;
   activeSpeakId = null;
+  if (activeAudio) {
+    try {
+      activeAudio.pause();
+      activeAudio.removeAttribute("src");
+      activeAudio.load();
+    } catch {
+      // Ignore cleanup errors
+    }
+    activeAudio = null;
+  }
   if (typeof window !== "undefined") {
     window.speechSynthesis?.cancel();
   }
   notifySpeakListeners();
 }
 
-function pickBrowserVoice(preferredLocale: UiLocale): {
-  voice: SpeechSynthesisVoice;
-  mode: "bn" | "en";
-} | null {
+function splitSpeechChunks(text: string, maxLen = 160): string[] {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (!normalized) return [];
+  const sentences = normalized.split(/(?<=[।.!?])\s+/);
+  const chunks: string[] = [];
+  let buffer = "";
+
+  const pushChunk = (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    if (trimmed.length <= maxLen) {
+      chunks.push(trimmed);
+      return;
+    }
+    let remaining = trimmed;
+    while (remaining.length > maxLen) {
+      const slice = remaining.slice(0, maxLen);
+      const breakIdx = Math.max(
+        slice.lastIndexOf(", "),
+        slice.lastIndexOf("; "),
+        slice.lastIndexOf(" "),
+      );
+      const cut = breakIdx > 30 ? breakIdx : maxLen;
+      chunks.push(remaining.slice(0, cut).trim());
+      remaining = remaining.slice(cut).trim();
+    }
+    if (remaining) chunks.push(remaining);
+  };
+
+  for (const sentence of sentences) {
+    const next = buffer ? `${buffer} ${sentence}` : sentence;
+    if (next.length <= maxLen) {
+      buffer = next;
+    } else {
+      if (buffer) pushChunk(buffer);
+      if (sentence.length <= maxLen) {
+        buffer = sentence;
+      } else {
+        pushChunk(sentence);
+        buffer = "";
+      }
+    }
+  }
+  if (buffer) pushChunk(buffer);
+  return chunks;
+}
+
+function pickBrowserVoice(preferredLocale: UiLocale): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !window.speechSynthesis) return null;
   const allVoices = window.speechSynthesis.getVoices();
   if (!allVoices.length) return null;
 
-  const bnVoices = allVoices.filter((v) => /^bn\b/i.test(v.lang));
-  const enVoices = allVoices.filter((v) => /^en\b/i.test(v.lang));
-
-  if (preferredLocale === "en") {
-    const en =
-      enVoices.find((v) => v.localService) ??
-      enVoices[0] ??
-      allVoices.find((v) => v.localService) ??
-      allVoices[0];
-    return en ? { voice: en, mode: "en" } : null;
+  if (preferredLocale === "bn") {
+    const bnVoices = allVoices.filter(
+      (v) => /^bn\b/i.test(v.lang) || /bengali|bangla/i.test(v.name),
+    );
+    if (!bnVoices.length) return null;
+    return (
+      bnVoices.find((v) => /^bn-BD$/i.test(v.lang) && /natural|online|google/i.test(v.name)) ??
+      bnVoices.find((v) => /^bn-BD$/i.test(v.lang)) ??
+      bnVoices.find((v) => /natural|online|google/i.test(v.name)) ??
+      bnVoices[0] ??
+      null
+    );
   }
 
-  const bn =
-    bnVoices.find((v) => v.localService && /^bn-BD$/i.test(v.lang)) ??
-    bnVoices.find((v) => v.localService) ??
-    bnVoices[0];
-  if (bn) return { voice: bn, mode: "bn" };
-
-  const fallbackEn =
+  const enVoices = allVoices.filter((v) => /^en\b/i.test(v.lang));
+  return (
     enVoices.find((v) => v.localService) ??
     enVoices[0] ??
-    allVoices.find((v) => v.localService) ??
-    allVoices[0];
-  return fallbackEn ? { voice: fallbackEn, mode: "en" } : null;
+    null
+  );
+}
+
+function speakWithBrowserSynthesis(
+  chunks: string[],
+  voice: SpeechSynthesisVoice | null,
+  lang: "bn" | "en",
+  runId: number,
+) {
+  if (typeof window === "undefined" || !window.speechSynthesis) {
+    if (speakSerial === runId) {
+      activeSpeakId = null;
+      notifySpeakListeners();
+    }
+    return;
+  }
+  const speech = window.speechSynthesis;
+  const queue = [...chunks];
+
+  function next() {
+    if (speakSerial !== runId) return;
+    const chunk = queue.shift();
+    if (!chunk) {
+      activeSpeakId = null;
+      notifySpeakListeners();
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(chunk);
+    if (voice) {
+      utterance.voice = voice;
+      utterance.lang = voice.lang;
+    } else {
+      utterance.lang = lang === "bn" ? "bn-BD" : "en-US";
+    }
+    utterance.rate = 0.96;
+    utterance.onend = next;
+    utterance.onerror = () => {
+      if (speakSerial === runId) {
+        activeSpeakId = null;
+        notifySpeakListeners();
+      }
+    };
+    speech.speak(utterance);
+  }
+  next();
+}
+
+function speakWithTtsAudio(
+  chunks: string[],
+  lang: "bn" | "en",
+  runId: number,
+) {
+  const queue = [...chunks];
+
+  function playNext() {
+    if (speakSerial !== runId) return;
+    const chunk = queue.shift();
+    if (!chunk) {
+      activeAudio = null;
+      activeSpeakId = null;
+      notifySpeakListeners();
+      return;
+    }
+    const url = `/api/tts?lang=${lang}&text=${encodeURIComponent(chunk)}`;
+    const audio = new Audio(url);
+    activeAudio = audio;
+    audio.onended = () => {
+      if (activeAudio === audio) activeAudio = null;
+      playNext();
+    };
+    audio.onerror = () => {
+      if (activeAudio === audio) activeAudio = null;
+      if (speakSerial !== runId) return;
+      // Offline / network fallback: attempt browser speech in the exact requested language (never switch bn -> en)
+      speakWithBrowserSynthesis([chunk, ...queue], pickBrowserVoice(lang), lang, runId);
+    };
+    void audio.play().catch(() => {
+      if (activeAudio === audio) activeAudio = null;
+      if (speakSerial !== runId) return;
+      speakWithBrowserSynthesis([chunk, ...queue], pickBrowserVoice(lang), lang, runId);
+    });
+  }
+
+  playNext();
 }
 
 export function speakFarmerText(
@@ -94,49 +240,35 @@ export function speakFarmerText(
     return;
   }
   stopFarmerSpeech();
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
+  if (typeof window === "undefined") return;
 
-  const speech = window.speechSynthesis;
-  const chosen = pickBrowserVoice(locale);
-  const copy =
-    locale === "en"
-      ? textEn || textBn
-      : chosen?.mode === "en"
-        ? textEn || textBn
-        : textBn || textEn;
-  const parts = copy.match(/[\s\S]{1,180}(?:\s|$)|[\s\S]{1,180}/g) ?? [];
-  if (!parts.length) return;
+  ensureVoicesReady();
+
+  // Strictly match the active UI language: Bangla mode ALWAYS speaks Bangla; English mode ALWAYS speaks English.
+  const copy = locale === "en" ? textEn || textBn : textBn || textEn;
+  const chunks = splitSpeechChunks(copy, 160);
+  if (!chunks.length) return;
 
   const runId = speakSerial;
   activeSpeakId = id;
   notifySpeakListeners();
 
-  function next() {
-    if (speakSerial !== runId) return;
-    const chunk = parts.shift();
-    if (!chunk) {
-      activeSpeakId = null;
-      notifySpeakListeners();
-      return;
-    }
-    const utterance = new SpeechSynthesisUtterance(chunk);
-    if (chosen) {
-      utterance.voice = chosen.voice;
-      utterance.lang = chosen.voice.lang;
+  const chosenVoice = pickBrowserVoice(locale);
+  if (locale === "bn") {
+    // Use real Bangla voice if browser provides one; otherwise stream genuine Bangla TTS audio via /api/tts
+    if (chosenVoice) {
+      speakWithBrowserSynthesis(chunks, chosenVoice, "bn", runId);
     } else {
-      utterance.lang = locale === "bn" ? "bn-BD" : "en-US";
+      speakWithTtsAudio(chunks, "bn", runId);
     }
-    utterance.rate = 0.96;
-    utterance.onend = next;
-    utterance.onerror = () => {
-      if (speakSerial === runId) {
-        activeSpeakId = null;
-        notifySpeakListeners();
-      }
-    };
-    speech.speak(utterance);
+    return;
   }
-  next();
+
+  if (chosenVoice && window.speechSynthesis) {
+    speakWithBrowserSynthesis(chunks, chosenVoice, "en", runId);
+  } else {
+    speakWithTtsAudio(chunks, "en", runId);
+  }
 }
 
 export function VoiceSpeakButton({
@@ -163,11 +295,9 @@ export function VoiceSpeakButton({
   );
   const speaking = currentId === id;
 
-  // Prime browser voice list once on mount
+  // Prime browser voice list (including async voiceschanged) once on mount
   useEffect(() => {
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.getVoices();
-    }
+    ensureVoicesReady();
   }, []);
 
   if (variant === "guide") {
