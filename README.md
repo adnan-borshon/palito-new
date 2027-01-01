@@ -1,21 +1,51 @@
 # Palito
 
-Palito is a Bangla-first livestock care platform for farmers, veterinarians, banks, insurers and administrators. The Next.js web app and Expo mobile app share TypeScript workflows. The NestJS API stores business records in PostgreSQL and uses Firebase for identity.
+**Palito** is a Bangla-first (`bn` / `en`) livestock healthcare, digital health passport, and agricultural finance platform for **farmers, veterinarians, bank staff, insurers, and platform administrators** in Bangladesh.
 
-**Start with verified sign-in.** New farmers choose **Create account**. Returning farmers choose **Sign in** and verify their phone number. From your profile, open the workspace for your approved role.
+The Next.js web application and Expo React Native mobile app share TypeScript domain logic, color tokens, and typography presets, backed by a NestJS REST API, PostgreSQL (Prisma), Firebase Authentication, and Google Gemini AI.
 
-If a support team has already reserved a farmer account, choose **Activate existing account** and verify the registered phone. This requires an approved activation code. See [farmer account activation](docs/backend/identity.md#activate-an-existing-farmer-account).
+---
 
+## Key Capabilities
 
-## Try the livestock pilot locally
+- **Unified Sign-In & Role-Scoped Workspaces:** Single auto-detect sign-in on both Web and Mobile supporting Bangladesh phone OTP (`+880` / Bangla digits), email OTP, farmer account activation, and staff email/password + 2-step verification (MFA).
+- **Farm & Herd Care (`/care`):** Farm and herd registration, calf passports with growth history, vaccination schedules and verified vet-signed vaccine records, appointment booking, 3-step **Urgent Veterinary Visit** wizard, signed digital prescriptions, LiveKit video consultations, private clinical evidence uploads, and area disease alerts.
+- **Palito AI Farm Assistant:** Role-scoped Bangla/English veterinary triage and farm guidance powered by Google Gemini (`@google/genai`), supporting animal context and photo attachments with clinical urgency classification.
+- **Universal Bangla & English Voice Typing + Playback:**
+  - **Voice Typing (`POST /api/v1/ai/transcribe`):** Works across **Expo Go**, native Android/iOS builds, and all modern browsers (Chrome, Edge, Safari, Firefox) via `expo-audio` / `MediaRecorder` + Gemini field-aware transcription (recognizes all 64 Bangladesh districts, livestock breeds/symptoms, and spoken Bangla numbers/fractions like `দেড় একর` → `1.5`, `পঞ্চাশ হাজার টাকা` → `50000`).
+  - **Voice Readback (`GET /api/v1/tts`):** On-demand Bangla and English card/page narration using server-streamed audio with offline device fallback.
+- **Agricultural Finance Sandbox (`/finance`):** Independent bank livestock valuations (maker/checker), 70% LTV collateralized loan quotes and repayment schedules, livestock insurance enrollment, vet claim referrals, and balanced append-only ledger accounting (explicitly gated by `FINANCE_SANDBOX_ENABLED=true`, forbidden in production).
+- **Inbox, Support & Operations (`/inbox`, `/operations`, `/identity/admin`, `/profile`):** Account-scoped notifications, private support tickets with admin replies, organization/staff/farmer-activation management, educational content publishing, outbox worker monitoring, and audit/report exports.
 
-Follow the local setup below and [enable the livestock pilot](docs/backend/livestock-pilot.md). Select an area in Farm & care to receive local warnings and find partnerships. The pilot ships disabled. Native voice input and phone alerts need a development build.
+---
 
-## Start locally with PostgreSQL
+## Repository Structure
 
-Install Git, Node.js **24.22.3**, npm and Docker with Compose v2. Start Docker Desktop if you use Windows. The commands below also work in PowerShell. Use a local development database.
+| Workspace / Path | Technology | Responsibility |
+|---|---|---|
+| [`backend/`](backend/) | NestJS 12, Prisma 7, PostgreSQL 18, `@google/genai` | Authenticated `/api/v1` REST API, outbox worker, 27 PostgreSQL migrations, deployment preflight |
+| [`frontend/shared/`](frontend/shared/) | Portable TypeScript (`@palito/shared`) | Shared workspace controllers (`CareWorkspace`, `FinanceWorkspace`), i18n, voice helpers, canonical colors (`colors.ts`), developer font presets (`typography.ts`) |
+| [`frontend/web/`](frontend/web/) | Next.js 16 (App Router), React 19, Tailwind CSS v4 | Responsive desktop & mobile-web client for all 5 stakeholder roles |
+| [`frontend/mobile/`](frontend/mobile/) | Expo SDK / React Native, Expo Router, `expo-audio` | Native Android & iOS mobile app (runs directly in **Expo Go** or native dev builds) |
+| [`scripts/`](scripts/) | PowerShell & Node utilities | One-command local launcher ([`start-palito.ps1`](scripts/start-palito.ps1)) |
+| [`docs/`](docs/) | Markdown documentation | Backend architecture, security, runbooks, design system, and milestone checkpoints |
 
-### 1. Install and prepare the database
+---
+
+## Design System & Developer Customization
+
+- **Color Palette (`Deep Riverine Pine-Teal + Mineral Stone`):** Defined centrally in [`frontend/shared/src/colors.ts`](frontend/shared/src/colors.ts) and mirrored in [`frontend/web/src/app/globals.css`](frontend/web/src/app/globals.css) and [`frontend/mobile/src/theme/index.ts`](frontend/mobile/src/theme/index.ts). Every foreground/background pair meets WCAG 2.1 AA (4.5:1+), with primary actions (`#1B5E52` on `#FFFFFF`, 7.58:1) and body ink (`#17211F`, 16.49:1) meeting AAA. See [`docs/design-system.md`](docs/design-system.md).
+- **Developer-Only Font Switching:** Edit `ACTIVE_BENGALI_FONT` (9 presets including `anek-bangla`, `noto-serif-bengali`, `hind-siliguri`, `tiro-bangla`, `shadhinota`) and `ACTIVE_ENGLISH_FONT` (9 presets including `plus-jakarta-sans`, `times-new-roman`, `inter`, `lora`, `merriweather`) in [`frontend/shared/src/typography.ts`](frontend/shared/src/typography.ts). See [`frontend/shared/assets/fonts/README.md`](frontend/shared/assets/fonts/README.md) for dropping optional custom `.woff2`/`.ttf` files.
+
+---
+
+## Quick Start (Local Development)
+
+### Prerequisites
+
+Install **Git**, **Node.js 24.22.3**, **npm**, and **Docker** (with Compose v2; start Docker Desktop on Windows).
+
+### 1. Install dependencies & prepare PostgreSQL
 
 ```sh
 git clone https://github.com/adnan-borshon/palito-new.git
@@ -27,30 +57,37 @@ npm run db:bootstrap
 npm run db:migrate
 ```
 
-Setup creates `backend/.env` with generated local passwords. Bootstrap creates the database roles. Migrate installs the schema. Keep that file private and keep the generated database URLs when editing it.
+`setup:backend` generates `backend/.env` with random local passwords (kept private and git-ignored). `db:bootstrap` creates the restricted `palito_migrator` and `palito_runtime` roles, and `db:migrate` applies all 27 PostgreSQL migrations.
 
-### 2. Connect local sign-in
+### 2. Configure local environment
 
-In `backend/.env`, update or add the following settings, keeping one entry per key.
+In `backend/.env`, set local authentication and feature flags as needed:
 
 ```dotenv
 AUTH_MODE=emulator
 FIREBASE_PROJECT_ID=demo-palito
 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
 WEB_ORIGIN=http://localhost:3000
-```
 
-For a local walkthrough of all five role dashboards, also add these settings to `backend/.env`. Choose your own local-only webhook secret of at least 16 characters.
-
-```dotenv
+# Optional local feature flags
+CALVES_ENABLED=true
+VACCINES_ENABLED=true
+AREA_ALERTS_ENABLED=true
+BANGLA_VOICE_ENABLED=true
 HEALTHCARE_NO_CHARGE_PILOT=true
 FINANCE_SANDBOX_ENABLED=true
 PAYMENT_PROVIDER=sandbox
 SANDBOX_WEBHOOK_SECRET=choose-a-local-only-webhook-secret
 EXTENSIONS_SANDBOX_ENABLED=true
+AI_CHAT_ENABLED=true
+
+# Optional: enables live Gemini AI Farm Assistant + Voice Typing
+AI_ADVISORY_PROVIDER=gemini
+GEMINI_API_KEY=your-gemini-api-key
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
-Create `frontend/web/.env.development.local` with these emulator settings. Next.js loads this file during development.
+Create `frontend/web/.env.development.local`:
 
 ```dotenv
 PALITO_API_ORIGIN=http://127.0.0.1:4000
@@ -60,70 +97,75 @@ NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=demo-palito.firebaseapp.com
 NEXT_PUBLIC_AUTH_EMULATOR=true
 ```
 
-### 3. Start the app
+For Expo mobile development, create `frontend/mobile/.env.local` pointing `EXPO_PUBLIC_PALITO_API_ORIGIN` at your machine's LAN IP (for a physical phone in Expo Go) or `http://127.0.0.1:4000` (auto-mapped to `10.0.2.2` on Android emulator). See [`frontend/mobile/README.md`](frontend/mobile/README.md).
 
-Run each command from the repository root. Keep the terminals open.
+### 3. Start the stack
+
+**Option A — One-command launcher (Windows PowerShell):**
+
+```powershell
+.\scripts\start-palito.ps1            # Starts PostgreSQL, Firebase Emulator, API (auto-rebuilds if stale), Worker, Web, and Expo Metro
+.\scripts\start-palito.ps1 -NoMobile  # Web + Backend only
+```
+
+**Option B — Manual terminals (cross-platform):**
 
 | Terminal | Command |
 |---|---|
-| 1 · Firebase Auth emulator | `npm exec --yes --ignore-scripts --package firebase-tools@15.36.0 -- firebase emulators:start --config backend/firebase.json --project demo-palito --only auth --export-on-exit=backend/.firebase-local` |
+| 1 · Firebase Auth Emulator | `npm exec --yes --ignore-scripts --package firebase-tools@15.36.0 -- firebase emulators:start --config backend/firebase.json --project demo-palito --only auth --export-on-exit=backend/.firebase-local` |
 | 2 · Palito API | `npm run dev:backend` |
-| 3 · Next.js web app | `npm run dev:web` |
+| 3 · Outbox Worker (optional) | `npm run worker --workspace @palito/backend` |
+| 4 · Next.js Web App | `npm run dev:web` |
+| 5 · Expo Mobile App (optional) | `cd frontend/mobile && npx expo start` |
 
-Open [database readiness](http://127.0.0.1:4000/api/v1/health/ready). A ready response means the API can query PostgreSQL. After the first graceful emulator shutdown, add `--import=backend/.firebase-local` to terminal 1's command on subsequent starts to keep the same emulator identities. The export contains local sign-in data and is ignored by Git.
+Verify backend readiness at `http://127.0.0.1:4000/api/v1/health/ready`.
 
-### 4. Load sample records and sign in
+### 4. Seed local sample accounts (optional)
 
-With PostgreSQL and the Auth emulator running, temporarily add these settings to `backend/.env`. Choose a password of at least 12 characters for local staff sign-in.
+With PostgreSQL and the Auth emulator running, temporarily add to `backend/.env`:
 
 ```dotenv
 SEED_SYNTHETIC=true
 LOCAL_SAMPLE_STAFF_PASSWORD=choose-a-local-only-password
 ```
 
-Run `npm run db:seed:local` from the repository root, then set `SEED_SYNTHETIC=false`. You can run the seed again with the flag enabled. It keeps the same records and does not reset existing emulator passwords or MFA enrollment.
+Run `npm run db:seed:local`, then set `SEED_SYNTHETIC=false`.
 
-| Role | Local sign-in details |
+| Role | Local sign-in | Workspace |
+|---|---|---|
+| Farmer 1 | `+8801700000101` (owns **Shapla Farm** & **Shapla**) | `/care`, `/finance`, `/inbox` |
+| Farmer 2 | `+8801700000102` (owns **Doyel Farm** & **Doyel**) | `/care`, `/finance`, `/inbox` |
+| Veterinarian | `vet@palito.example`, MFA phone `+8801700000111` | `/care`, `/finance`, `/inbox` |
+| Bank Staff | `bank@palito.example`, MFA phone `+8801700000112` | `/finance`, `/inbox` |
+| Insurer Staff | `insurer@palito.example`, MFA phone `+8801700000113` | `/finance`, `/inbox` |
+| Administrator | `admin@palito.example`, MFA phone `+8801700000114` | `/operations`, `/identity/admin`, `/inbox` |
+
+---
+
+## Verification & Checks
+
+Run from the repository root:
+
+```sh
+npm run typecheck    # TypeScript checks across shared, web, mobile, and backend
+npm run lint:all     # ESLint (max-warnings=0) + expo lint across all workspaces
+npm test             # Unit & HTTP harness tests across shared, web, mobile, and backend
+npm run build:backend
+npm run build:web
+```
+
+- **PostgreSQL integration tests:** `cd backend && npm run test:integration:dev` (uses a disposable temporary database; never touches your development data).
+- **Deployment preflight:** `npm run preflight:deploy --workspace @palito/backend` verifies the immutable 27-migration SHA-256 manifest and tier configuration.
+
+---
+
+## Further Documentation
+
+| Guide | What it covers |
 |---|---|
-| Farmer | `+8801700000101`, owns **Shapla Farm** and **Shapla** |
-| Second farmer | `+8801700000102`, owns **Doyel Farm** and **Doyel** |
-| Veterinarian | `vet@palito.example`, MFA phone `+8801700000111` |
-| Bank staff | `bank@palito.example`, MFA phone `+8801700000112` |
-| Insurance staff | `insurer@palito.example`, MFA phone `+8801700000113` |
-| Administrator | `admin@palito.example`, MFA phone `+8801700000114` |
-
-- **Farmer:** Open [Palito](http://localhost:3000). The app opens verified sign-in. Enter the sample phone number, consent and request a code. Get the code from the Auth emulator terminal, then open **Farm & care**. You can skip the seed, choose **Create account** and sign up with a synthetic phone to start with an empty farm list.
-- **Staff:** Open [staff sign-in](http://localhost:3000/identity/staff). Sign in with the sample email and your local staff password. On the first visit, enter the matching MFA phone, choose **Enroll SMS MFA** and verify the code from the emulator terminal. Sign in again, verify the MFA sign-in code and choose **Open staff session**. Sample memberships are already active. The emulator handles both verification flows locally.
-
-### 5. Verify that records persist
-
-As the first sample farmer, open **Farm & care** → **Add farm** and save a uniquely named farm. Refresh, then sign in as the same farmer in a private browser window. The farm should appear in both sessions. The second farmer should see only their own farms. To verify persistence after a restart, stop the API, run `npm run db:down --workspace @palito/backend`, start PostgreSQL again with `db:up`, then restart the API and open the first farmer's dashboard. The named PostgreSQL volume keeps the record.
-
-## Use the same records on web and mobile
-
-The verified dashboard on both clients uses the Palito API as its data source. Point the web app's `PALITO_API_ORIGIN` and the native build's `EXPO_PUBLIC_PALITO_API_ORIGIN` at the same API environment. Both clients must use Firebase apps from the project configured on that API. The native URL must be reachable over HTTPS, and native Firebase sign-in requires a configured Expo development build.
-
-- Farmers can register animals, view their farms and passports, book a vet visit, and open signed prescriptions.
-- Verified veterinarians can manage availability, open consented visits, and sign consultations and prescriptions. Staff access requires the existing MFA sign-in.
-- Bank staff can review their organization's loan applications, active loans and settlements. Insurer staff can review policy applications, policies and claims. Staff balances and transfers shown in the finance workspace are sandbox records.
-- Administrators can review system health, users, educational drafts, audits and reports. The operations workspace requires a verified administrator session.
-- Open dashboards check for committed changes every three seconds while the app is active. Lists update when their data changes, and clients reload on return to the foreground. Use the workspace's **Refresh** action to update immediately. Saved changes go to PostgreSQL.
-
-## Other entry points
-
-| Goal | How to start |
-|---|---|
-| Review bank loans or insurer policies and claims | Sign in as sample staff with MFA, then open **Bank & insurance workspace**. The sample staff accounts start with empty queues until a farmer submits records. |
-| Open administration | Sign in as the sample administrator with MFA. **Administration dashboard** opens system health, users, content, audit and reports. Users, content and reports require the extensions sandbox. |
-| Use verified native sign-in | Use a configured native development build, platform Firebase files and a reachable HTTPS API. See the [identity guide](docs/backend/identity.md). |
-| Process reminders and notifications | With PostgreSQL and the API configured, run `npm run worker --workspace @palito/backend` in another terminal. |
-
-## Troubleshooting
-
-- **Sign-in or API calls fail.** Confirm the emulator and API terminals are running, check database readiness, and restart the API and Next.js after editing env files. Use `localhost:3000` consistently for the web session.
-- **The API is alive but readiness returns 503.** Check Docker is running, run `npm run db:up --workspace @palito/backend`, and check bootstrap and migration output. Keep the generated credentials paired with their Docker volume.
-- **Stop and resume.** Stop the terminals with Ctrl+C. Run `npm run db:down --workspace @palito/backend` to stop PostgreSQL and retain the development volume. Start it again with the same db:up command. Stop the Auth emulator with Ctrl+C so it saves its export. Use the import option above when restarting it.
-
-## Project checks
-
-From the root, run `npm run lint:all`, `npm run typecheck` and `npm test`. Database integration tests require a disposable PostgreSQL database and the Auth emulator. The browser regression covers role sign-in, database synchronization, a phone-width layout, and a service outage and retry. See the [CI workflow](.github/workflows/ci.yml) for the full setup. The [backend guide index](docs/backend/README.md) covers the API, worker, migrations, security and pilot readiness.
+| [`backend/README.md`](backend/README.md) | NestJS API architecture, routes, database roles, and test commands |
+| [`frontend/web/README.md`](frontend/web/README.md) | Next.js 16 routes, voice typing/TTS, CSRF/cookie auth, and commands |
+| [`frontend/mobile/README.md`](frontend/mobile/README.md) | Expo Router screens, Expo Go voice recording/playback, secure storage, and Jest tests |
+| [`docs/design-system.md`](docs/design-system.md) | Deep Riverine Pine-Teal palette, WCAG contrast ratios, typography, and layout rules |
+| [`docs/backend/README.md`](docs/backend/README.md) | Index of backend architecture, API contracts, security, pilot guides, and runbooks |
+| [`docs/backend/livestock-pilot.md`](docs/backend/livestock-pilot.md) | Feature flags (calves, vaccines, area alerts, voice, push) and verification |

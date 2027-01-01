@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { PALITO_COLORS } from '@palito/shared/colors';
 import {
   ACTIVE_BENGALI_FONT,
   ACTIVE_ENGLISH_FONT,
@@ -9,10 +10,23 @@ import {
 import type { UiLocale } from '@palito/shared/i18n';
 
 export const colors = {
-  brand: '#15803D', brandDark: '#0F602D', brandDeep: '#0A401E', brandPale: '#EBF4EE',
-  background: '#F8FAFC', surface: '#FFFFFF', text: '#1F2937', muted: '#64748B',
-  border: '#E2E8F0', danger: '#BE123C', dangerPale: '#FFF1F2', warning: '#92400E',
-  warningPale: '#FFFBEB', info: '#1D4ED8', infoPale: '#EFF6FF', disabled: '#94A3B8',
+  brand: PALITO_COLORS.brand,
+  brandDark: PALITO_COLORS.brandDark,
+  brandDeep: PALITO_COLORS.brandDeep,
+  brandPale: PALITO_COLORS.brandPale,
+  brandBorder: PALITO_COLORS.brandBorder,
+  background: PALITO_COLORS.background,
+  surface: PALITO_COLORS.surface,
+  text: PALITO_COLORS.text,
+  muted: PALITO_COLORS.muted,
+  border: PALITO_COLORS.border,
+  danger: PALITO_COLORS.danger,
+  dangerPale: PALITO_COLORS.dangerPale,
+  warning: PALITO_COLORS.warning,
+  warningPale: PALITO_COLORS.warningPale,
+  info: PALITO_COLORS.info,
+  infoPale: PALITO_COLORS.infoPale,
+  disabled: PALITO_COLORS.disabled,
 } as const;
 
 export interface FontWeightScale {

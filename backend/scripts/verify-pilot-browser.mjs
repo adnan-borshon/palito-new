@@ -120,7 +120,6 @@ try {
             alerts: true,
             vaccines: true,
             calves: true,
-            partnerships: true,
             vetAdvisory: true,
             consultationVideo: videoEnabled,
             appointmentBooking: true,
@@ -154,11 +153,6 @@ try {
         "/local-areas": {
           current: { area: "savar.dhaka", version: 1 },
           items: [{ code: "savar.dhaka", upazila: "Savar", district: "Dhaka" }],
-        },
-        "/partnerships": {
-          me: { status: null, district: "Dhaka" },
-          pending: [],
-          items: [],
         },
       };
       return route.fulfill({
@@ -413,14 +407,6 @@ try {
       await page.getByRole("button", { name: /সতর্কতা দিন|সতর্কতা জারি|Issue alert/ }).count(),
       0,
     );
-    await care();
-    await click(/স্থানীয় বিনিয়োগ|Partnerships/);
-    await click(/প্রস্তাব দিন|New proposal/);
-    await page.locator("input#field-title").waitFor();
-    await page.evaluate(()=>{window.nextPhrase="আমার প্রকল্প"});
-    await click(/বলুন — প্রকল্প/);
-    assert.equal(await page.locator("input#field-title").inputValue(),"আমার প্রকল্প");
-    await fits();
     await care();
     await click(/এআই পশু পরিচর্যা|Veterinary advisory/);
     await click(/লক্ষণ লিখুন|Describe signs/);

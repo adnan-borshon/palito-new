@@ -58,18 +58,14 @@ export class WorkspaceSyncController {
       if (config.EXTENSIONS_SANDBOX_ENABLED) {
         topics.push({ topic: 'catalog', subject: '*' });
       }
-      if (config.AREA_ALERTS_ENABLED || config.PARTNERSHIPS_ENABLED) {
+      if (config.AREA_ALERTS_ENABLED) {
         const area = await this.db.prisma.localArea.findUnique({
           where: { userId },
-          select: { area: true, district: true, user: { select: { investor: { select: { status: true } } } } },
+          select: { area: true, district: true },
         });
-        if (area && config.AREA_ALERTS_ENABLED) {
+        if (area) {
           topics.push({ topic: 'area-warning', subject: area.area }, { topic: 'district-warning', subject: area.district });
           accessScopes.push('area:' + area.area, 'district:' + area.district);
-        }
-        if (area && config.PARTNERSHIPS_ENABLED && area.user.investor?.status === 'approved') {
-          topics.push({ topic: 'partnership-district', subject: area.district });
-          accessScopes.push('investor:' + area.district);
         }
       }
       if (memberships.some(member => member.role === 'VET')) {
@@ -93,7 +89,7 @@ export class WorkspaceSyncController {
       memberships.map(member => member.role + ':' + member.organizationId).sort(),
       accessScopes,
       config.CALVES_ENABLED, config.VACCINES_ENABLED, config.AREA_ALERTS_ENABLED,
-      config.PARTNERSHIPS_ENABLED, config.EXTENSIONS_SANDBOX_ENABLED, config.PUSH_PILOT_ENABLED, config.PUSH_PROVIDER,
+      config.EXTENSIONS_SANDBOX_ENABLED, config.PUSH_PILOT_ENABLED, config.PUSH_PROVIDER,
       config.AI_ADVISORY_PROVIDER,
       config.CONSULTATION_VIDEO_PROVIDER,
     ]);

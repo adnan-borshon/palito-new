@@ -115,7 +115,7 @@ function localObjectStorage() {
 test('private object storage keeps access scoped and retries an interrupted promotion exactly once', {
   skip: !process.env.TEST_PRIVATE_FILE_S3_ENDPOINT,
 }, async () => {
-  const config = loadConfig({ ...urls(databaseName), ...localObjectStorage(), LOG_LEVEL: 'silent', PARTNERSHIPS_ENABLED: 'true' });
+  const config = loadConfig({ ...urls(databaseName), ...localObjectStorage(), LOG_LEVEL: 'silent' });
   const db = { prisma } as DatabaseService;
   const care = new CareService(db, config);
   const worker = new OutboxWorkerService(db, config, createLogger(config));
@@ -152,13 +152,6 @@ test('private object storage keeps access scoped and retries an interrupted prom
   assert.equal(stored.objectKey, `palito/private/v1/${upload.id}.png`);
   assert.deepEqual(await care.download(farmer, upload.id), staged);
   await assert.rejects(care.download(other, upload.id), { status: 404 });
-  const projectId = randomUUID();
-  await runtime.query(`INSERT INTO palito.projects(id,farmer_id,farm_id,district,title,requested,contribution,terms,months,photo_id)
-    VALUES($1,$2,$3,'Storage test district','Storage test partnership',100,0,'External payment',1,$4)`,
-  [projectId, farmer.userId, ids.farmB, upload.id]);
-  const thumbnail = await sharp(await care.projectPhoto(farmer, projectId)).metadata();
-  assert.equal(thumbnail.width, 2);
-  await assert.rejects(care.projectPhoto(other, projectId), { status: 404 });
   await assert.rejects(new PrivateFileStorage(config).read({ ...stored, sha256: '0'.repeat(64) }), {
     message: 'PRIVATE_STORAGE_CONTENT_MISMATCH',
   });

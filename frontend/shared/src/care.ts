@@ -11,7 +11,6 @@ export interface CareProfile {
     calves: boolean;
     vaccines: boolean;
     alerts: boolean;
-    partnerships: boolean;
     voice: boolean;
     financeSandbox?: boolean;
     appointmentBooking?: boolean;
@@ -43,25 +42,6 @@ type SensorView = {
 };
 type SensorAlert = { id: string; title: string; summary: string; createdAt: string; status: string; version: number;
   animal?: { id: string; name: string; tag: string } };
-type LocalProject = {
-  id: string;
-  title: string;
-  terms: string;
-  district: string;
-  stage: string;
-  farmer: string;
-  investor?: string;
-  mine: boolean;
-  animals: number;
-  months: number;
-  requested: string;
-  contribution: string;
-  version: number;
-  photo: boolean;
-  interested: boolean;
-  applicants?: { id: string; name: string }[];
-  updates?: { kind: string; note: string; date: string; amount?: string }[];
-};
 type LocalArea = { code: string; district: string; upazila: string };
 type AreaList = {
   items: LocalArea[];
@@ -831,22 +811,11 @@ export class CareWorkspace {
                     ),
                   ]
                 : []),
-              ...(profile.features?.partnerships
-                ? [
-                    this.action("স্থানীয় বিনিয়োগ · Partnerships", () =>
-                      this.partnerships(),
-                    ),
-                  ]
-                : []),
               ...(profile.features?.alerts
                 ? [
                     this.action("রোগের সতর্কতা · Disease alerts", () =>
                       this.areaWarnings(),
                     ),
-                  ]
-                : []),
-              ...(profile.features?.alerts || profile.features?.partnerships
-                ? [
                     this.action("আমার এলাকা · Set area", () =>
                       this.chooseArea(),
                     ),
@@ -2212,264 +2181,6 @@ export class CareWorkspace {
     });
     this.watchList(() => this.vaccineSchedule());
   }
-  async partnerships() {
-    const { me, items, pending } = await this.request<{
-      me: { status: string | null; district: string } | null;
-      items: LocalProject[];
-      pending: { id: string; name: string; district: string }[];
-    }>("/partnerships");
-    const money = (poisha: string) =>
-      "৳" +
-      poisha.padStart(3, "0").slice(0, -2) +
-      "." +
-      poisha.padStart(3, "0").slice(-2);
-    const confirm = f("confirm", "আমি সম্মত · Confirm", "false", "check");
-    const command = (
-      row: LocalProject,
-      label: string,
-      action: string,
-      investorId?: string,
-    ) =>
-      this.action(label, async () =>
-        this.form(
-          label + " · " + row.title,
-          [
-            ...(["expense", "milestone", "outcome", "progress"].includes(action)
-              ? [f("note", "বিবরণ · Details", "", "multiline")]
-              : []),
-            ...(action === "expense"
-              ? [f("amount", "খরচ · Expense in BDT", "", "number")]
-              : []),
-            confirm,
-          ],
-          async (v) => {
-            await this.write(
-              "/partnerships/" + row.id + "/actions",
-              {
-                action,
-                investorId,
-                confirm: true,
-                note: v.note,
-                amount: v.amount ? toPoisha(v.amount) : undefined,
-              },
-              row.version,
-            );
-            await this.partnerships();
-          },
-        ),
-      );
-    const toPoisha = (value: string) => {
-      if (!/^\d{1,14}(\.\d{1,2})?$/.test(value)) throw new CareFailure(400);
-      const [whole, fraction = ""] = value.split(".");
-      return BigInt(whole + fraction.padEnd(2, "0")).toString();
-    };
-    this.returnTo = () => this.partnerships();
-    this.emit({
-      section: null,
-      title: ["স্থানীয় অংশীদারি", me?.district ?? "Set area", me?.status]
-        .filter(Boolean)
-        .join(" · "),
-      image: null,
-      uploadAnimalId: null,
-      form: null,
-      actions: [
-        this.action("ফিরুন · Back", () => this.home()),
-        this.action("এলাকা · Area", () => this.chooseArea()),
-        ...(me && !me.status
-          ? [
-              this.action("বিনিয়োগকারী আবেদন · Apply as investor", async () =>
-                this.form("Investor application", [confirm], async () => {
-                  await this.write("/investors");
-                  await this.partnerships();
-                }),
-              ),
-            ]
-          : []),
-        ...(me
-          ? [
-              this.action("প্রস্তাব দিন · New proposal", async () => {
-                const [farms, animals] = await Promise.all([
-                  this.all<CareFarm>("/farms"),
-                  this.all<CareAnimal>("/animals"),
-                ]);
-                if (!farms.length)
-                  throw new Error("আগে খামার যোগ করুন · Add a farm first");
-                const herd = animals.filter((a) => a.status === "ACTIVE");
-                this.form(
-                  "প্রস্তাব · Local proposal",
-                  [
-                    select(
-                      "farmId",
-                      "খামার · Farm",
-                      farms.map((a) => ({ value: a.id, label: a.name })),
-                    ),
-                    f("title", "প্রকল্প · Project"),
-                    ...herd.map((a) =>
-                      f(
-                        "animal" + a.id,
-                        a.name + " · " + a.tag,
-                        "false",
-                        "check",
-                        true,
-                      ),
-                    ),
-                    select("photoId", "শেয়ার করা ছবি · Shared photo", [
-                      { value: "none", label: "ছাড়া · None" },
-                      ...herd
-                        .filter((a) => a.photoFileId)
-                        .map((a) => ({ value: a.photoFileId!, label: a.name })),
-                    ]),
-                    f("requested", "প্রয়োজন · Requested BDT", "", "number"),
-                    f("contribution", "নিজের অংশ · Farmer BDT", "0", "number"),
-                    f("months", "মাস · Duration in months", "", "number"),
-                    f(
-                      "terms",
-                      "লাভ ও ক্ষতি · Profit and loss terms",
-                      "",
-                      "multiline",
-                    ),
-                    f(
-                      "confirm",
-                      "অনুমোদিত স্থানীয় বিনিয়োগকারীদের সাথে নাম, প্রস্তাব ও নির্বাচিত ছবি শেয়ার করুন · Publish to approved local investors",
-                      "false",
-                      "check",
-                    ),
-                  ],
-                  async (v) => {
-                    await this.write("/partnerships", {
-                      farmId: v.farmId,
-                      title: v.title,
-                      terms: v.terms,
-                      requested: toPoisha(v.requested!),
-                      contribution: toPoisha(v.contribution!),
-                      months: Number(v.months),
-                      consent: true,
-                      photoId: v.photoId === "none" ? undefined : v.photoId,
-                      animalIds: herd
-                        .filter((a) => v["animal" + a.id] === "true")
-                        .map((a) => a.id),
-                    });
-                    await this.partnerships();
-                  },
-                );
-              }),
-            ]
-          : []),
-      ],
-      cards: [
-        {
-          id: "offline",
-          group: "নির্দেশিকা · Pilot notice",
-          title: "পরীক্ষামূলক · Pilot",
-          lines: [
-            "লেনদেন বাইরে হবে। লাভ নিশ্চিত নয়। · Payments are offline. Returns are not guaranteed.",
-          ],
-          actions: [],
-        },
-        ...pending.map((person) => ({
-          id: person.id,
-          group: "অপেক্ষমাণ বিনিয়োগকারী · Pending investors",
-          title: person.name,
-          lines: [person.district],
-          actions: (["approved", "declined"] as const).map((decision) =>
-            this.action(
-              decision === "approved"
-                ? "অনুমোদন · Approve investor"
-                : "প্রত্যাখ্যান · Decline investor",
-              async () =>
-                this.form(person.name + " · " + decision, [confirm], async () => {
-                  await this.write("/investors/" + person.id + "/review", {
-                    decision,
-                  });
-                  await this.partnerships();
-                }),
-            ),
-          ),
-        })),
-        ...items.map((row) => ({
-          id: row.id,
-          group: "প্রকল্পসমূহ · Local partnerships",
-          title: row.title + " · " + row.stage,
-          lines: [
-            row.farmer +
-              " · " +
-              row.district +
-              " · " +
-              row.animals +
-              " পশু · " +
-              row.months +
-              " মাস",
-            "প্রয়োজন " +
-              money(row.requested) +
-              " · খামারি " +
-              money(row.contribution),
-            row.terms,
-            ...(row.investor ? ["বিনিয়োগকারী · " + row.investor] : []),
-            ...(row.updates ?? []).map(
-              (u) =>
-                careTime(u.date) +
-                " · " +
-                u.kind +
-                " " +
-                (u.amount ? money(u.amount) : "") +
-                " " +
-                u.note,
-            ),
-          ],
-          actions: [
-            ...(row.photo
-              ? [
-                  this.action("ছবি · Photo", async () => {
-                    const bytes = await this.request<ArrayBuffer>(
-                      "/partnerships/" + row.id + "/photo",
-                      { binary: true },
-                    );
-                    this.emit({
-                      image:
-                        "data:image/png;base64," +
-                        careBase64(new Uint8Array(bytes)),
-                    });
-                  }),
-                ]
-              : []),
-            ...(row.stage === "open" && row.mine
-              ? [
-                  ...(row.applicants ?? []).map((a) =>
-                    command(
-                      row,
-                      "অংশীদার নির্বাচন · Accept " + a.name,
-                      "accept",
-                      a.id,
-                    ),
-                  ),
-                  command(row, "বাতিল · Cancel", "cancel"),
-                ]
-              : []),
-            ...(row.stage === "open" && !row.mine && !row.interested
-              ? [
-                  command(
-                    row,
-                    "শর্তে সম্মত · Agree to terms and apply",
-                    "interest",
-                  ),
-                ]
-              : []),
-            ...(row.stage === "active"
-              ? [
-                  command(row, "খরচ · Expense", "expense"),
-                  command(row, "খবর · Update", "progress"),
-                  command(row, "মাইলফলক · Milestone", "milestone"),
-                  ...(row.mine
-                    ? [command(row, "ফলাফল · Finish", "outcome")]
-                    : []),
-                ]
-              : []),
-          ],
-        })),
-      ],
-    });
-    this.watchList(() => this.partnerships());
-  }
   private async chooseArea() {
     const list = await this.request<AreaList>("/local-areas");
     const districts = [...new Set(list.items.map((a) => a.district))].sort(
@@ -2493,7 +2204,7 @@ export class CareWorkspace {
               [
                 select(
                   "area",
-                  "উপজেলা · Alert and partnership area",
+                  "উপজেলা · Alert area",
                   list.items
                     .filter((a) => a.district === district)
                     .map((a) => ({ label: a.upazila, value: a.code })),

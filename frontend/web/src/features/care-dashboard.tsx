@@ -623,7 +623,7 @@ export function CareDashboard({
       {view.paused && !view.form && (
         <div
           role="alert"
-          className="flex items-center gap-3 rounded-[14px] border border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm font-semibold text-[#92400E]"
+          className="flex items-center gap-3 rounded-[14px] border border-[#F2DCA8] bg-[#FEF9EE] p-4 text-sm font-semibold text-[#9A5B13]"
         >
           <WebIcon name="alert" className="h-5 w-5 shrink-0" />
           <span>{localizeText(SYNC_PAUSED, locale)}</span>
@@ -751,7 +751,7 @@ export function CareDashboard({
       {/* Sub-View Breadcrumb + Contextual Toolbar (Passport, Vet Directory, Advisory, Schedule, Alerts) */}
       {(isSubView || (isVet && (vetTab === 'schedule' || vetTab === 'alerts'))) &&
         (backActions.length > 0 || nonBackActions.length > 0) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#DDE3E1] bg-white px-4 py-3 shadow-2xs">
             <div className="flex flex-wrap items-center gap-2">
               {backActions.length > 0 && isSubView && (
                 <Button
@@ -769,7 +769,7 @@ export function CareDashboard({
                   {localizeText(backActions[0]!.label, locale)}
                 </Button>
               )}
-              <span className="text-sm font-bold text-[#1F2937]">
+              <span className="text-sm font-bold text-[#17211F]">
                 {localizeText(view.title, locale)}
               </span>
             </div>
@@ -790,11 +790,11 @@ export function CareDashboard({
         ['users', 'content', 'pharmacy', 'audit', 'support'].includes(
           adminActiveSection,
         ) && (
-          <div className="flex flex-col gap-3 rounded-[14px] border border-[#E2E8F0] bg-white p-3.5 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-3 rounded-[14px] border border-[#DDE3E1] bg-white p-3.5 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
             <div className="relative flex-1 min-w-0 max-w-md">
               <WebIcon
                 name="search"
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#61706D]"
               />
               <input
                 type="search"
@@ -812,7 +812,7 @@ export function CareDashboard({
                           ? t(locale, 'অ্যাকশন, অ্যাক্টর বা টার্গেট খুঁজুন…', 'Search by action, actor, or target…')
                           : t(locale, 'রেফারেন্স বা বার্তা দিয়ে খুঁজুন…', 'Search by reference or message…')
                 }
-                className="min-h-11 w-full rounded-[10px] border border-[#CBD5E1] bg-[#F8FAFC] pl-9 pr-3 text-sm text-[#1F2937] focus:border-[#15803D] focus:bg-white"
+                className="min-h-11 w-full rounded-[10px] border border-[#C5CECB] bg-[#F6F7F6] pl-9 pr-3 text-sm text-[#17211F] focus:border-[#1B5E52] focus:bg-white"
               />
             </div>
 
@@ -836,8 +836,8 @@ export function CareDashboard({
                     onClick={() => setAdminFilter(val)}
                     className={`min-h-11 rounded-[10px] border px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
                       adminFilter === val
-                        ? 'border-[#15803D] bg-[#15803D] text-white'
-                        : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EBF4EE]'
+                        ? 'border-[#1B5E52] bg-[#1B5E52] text-white'
+                        : 'border-[#DDE3E1] bg-[#F6F7F6] text-[#465451] hover:bg-[#EDF5F3]'
                     }`}
                   >
                     {label}
@@ -862,8 +862,8 @@ export function CareDashboard({
                     onClick={() => setAdminFilter(val)}
                     className={`min-h-11 rounded-[10px] border px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
                       adminFilter === val
-                        ? 'border-[#15803D] bg-[#15803D] text-white'
-                        : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EBF4EE]'
+                        ? 'border-[#1B5E52] bg-[#1B5E52] text-white'
+                        : 'border-[#DDE3E1] bg-[#F6F7F6] text-[#465451] hover:bg-[#EDF5F3]'
                     }`}
                   >
                     {label}
@@ -891,8 +891,8 @@ export function CareDashboard({
                     onClick={() => setAdminFilter(val)}
                     className={`min-h-11 rounded-[10px] border px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
                       adminFilter === val
-                        ? 'border-[#15803D] bg-[#15803D] text-white'
-                        : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EBF4EE]'
+                        ? 'border-[#1B5E52] bg-[#1B5E52] text-white'
+                        : 'border-[#DDE3E1] bg-[#F6F7F6] text-[#465451] hover:bg-[#EDF5F3]'
                     }`}
                   >
                     {label}
@@ -905,11 +905,11 @@ export function CareDashboard({
 
       {/* Search & Filter Toolbars for Farms & Herd / Visits / Prescriptions */}
       {isFarmer && view.section === 'animals' && view.profile && (
-        <div className="flex flex-col gap-3 rounded-[14px] border border-[#E2E8F0] bg-white p-3.5 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-3 rounded-[14px] border border-[#DDE3E1] bg-white p-3.5 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
           <div className="relative flex-1 min-w-0 max-w-md">
             <WebIcon
               name="search"
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#61706D]"
             />
             <input
               type="search"
@@ -921,7 +921,7 @@ export function CareDashboard({
                 'নাম, ট্যাগ বা জেলা দিয়ে খুঁজুন…',
                 'Search by name, tag, or district…',
               )}
-              className="min-h-11 w-full rounded-[10px] border border-[#CBD5E1] bg-[#F8FAFC] pl-9 pr-3 text-sm text-[#1F2937] focus:border-[#15803D] focus:bg-white"
+              className="min-h-11 w-full rounded-[10px] border border-[#C5CECB] bg-[#F6F7F6] pl-9 pr-3 text-sm text-[#17211F] focus:border-[#1B5E52] focus:bg-white"
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -941,8 +941,8 @@ export function CareDashboard({
                 onClick={() => setSpeciesFilter(val)}
                 className={`min-h-11 rounded-[10px] border px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
                   speciesFilter === val
-                    ? 'border-[#15803D] bg-[#15803D] text-white'
-                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EBF4EE]'
+                    ? 'border-[#1B5E52] bg-[#1B5E52] text-white'
+                    : 'border-[#DDE3E1] bg-[#F6F7F6] text-[#465451] hover:bg-[#EDF5F3]'
                 }`}
               >
                 {label}
@@ -952,7 +952,7 @@ export function CareDashboard({
               aria-label={t(locale, 'অবস্থা অনুযায়ী ফিল্টার', 'Filter by status')}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="min-h-11 rounded-[10px] border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#1F2937]"
+              className="min-h-11 rounded-[10px] border border-[#C5CECB] bg-white px-3 text-xs font-semibold text-[#17211F]"
             >
               <option value="all">{t(locale, 'সব অবস্থা', 'All statuses')}</option>
               <option value="active">{t(locale, 'সক্রিয়', 'Active')}</option>
@@ -966,7 +966,7 @@ export function CareDashboard({
         view.profile &&
         !operations &&
         !inboxOnly && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#E2E8F0] bg-white p-3.5 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#DDE3E1] bg-white p-3.5 shadow-2xs">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -984,8 +984,8 @@ export function CareDashboard({
                   onClick={() => setVisitFilter(val)}
                   className={`min-h-11 rounded-[10px] border px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
                     visitFilter === val
-                      ? 'border-[#15803D] bg-[#15803D] text-white'
-                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EBF4EE]'
+                      ? 'border-[#1B5E52] bg-[#1B5E52] text-white'
+                      : 'border-[#DDE3E1] bg-[#F6F7F6] text-[#465451] hover:bg-[#EDF5F3]'
                   }`}
                 >
                   {label}
@@ -1010,11 +1010,11 @@ export function CareDashboard({
         )}
 
       {view.section === 'prescriptions' && view.profile && !operations && !inboxOnly && (
-        <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-[#E2E8F0] bg-white p-3.5 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-[#DDE3E1] bg-white p-3.5 shadow-2xs">
           <div className="relative flex-1 min-w-0 max-w-md">
             <WebIcon
               name="search"
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#61706D]"
             />
             <input
               type="search"
@@ -1026,7 +1026,7 @@ export function CareDashboard({
                 'পশুর নাম বা ট্যাগ দিয়ে খুঁজুন…',
                 'Search by animal name or tag…',
               )}
-              className="min-h-11 w-full rounded-[10px] border border-[#CBD5E1] bg-[#F8FAFC] pl-9 pr-3 text-sm text-[#1F2937] focus:border-[#15803D] focus:bg-white"
+              className="min-h-11 w-full rounded-[10px] border border-[#C5CECB] bg-[#F6F7F6] pl-9 pr-3 text-sm text-[#17211F] focus:border-[#1B5E52] focus:bg-white"
             />
           </div>
         </div>
@@ -1043,18 +1043,18 @@ export function CareDashboard({
         )}
 
         {operations && view.privateCode && (
-          <section className="space-y-3 rounded-[16px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-5 shadow-2xs">
+          <section className="space-y-3 rounded-[16px] border border-[#CCE0DB] bg-[#EDF5F3]/60 p-5 shadow-2xs">
             <div className="flex items-center gap-2.5">
-              <WebIcon name="shield-check" className="h-5 w-5 text-[#15803D]" />
+              <WebIcon name="shield-check" className="h-5 w-5 text-[#1B5E52]" />
               <h2
-                className="text-lg font-bold text-[#0A401E]"
+                className="text-lg font-bold text-[#0C302A]"
                 ref={secretHeading}
                 tabIndex={-1}
               >
                 {localizeText(view.privateCode.label, locale)}
               </h2>
             </div>
-            <p className="text-sm text-[#475569]">
+            <p className="text-sm text-[#465451]">
               {t(
                 locale,
                 `এই কোডটি একবার দেখানো হয়েছে এবং ২ মিনিট পর লুকানো হবে। মেয়াদ: ${localizeText(view.privateCode.expiresAt, locale)}`,
@@ -1062,14 +1062,14 @@ export function CareDashboard({
               )}
             </p>
             <label
-              className="block text-sm font-semibold text-[#1F2937]"
+              className="block text-sm font-semibold text-[#17211F]"
               htmlFor="operations-one-time-code"
             >
               {t(locale, 'একবার ব্যবহারযোগ্য কোড', 'One-time code')}
             </label>
             <textarea
               id="operations-one-time-code"
-              className="block w-full rounded-[10px] border border-[#CBD5E1] bg-white p-3 font-mono text-sm text-[#0A401E]"
+              className="block w-full rounded-[10px] border border-[#C5CECB] bg-white p-3 font-mono text-sm text-[#0C302A]"
               autoComplete="off"
               spellCheck={false}
               readOnly
@@ -1114,11 +1114,11 @@ export function CareDashboard({
         {(view.busy || view.notice) && (
           <div
             role="status"
-            className="flex items-center gap-2.5 rounded-[14px] border border-[#D8E9DE] bg-white px-4 py-3 text-sm font-medium text-[#1F2937] shadow-2xs"
+            className="flex items-center gap-2.5 rounded-[14px] border border-[#CCE0DB] bg-white px-4 py-3 text-sm font-medium text-[#17211F] shadow-2xs"
           >
             <WebIcon
               name={view.busy ? 'clock' : 'check'}
-              className="h-4 w-4 shrink-0 text-[#15803D]"
+              className="h-4 w-4 shrink-0 text-[#1B5E52]"
             />
             <span className="min-w-0 break-words">
               {view.busy
@@ -1130,16 +1130,16 @@ export function CareDashboard({
 
         {/* Farmer Overview: Compact Herd Summary Card (Links to Tab 2 instead of duplicating full Farms & Animals list!) */}
         {isFarmer && view.section === 'home' && view.overview && (
-          <div className="rounded-[16px] border border-[#D8E9DE] bg-white p-4 sm:p-5 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+          <div className="rounded-[16px] border border-[#CCE0DB] bg-white p-4 sm:p-5 shadow-2xs flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[12px] bg-[#EBF4EE] text-[#15803D]">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[12px] bg-[#EDF5F3] text-[#1B5E52]">
                 <WebIcon name="paw" className="h-6 w-6" />
               </span>
               <div className="min-w-0">
-                <h2 className="text-base font-bold text-[#1F2937]">
+                <h2 className="text-base font-bold text-[#17211F]">
                   {t(locale, 'আমার খামার ও পশু তালিকা', 'My Farms & Herd Registry')}
                 </h2>
-                <p className="text-xs sm:text-sm text-[#64748B]">
+                <p className="text-xs sm:text-sm text-[#61706D]">
                   {t(
                     locale,
                     `মোট ${formatLocaleNumber(overviewFarmCount ?? 0, locale)}টি খামার ও ${formatLocaleNumber(overviewAnimalCount ?? 0, locale)}টি সক্রিয় পশু নিবন্ধিত আছে।`,
@@ -1168,16 +1168,16 @@ export function CareDashboard({
             {(view.uploadOwner ? [false, true] : [true]).map((evidence) => (
               <label
                 key={String(evidence)}
-                className="flex min-h-11 flex-col gap-2 rounded-[16px] border border-dashed border-[#15803D]/40 bg-white p-4 text-sm font-semibold text-[#1F2937] shadow-2xs cursor-pointer hover:bg-[#EBF4EE]/40"
+                className="flex min-h-11 flex-col gap-2 rounded-[16px] border border-dashed border-[#1B5E52]/40 bg-white p-4 text-sm font-semibold text-[#17211F] shadow-2xs cursor-pointer hover:bg-[#EDF5F3]/40"
               >
-                <span className="flex items-center gap-2 text-[#0F602D]">
+                <span className="flex items-center gap-2 text-[#13483F]">
                   <WebIcon name="plus" className="h-4 w-4 shrink-0" />
                   {!evidence
                     ? t(locale, 'পশুর ছবি আপলোড করুন (PNG / JPEG, সর্বোচ্চ ১ এমবি)', 'Upload animal photo (PNG / JPEG, up to 1 MiB)')
                     : t(locale, 'চিকিৎসার প্রমাণ আপলোড করুন (PNG / JPEG, সর্বোচ্চ ১ এমবি)', 'Upload clinical evidence (PNG / JPEG, up to 1 MiB)')}
                 </span>
                 <input
-                  className="block max-w-full text-xs text-[#475569] file:mr-3 file:rounded-lg file:border-0 file:bg-[#EBF4EE] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#0F602D]"
+                  className="block max-w-full text-xs text-[#465451] file:mr-3 file:rounded-lg file:border-0 file:bg-[#EDF5F3] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#13483F]"
                   type="file"
                   accept="image/png,image/jpeg"
                   disabled={view.busy || !!view.paused}
@@ -1299,7 +1299,7 @@ export function CareDashboard({
               alt={t(locale, 'সংযুক্ত পশুর ছবি', 'Authorized private animal image')}
               width={600}
               height={600}
-              className="max-h-[65vh] w-full rounded-[12px] border border-[#E2E8F0] object-contain"
+              className="max-h-[65vh] w-full rounded-[12px] border border-[#DDE3E1] object-contain"
             />
             <div className="flex justify-end">
               <Button
@@ -1342,9 +1342,9 @@ export function CareDashboard({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-40 flex max-w-md items-start gap-3 rounded-[14px] border border-[#15803D]/25 bg-[#0A401E] px-4 py-3 text-sm font-medium text-white shadow-lg"
+          className="fixed bottom-5 right-5 z-40 flex max-w-md items-start gap-3 rounded-[14px] border border-[#1B5E52]/25 bg-[#0C302A] px-4 py-3 text-sm font-medium text-white shadow-lg"
         >
-          <WebIcon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-[#86EFAC]" />
+          <WebIcon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-[#7DD3C0]" />
           <span className="min-w-0 flex-1 break-words">
             {localizeText(view.notice, locale)}
           </span>

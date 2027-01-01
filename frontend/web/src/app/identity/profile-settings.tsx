@@ -85,7 +85,7 @@ export function ProfileSettings({
       {view.paused && (
         <p
           role="alert"
-          className="rounded-[12px] border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-sm font-medium text-[#92400E]"
+          className="rounded-[12px] border border-[#F2DCA8] bg-[#FEF9EE] px-4 py-3 text-sm font-medium text-[#9A5B13]"
         >
           {labels.paused}
         </p>
@@ -93,23 +93,23 @@ export function ProfileSettings({
       {view.notice && (
         <p
           role="status"
-          className="rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/60 px-4 py-3 text-sm font-medium text-[#0F602D]"
+          className="rounded-[12px] border border-[#CCE0DB] bg-[#EDF5F3]/60 px-4 py-3 text-sm font-medium text-[#13483F]"
         >
           {localizeText(view.notice, locale)}
         </p>
       )}
       {view.draft ? (
         <form
-          className="space-y-4 rounded-[16px] border border-[#D8E9DE] bg-[#F8FAFC]/60 p-4 sm:p-5"
+          className="space-y-4 rounded-[16px] border border-[#CCE0DB] bg-[#F6F7F6]/60 p-4 sm:p-5"
           onSubmit={(e) => {
             e.preventDefault();
             void editor.save();
           }}
         >
           <div className="flex items-center gap-2.5">
-            <WebIcon name="user" className="h-5 w-5 text-[#15803D]" />
+            <WebIcon name="user" className="h-5 w-5 text-[#1B5E52]" />
             <h2
-              className="text-lg font-bold text-[#0A401E]"
+              className="text-lg font-bold text-[#0C302A]"
               tabIndex={-1}
               ref={heading}
             >
@@ -118,10 +118,10 @@ export function ProfileSettings({
           </div>
 
           {profile.capabilities.includes('profile:rename') ? (
-            <label className="block space-y-1.5 text-sm font-semibold text-[#1F2937]">
+            <label className="block space-y-1.5 text-sm font-semibold text-[#17211F]">
               <span>{labels.name}</span>
               <input
-                className="block min-h-11 w-full rounded-[10px] border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#1F2937] focus:border-[#15803D]"
+                className="block min-h-11 w-full rounded-[10px] border border-[#C5CECB] bg-white px-3.5 py-2.5 text-sm text-[#17211F] focus:border-[#1B5E52]"
                 required
                 autoComplete="name"
                 disabled={disabled}
@@ -131,15 +131,15 @@ export function ProfileSettings({
               />
             </label>
           ) : (
-            <p className="rounded-[10px] border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#475569]">
+            <p className="rounded-[10px] border border-[#DDE3E1] bg-white px-3.5 py-2.5 text-sm text-[#465451]">
               {labels.managed}
             </p>
           )}
 
-          <label className="block space-y-1.5 text-sm font-semibold text-[#1F2937]">
+          <label className="block space-y-1.5 text-sm font-semibold text-[#17211F]">
             <span>{labels.language}</span>
             <select
-              className="block min-h-11 w-full rounded-[10px] border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#1F2937] focus:border-[#15803D]"
+              className="block min-h-11 w-full rounded-[10px] border border-[#C5CECB] bg-white px-3.5 py-2.5 text-sm text-[#17211F] focus:border-[#1B5E52]"
               value={view.draft.locale}
               disabled={disabled}
               onChange={(e) =>
@@ -154,7 +154,7 @@ export function ProfileSettings({
           {view.conflict && (
             <p
               role="alert"
-              className="rounded-[12px] border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-sm font-medium text-[#BE123C]"
+              className="rounded-[12px] border border-[#F5CCD3] bg-[#FDF2F4] px-4 py-3 text-sm font-medium text-[#B42336]"
             >
               {labels.conflict}
             </p>
@@ -197,10 +197,10 @@ export function ProfileSettings({
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <h2 className="text-base font-bold text-[#1F2937]">
+            <h2 className="text-base font-bold text-[#17211F]">
               {t(locale, 'প্রোফাইল ও ভাষা সেটিংস', 'Profile & Language Settings')}
             </h2>
-            <p className="text-sm text-[#64748B]">
+            <p className="text-sm text-[#61706D]">
               {t(
                 locale,
                 'আপনার প্রদর্শিত নাম এবং ইন্টারফেসের ভাষা (বাংলা বা ইংরেজি) পরিবর্তন করুন।',

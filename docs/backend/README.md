@@ -2,7 +2,7 @@
 
 Start with the [web and mobile workflow review](ui-workflow-review.md) for release blockers and checks by role. The [development plan](implementation-plan.md) and [current results](progress.md) track the work after M10.
 
-For M11–M16 development, read [the livestock pilot guide](livestock-pilot.md). The current manifest contains 24 migrations, including the nine reviewed at M10.
+For feature flags and pilot controls, read [the livestock pilot guide](livestock-pilot.md). The current immutable preflight manifest contains **27 migrations**, including the nine reviewed at M10.
 
 M5 (jobs, reminders & recovery), M6 (financial foundation & lending sandbox), M7 (insurance & claim settlement sandbox), M8 (telemetry/AI/calls/commerce/admin extensions), M9 (system QA & security matrix), and M10 (deployment preparation & controlled pilot readiness) are implemented for review after verified M4. Read [current progress](progress.md), [deployment & pilot M10](deployment-pilot-m10.md), [QA & security M9](qa-security-m9.md), [extensions M8](extensions-m8.md), [insurance M7](insurance-m7.md), [lending M6](lending-m6.md), [ops M5](ops-m5.md), [healthcare](healthcare.md), [identity](identity.md) and [runnable setup](../../backend/README.md). No production deployment/migration, merge, paid activation, real money transfer, or real OTP campaign is included.
 
@@ -19,7 +19,9 @@ The website and Expo app use verified sign-in and PostgreSQL-backed workspaces. 
 - M23 private uploads can use S3-compatible storage after the worker verifies each object. PostgreSQL-backed and migrated uploads share the same authenticated download paths. Follow the [private storage runbook](runbook.md#private-object-storage).
 - M23 physical telemetry uses a versioned HTTPS gateway contract and the signed-in farmer's animal passport. Follow the [physical sensor runbook](runbook.md#physical-livestock-sensors).
 - M23 mobile push can use an approved Expo project with authenticated device registration, receipt tracking and scoped token revocation. Follow the [mobile push runbook](runbook.md#mobile-push-notifications).
-- The deployment preflight verifies the 24-migration manifest and tier settings. Run `npm run preflight:deploy --workspace @palito/backend` with the intended configuration. The [M10 report](deployment-pilot-m10.md) records historical pilot checks.
+- **Voice & Gemini AI:** Authenticated `POST /api/v1/ai/transcribe` powers universal Bangla/English field-aware voice typing across Web (`MediaRecorder`) and Mobile/Expo Go (`expo-audio`) using `@google/genai` (`store: false`, `<= 2 MiB`, never persists or logs audio). `GET /api/v1/tts` provides Bangla/English voice readback, and `/api/v1/ai/chat/*` powers the role-scoped Farm Assistant.
+- **Retired partnerships module:** The earlier local farm/animal investment ("partnerships") endpoints and UI have been removed; its historical migration (`20261222001300_local_partnerships`) remains in the immutable 27-migration manifest.
+- The deployment preflight verifies the 27-migration manifest and tier settings. Run `npm run preflight:deploy --workspace @palito/backend` with the intended configuration. The [M10 report](deployment-pilot-m10.md) records historical pilot checks.
 
 | Document | Purpose |
 |---|---|

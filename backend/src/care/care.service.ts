@@ -20,9 +20,6 @@ import type {
   PushDeviceDto,
   AreaDto,
   WarningDto,
-  ProposalDto,
-  ProjectActionDto,
-  InvestorReviewDto,
   VaccineReportDto,
   VaccineVisitDto,
   AmendmentDto,
@@ -214,16 +211,6 @@ export class CareService {
   ) {
     const [kind, id] = operation.split(":");
     const d = payload as { animalId?: string; farmId?: string };
-    if (kind === "investor.review") {
-      await this.reviewAdmin(tx, p);
-      return;
-    }
-    if (
-      kind === "investor.apply" ||
-      kind === "project.create" ||
-      kind === "project.action"
-    )
-      return;
     if (kind === "push.device" || kind === "push.revoke") return;
     if (kind === "area.set") return;
     if (kind === "warning.publish") {
@@ -732,9 +719,6 @@ export class CareService {
       async (tx) => {
         await this.lock(tx, id);
         const animal = await this.patient(tx, p, id, true);
-        const commitments = await tx.$queryRaw<Array<{ animal_id: string }>>`
-          SELECT animal_id FROM palito.project_animals WHERE animal_id=${id}::uuid AND NOT released`;
-        if (commitments.length) throw new ConflictException();
         if (
           animal.status !== "ACTIVE" ||
           (await tx.appointment.count({
@@ -749,254 +733,6 @@ export class CareService {
         if (!changed.count) throw new ConflictException();
         await this.event(tx, p, id, "ANIMAL_ARCHIVED", { reason });
         return { id, version: version + 1 };
-      },
-    );
-  }
-  private partnerships() {
-    if (
-      !this.config.PARTNERSHIPS_ENABLED ||
-      this.config.DEPLOYMENT_TIER === "production"
-    )
-      throw new ServiceUnavailableException();
-  }
-  private async reviewAdmin(tx: Tx, p: AccountPrincipal) {
-    if (
-      !p.memberships.some((m) => m.role === "ADMIN") ||
-      !(await tx.membership.findFirst({
-        where: {
-          userId: p.userId,
-          role: "ADMIN",
-          status: "ACTIVE",
-          organization: { kind: "PLATFORM", status: "ACTIVE" },
-        },
-      }))
-    )
-      throw new ForbiddenException();
-  }
-  applyInvestor(p: AccountPrincipal, key: string | undefined) {
-    this.partnerships();
-    return this.command(p, key, "investor.apply", {}, async (tx) => {
-      const created = await tx.$executeRaw`INSERT INTO palito.investors(user_id)
-        SELECT user_id FROM palito.local_areas WHERE user_id=${p.userId}::uuid ON CONFLICT DO NOTHING`;
-      if (!created) throw new ConflictException();
-      return { status: "pending" };
-    });
-  }
-  reviewInvestor(
-    p: AccountPrincipal,
-    key: string | undefined,
-    id: string,
-    d: InvestorReviewDto,
-  ) {
-    this.partnerships();
-    return this.command(p, key, "investor.review", { id, d }, async (tx) => {
-      await this.reviewAdmin(tx, p);
-      if (id === p.userId) throw new ForbiddenException();
-      const updated =
-        await tx.$executeRaw`UPDATE palito.investors SET reviewed_by=${p.userId}::uuid,status=${d.decision}
-        WHERE user_id=${id}::uuid AND status='pending'`;
-      if (!updated) throw new ConflictException();
-      await tx.auditEvent.create({
-        data: {
-          actorId: p.userId,
-          actorKind: "USER",
-          action: "INVESTOR_REVIEW",
-          targetKind: "INVESTOR",
-          targetId: id,
-          metadata: { decision: d.decision },
-        },
-      });
-      return { id };
-    });
-  }
-  private projectScope(user: string) {
-    return Prisma.sql`(j.farmer_id=${user}::uuid OR j.investor_id=${user}::uuid OR
-      (j.stage='open' AND EXISTS(SELECT 1 FROM palito.investors i JOIN palito.local_areas l ON l.user_id=i.user_id
-        WHERE i.user_id=${user}::uuid AND i.status='approved' AND l.district=j.district)))`;
-  }
-  async projects(p: AccountPrincipal) {
-    this.partnerships();
-    return this.db.prisma.$transaction(async (tx) => {
-      const user = p.userId;
-      const [me] = await tx.$queryRaw<
-        Array<{ status: string | null; district: string }>
-      >`
-        SELECT i.status,l.district FROM palito.local_areas l LEFT JOIN palito.investors i ON i.user_id=l.user_id
-        WHERE l.user_id=${user}::uuid`;
-      const admin = p.memberships.some((m) => m.role === "ADMIN");
-      if (admin) await this.reviewAdmin(tx, p);
-      const pending = admin
-        ? await tx.$queryRaw`SELECT u.id,u.display_name AS name,l.district FROM palito.investors i
-        JOIN palito.users u ON i.user_id=u.id JOIN palito.local_areas l ON l.user_id=u.id
-        WHERE i.status='pending' AND u.status='ACTIVE' AND u.id<>${user}::uuid ORDER BY u.id LIMIT 100`
-        : [];
-      const items = await tx.$queryRaw`
-        SELECT j.id,j.title,j.stage,j.terms,j.months,j.district,j.requested::text,j.contribution::text,j.version,
-          j.farmer_id=${user}::uuid AS mine,j.photo_id IS NOT NULL AS photo,
-          (SELECT count(*)::int FROM palito.project_animals a WHERE a.project_id=j.id) AS animals,
-          (SELECT display_name FROM palito.users WHERE id=j.farmer_id) AS farmer,
-          (SELECT display_name FROM palito.users WHERE id=j.investor_id) AS investor,
-          EXISTS(SELECT 1 FROM palito.project_interest s WHERE s.project_id=j.id AND s.investor_id=${user}::uuid) AS interested,
-          CASE WHEN j.farmer_id=${user}::uuid AND j.stage='open' THEN
-            (SELECT json_agg(json_build_object('id',u.id,'name',u.display_name)) FROM palito.project_interest s
-              JOIN palito.users u ON s.investor_id=u.id WHERE s.project_id=j.id AND u.status='ACTIVE') END AS applicants,
-          CASE WHEN j.stage IN ('active','finished') THEN
-            (SELECT json_agg(json_build_object('kind',t.kind,'note',t.note,'amount',t.amount::text,'date',t.created_at)
-             ORDER BY t.created_at DESC) FROM palito.project_updates t WHERE t.project_id=j.id) END AS updates
-        FROM palito.projects j WHERE ${this.projectScope(user)}
-        ORDER BY (j.farmer_id=${user}::uuid OR coalesce(j.investor_id=${user}::uuid,false)) DESC,j.created_at DESC LIMIT 100`;
-      return { me: me ?? null, pending, items };
-    });
-  }
-  async projectPhoto(p: AccountPrincipal, id: string) {
-    this.partnerships();
-    const photo = await this.projectPhotoAccess(p, id);
-    const bytes = await this.readPrivateContent(photo);
-    if (photo.objectKey) await this.projectPhotoAccess(p, id);
-    return sharp(bytes)
-      .resize({ width: 720, withoutEnlargement: true })
-      .png()
-      .toBuffer();
-  }
-  private async projectPhotoAccess(p: AccountPrincipal, id: string) {
-    const [photo] = await this.db.prisma.$queryRaw<PrivateFileContent[]>`
-      SELECT f.id,f.bytes,f.sha256,f.object_key AS "objectKey",f.object_store AS "objectStore"
-      FROM palito.projects j JOIN palito.private_files f ON f.id=j.photo_id
-        JOIN palito.animals a ON a.id=f.animal_id AND a.owner_id=j.farmer_id
-      WHERE j.id=${id}::uuid AND ${this.projectScope(p.userId)} AND f.status='READY' AND f.purpose='animal-photo'
-        AND f.owner_at_upload_id=j.farmer_id`;
-    if (!photo) throw new NotFoundException();
-    return photo;
-  }
-  propose(p: AccountPrincipal, key: string | undefined, d: ProposalDto) {
-    this.partnerships();
-    return this.command(p, key, "project.create", d, async (tx) => {
-      const user = p.userId,
-        id = randomUUID();
-      if (
-        !(await tx.farm.findFirst({ where: { id: d.farmId, ownerId: user } }))
-      )
-        throw new NotFoundException();
-      const ids = [...new Set(d.animalIds)].sort();
-      if (ids.length !== d.animalIds.length) throw new BadRequestException();
-      for (const animalId of ids) {
-        await this.lock(tx, animalId);
-        const animal = await this.patient(tx, p, animalId, true);
-        if (
-          animal.status !== "ACTIVE" ||
-          animal.farmId !== d.farmId ||
-          (await tx.collateralReservation.findFirst({
-            where: { animalId, status: { in: ["ACTIVE", "HELD"] } },
-          }))
-        )
-          throw new ConflictException();
-      }
-      if (
-        d.photoId &&
-        !(await tx.privateFile.findFirst({
-          where: {
-            id: d.photoId,
-            ownerAtUploadId: user,
-            status: "READY",
-            purpose: "animal-photo",
-            animal: { farmId: d.farmId, ownerId: user },
-          },
-        }))
-      )
-        throw new NotFoundException();
-      const created = await tx.$executeRaw`INSERT INTO palito.projects
-        (id,farmer_id,district,farm_id,title,requested,contribution,terms,months,photo_id)
-        SELECT ${id}::uuid,user_id,district,${d.farmId}::uuid,${d.title.trim()},${d.requested}::bigint,
-        ${d.contribution}::bigint,${d.terms.trim()},${d.months},${d.photoId ?? null}::uuid FROM palito.local_areas WHERE user_id=${user}::uuid`;
-      if (!created) throw new ConflictException();
-      for (const animalId of ids) {
-        const linked =
-          await tx.$executeRaw`INSERT INTO palito.project_animals(project_id,animal_id)
-          VALUES (${id}::uuid,${animalId}::uuid) ON CONFLICT DO NOTHING`;
-        if (!linked) throw new ConflictException();
-      }
-      return { id, version: 1 };
-    });
-  }
-  projectAction(
-    p: AccountPrincipal,
-    key: string | undefined,
-    id: string,
-    version: number,
-    d: ProjectActionDto,
-  ) {
-    this.partnerships();
-    return this.command(
-      p,
-      key,
-      "project.action",
-      { id, version, d },
-      async (tx) => {
-        const user = p.userId;
-        const [row] = await tx.$queryRaw<
-          Array<{
-            version: number;
-            stage: string;
-            owner: string;
-            partner: string | null;
-            district: string;
-          }>
-        >`
-        SELECT j.version,j.stage,j.farmer_id AS owner,j.investor_id AS partner,j.district FROM palito.projects j
-        WHERE j.id=${id}::uuid AND ${this.projectScope(user)} FOR UPDATE`;
-        if (!row) throw new NotFoundException();
-        if (row.version !== version) throw new ConflictException();
-        const owner = row.owner === user;
-        const action = d.action;
-        if (action === "interest") {
-          if (owner || row.stage !== "open") throw new ForbiddenException();
-          const created =
-            await tx.$executeRaw`INSERT INTO palito.project_interest(project_id,investor_id)
-          VALUES (${id}::uuid,${user}::uuid) ON CONFLICT DO NOTHING`;
-          if (!created) throw new ConflictException();
-        } else if (action === "accept" || action === "cancel") {
-          if (!owner || row.stage !== "open") throw new ForbiddenException();
-          if (action === "accept") {
-            if (!d.investorId) throw new BadRequestException();
-            const matched =
-              await tx.$executeRaw`UPDATE palito.projects SET stage='active',investor_id=${d.investorId}::uuid,version=version+1
-            WHERE id=${id}::uuid AND EXISTS(SELECT 1 FROM palito.project_interest s
-              JOIN palito.investors i ON i.user_id=s.investor_id JOIN palito.users u ON u.id=i.user_id
-              JOIN palito.local_areas l ON l.user_id=i.user_id
-              WHERE s.project_id=${id}::uuid AND s.investor_id=${d.investorId}::uuid AND l.district=${row.district}
-                AND i.status='approved' AND u.status='ACTIVE')`;
-            if (!matched) throw new ConflictException();
-          } else
-            await tx.$executeRaw`UPDATE palito.projects SET stage='cancelled',version=version+1 WHERE id=${id}::uuid`;
-        } else {
-          if (
-            row.stage !== "active" ||
-            (!owner && row.partner !== user) ||
-            (action === "outcome" && !owner)
-          )
-            throw new ForbiddenException();
-          if (
-            !d.note?.trim() ||
-            (action === "expense" && (!d.amount || BigInt(d.amount) === 0n))
-          )
-            throw new BadRequestException();
-          await tx.$executeRaw`INSERT INTO palito.project_updates(project_id,actor_id,kind,note,amount)
-          VALUES (${id}::uuid,${user}::uuid,${action},${d.note.trim()},${d.amount ?? null}::bigint)`;
-          await tx.$executeRaw`UPDATE palito.projects SET version=version+1,stage=${action === "outcome" ? "finished" : "active"} WHERE id=${id}::uuid`;
-        }
-        if (action === "outcome" || action === "cancel")
-          await tx.$executeRaw`UPDATE palito.project_animals SET released=true WHERE project_id=${id}::uuid`;
-        await tx.auditEvent.create({
-          data: {
-            actorId: user,
-            actorKind: "USER",
-            action: "PROJECT_ACTION",
-            targetKind: "PROJECT",
-            targetId: id,
-            metadata: { action, version },
-          },
-        });
-        return { id };
       },
     );
   }
@@ -1052,7 +788,7 @@ export class CareService {
     });
   }
   async areas(p: AccountPrincipal) {
-    if (!this.config.AREA_ALERTS_ENABLED && !this.config.PARTNERSHIPS_ENABLED)
+    if (!this.config.AREA_ALERTS_ENABLED)
       throw new ServiceUnavailableException();
     const [current] = await this.db.prisma.$queryRaw<
       Array<{ area: string; version: number }>
@@ -1061,7 +797,7 @@ export class CareService {
     return { items: areas, current: current ?? null };
   }
   setArea(p: AccountPrincipal, key: string | undefined, d: AreaDto) {
-    if (!this.config.AREA_ALERTS_ENABLED && !this.config.PARTNERSHIPS_ENABLED)
+    if (!this.config.AREA_ALERTS_ENABLED)
       throw new ServiceUnavailableException();
     const area = areas.find((a) => a.code === d.area);
     if (!area) throw new BadRequestException();

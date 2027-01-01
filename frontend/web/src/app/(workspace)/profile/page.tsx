@@ -80,7 +80,7 @@ export default function ProfilePage() {
 
   if (!session.checked) {
     return (
-      <div className="rounded-[16px] border border-[#E2E8F0] bg-white p-6 text-sm text-[#64748B]">
+      <div className="rounded-[16px] border border-[#DDE3E1] bg-white p-6 text-sm text-[#61706D]">
         {t(locale, 'প্রোফাইল লোড হচ্ছে…', 'Loading profile…')}
       </div>
     );
@@ -88,11 +88,11 @@ export default function ProfilePage() {
 
   if (!profile) {
     return (
-      <div className="rounded-[18px] border border-[#E2E8F0] bg-white p-8 text-center space-y-4">
-        <h1 className="text-xl font-bold text-[#0A401E]">
+      <div className="rounded-[18px] border border-[#DDE3E1] bg-white p-8 text-center space-y-4">
+        <h1 className="text-xl font-bold text-[#0C302A]">
           {t(locale, 'প্রোফাইল দেখতে সাইন ইন করুন', 'Sign in to view your profile')}
         </h1>
-        <p className="text-sm text-[#64748B]">
+        <p className="text-sm text-[#61706D]">
           {t(
             locale,
             'আপনার খামারি বা প্রাতিষ্ঠানিক অ্যাকাউন্ট দিয়ে প্রবেশ করুন।',
@@ -102,7 +102,7 @@ export default function ProfilePage() {
         <div className="flex justify-center gap-3">
           <Link
             href="/identity"
-            className="inline-flex min-h-11 items-center gap-2 rounded-[10px] bg-[#15803D] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0F602D]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-[10px] bg-[#1B5E52] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#13483F]"
           >
             {t(locale, 'সাইন ইন করুন', 'Sign in')}
           </Link>
@@ -114,7 +114,7 @@ export default function ProfilePage() {
   return (
     <div className="space-y-5">
       {/* Unified Profile Hero Banner inside Dashboard */}
-      <div className="rounded-[18px] border border-[#D8E9DE] bg-[#EBF4EE]/75 p-5 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-[18px] border border-[#CCE0DB] bg-[#EDF5F3]/75 p-5 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
           {avatarSrc ? (
             <Image
@@ -123,24 +123,24 @@ export default function ProfilePage() {
               alt=""
               width={56}
               height={56}
-              className="h-14 w-14 shrink-0 rounded-full object-cover border-2 border-[#15803D]/30"
+              className="h-14 w-14 shrink-0 rounded-full object-cover border-2 border-[#1B5E52]/30"
             />
           ) : (
             <div
               aria-hidden="true"
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-xl font-bold text-white"
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#1B5E52] text-xl font-bold text-white"
             >
               {initial}
             </div>
           )}
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-bold text-[#0A401E] truncate">
+              <h1 className="text-xl sm:text-2xl font-bold text-[#0C302A] truncate">
                 {profile.displayName}
               </h1>
               <Badge tone="brand">{roleLabel}</Badge>
             </div>
-            <p className="text-xs sm:text-sm text-[#0F602D]">{roleSubtitle}</p>
+            <p className="text-xs sm:text-sm text-[#13483F]">{roleSubtitle}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -156,7 +156,7 @@ export default function ProfilePage() {
           <Button
             variant="outline"
             icon="close"
-            className="min-h-11 bg-white text-[#BE123C] border-[#FECDD3] hover:bg-[#FFF1F2]"
+            className="min-h-11 bg-white text-[#B42336] border-[#F5CCD3] hover:bg-[#FDF2F4]"
             disabled={session.shellBusy}
             onClick={() => void session.signOut()}
           >
@@ -239,7 +239,7 @@ export default function ProfilePage() {
 
       {tab === 'details' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-7 rounded-[16px] border border-[#E2E8F0] bg-white p-5 sm:p-6 shadow-2xs">
+          <div className="lg:col-span-7 rounded-[16px] border border-[#DDE3E1] bg-white p-5 sm:p-6 shadow-2xs">
             <ProfileSettings
               key={profile.userId}
               profile={profile}
@@ -249,36 +249,36 @@ export default function ProfilePage() {
           </div>
 
           <div className="lg:col-span-5 space-y-4">
-            <section className="rounded-[16px] border border-[#E2E8F0] bg-white p-5 shadow-2xs space-y-3">
-              <h2 className="text-base font-bold text-[#1F2937]">
+            <section className="rounded-[16px] border border-[#DDE3E1] bg-white p-5 shadow-2xs space-y-3">
+              <h2 className="text-base font-bold text-[#17211F]">
                 {t(locale, 'অ্যাকাউন্ট তথ্য', 'Account Information')}
               </h2>
               <dl className="space-y-2.5 text-sm">
-                <div className="flex items-center justify-between gap-2 border-b border-[#F1F5F9] pb-2">
-                  <dt className="text-[#64748B]">{t(locale, 'নাম', 'Name')}</dt>
-                  <dd className="font-semibold text-[#1F2937] text-right">
+                <div className="flex items-center justify-between gap-2 border-b border-[#EFF2F1] pb-2">
+                  <dt className="text-[#61706D]">{t(locale, 'নাম', 'Name')}</dt>
+                  <dd className="font-semibold text-[#17211F] text-right">
                     {profile.displayName}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-2 border-b border-[#F1F5F9] pb-2">
-                  <dt className="text-[#64748B]">{t(locale, 'ভূমিকা', 'Role')}</dt>
-                  <dd className="font-semibold text-[#0F602D] text-right">
+                <div className="flex items-center justify-between gap-2 border-b border-[#EFF2F1] pb-2">
+                  <dt className="text-[#61706D]">{t(locale, 'ভূমিকা', 'Role')}</dt>
+                  <dd className="font-semibold text-[#13483F] text-right">
                     {roleLabel}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-2 border-b border-[#F1F5F9] pb-2">
-                  <dt className="text-[#64748B]">
+                <div className="flex items-center justify-between gap-2 border-b border-[#EFF2F1] pb-2">
+                  <dt className="text-[#61706D]">
                     {t(locale, 'ব্যবহারকারী আইডি', 'Account ID')}
                   </dt>
-                  <dd className="font-mono text-xs text-[#475569]">
+                  <dd className="font-mono text-xs text-[#465451]">
                     #{profile.userId.slice(-8)}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-[#64748B]">
+                  <dt className="text-[#61706D]">
                     {t(locale, 'চালু কর্মক্ষেত্র', 'Enabled Workspaces')}
                   </dt>
-                  <dd className="font-semibold text-[#1F2937]">
+                  <dd className="font-semibold text-[#17211F]">
                     {formatLocaleNumber(links.length, locale)}
                   </dd>
                 </div>
@@ -288,7 +288,7 @@ export default function ProfilePage() {
                   <Link
                     key={link.area}
                     href={link.href}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#D8E9DE] bg-[#EBF4EE]/60 px-3 py-1.5 text-xs font-semibold text-[#0F602D] hover:bg-[#D8E9DE]"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#CCE0DB] bg-[#EDF5F3]/60 px-3 py-1.5 text-xs font-semibold text-[#13483F] hover:bg-[#CCE0DB]"
                   >
                     <span>{link.label}</span>
                     <WebIcon name="chevron-right" className="h-3.5 w-3.5" />
@@ -299,7 +299,7 @@ export default function ProfilePage() {
           </div>
         </div>
       ) : (
-        <div className="max-w-2xl rounded-[16px] border border-[#E2E8F0] bg-white p-5 sm:p-6 shadow-2xs">
+        <div className="max-w-2xl rounded-[16px] border border-[#DDE3E1] bg-white p-5 sm:p-6 shadow-2xs">
           <AccountSecurityPanel
             locale={locale}
             signedIn

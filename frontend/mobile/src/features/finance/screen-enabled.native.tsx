@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: radii.lg,
     borderWidth: 1,
-    borderColor: "#D8E9DE",
+    borderColor: "#CCE0DB",
     backgroundColor: colors.brandPale,
     gap: 8,
   },
@@ -275,7 +275,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: "#FDE68A",
+    borderColor: "#F2DCA8",
     backgroundColor: colors.warningPale,
     gap: 8,
   },
@@ -1243,7 +1243,7 @@ export default function FinanceScreen() {
             onPress={() => setDismissedNotice(view.notice)}
             style={{ paddingHorizontal: 8, paddingVertical: 4 }}
           >
-            <Text style={{ color: "#D8E9DE", fontWeight: "700", fontSize: 14 }}>
+            <Text style={{ color: "#CCE0DB", fontWeight: "700", fontSize: 14 }}>
               ✕
             </Text>
           </Pressable>

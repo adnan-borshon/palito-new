@@ -721,7 +721,7 @@ export default function FinancePage() {
       {view.paused && !view.form && (
         <div
           role="alert"
-          className="flex items-center gap-3 rounded-[14px] border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-sm font-semibold text-[#92400E]"
+          className="flex items-center gap-3 rounded-[14px] border border-[#F2DCA8] bg-[#FEF9EE] p-3.5 text-sm font-semibold text-[#9A5B13]"
         >
           <WebIcon name="alert" className="h-5 w-5 shrink-0" />
           <span>{localizeText(SYNC_PAUSED, locale)}</span>
@@ -850,7 +850,7 @@ export default function FinancePage() {
 
       {/* Breadcrumb Bar when inside a Detail Sub-View (Installments, Settlements, Collateral & Risk) */}
       {isDetailSubView && view.profile && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-2.5 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#DDE3E1] bg-white px-4 py-2.5 shadow-2xs">
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
@@ -868,7 +868,7 @@ export default function FinancePage() {
             >
               {t(locale, 'তালিকায় ফিরে যান', 'Back to list')}
             </Button>
-            <span className="text-sm font-bold text-[#1F2937]">
+            <span className="text-sm font-bold text-[#17211F]">
               {localizeText(view.title, locale)}
             </span>
           </div>
@@ -879,11 +879,11 @@ export default function FinancePage() {
       {(view.busy || (!!view.notice && !suppressRedundantNotice)) && (
         <div
           role="status"
-          className="flex items-center gap-2.5 rounded-[12px] border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm font-medium text-[#1F2937] shadow-2xs"
+          className="flex items-center gap-2.5 rounded-[12px] border border-[#DDE3E1] bg-white px-3.5 py-2.5 text-sm font-medium text-[#17211F] shadow-2xs"
         >
           <WebIcon
             name={view.busy ? 'clock' : 'landmark'}
-            className="h-4 w-4 shrink-0 text-[#15803D]"
+            className="h-4 w-4 shrink-0 text-[#1B5E52]"
           />
           <span className="min-w-0 break-words">
             {view.busy
@@ -905,37 +905,37 @@ export default function FinancePage() {
           {/* Compact Wallet Account Strip (replaces oversized full-width card) */}
           <section
             aria-label={t(locale, 'পালিতো ওয়ালেট তথ্য', 'Palito Wallet summary')}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#D8E9DE] bg-gradient-to-r from-[#F0FDF4] via-white to-white px-4 py-3 shadow-2xs"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#CCE0DB] bg-gradient-to-r from-[#F0FDF4] via-white to-white px-4 py-3 shadow-2xs"
           >
             <div className="flex min-w-0 items-center gap-3">
               <span
                 aria-hidden="true"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#D8E9DE] bg-[#EBF4EE] text-[#15803D]"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#CCE0DB] bg-[#EDF5F3] text-[#1B5E52]"
               >
                 <WebIcon name="wallet" className="h-5 w-5" />
               </span>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-sm sm:text-base font-bold text-[#0A401E]">
+                  <h2 className="text-sm sm:text-base font-bold text-[#0C302A]">
                     {t(locale, 'পালিতো ওয়ালেট', 'Palito Wallet')}
                   </h2>
                   <Badge tone="brand">
                     {t(locale, 'সমন্বিত লেজার অ্যাকাউন্ট', 'Integrated Ledger')}
                   </Badge>
                 </div>
-                <p className="mt-0.5 text-xs text-[#475569] tabular-nums">
+                <p className="mt-0.5 text-xs text-[#465451] tabular-nums">
                   {t(locale, 'অ্যাকাউন্ট:', 'Account:')}{' '}
-                  <span className="font-semibold text-[#1F2937]">
+                  <span className="font-semibold text-[#17211F]">
                     {walletAccountCode}
                   </span>
                   {' · '}
                   {t(locale, 'লেনদেন:', 'Entries:')}{' '}
-                  <span className="font-semibold text-[#1F2937]">
+                  <span className="font-semibold text-[#17211F]">
                     {formatLocaleNumber(ledgerRows.length, locale)}
                   </span>
                   {' · '}
                   {t(locale, 'অপেক্ষমাণ পেমেন্ট:', 'Pending:')}{' '}
-                  <span className="font-semibold text-[#1F2937]">
+                  <span className="font-semibold text-[#17211F]">
                     {formatLocaleNumber(pendingIntentCards.length, locale)}
                   </span>
                 </p>
@@ -944,10 +944,10 @@ export default function FinancePage() {
 
             <div className="flex items-center gap-3">
               <div className="text-right">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#61706D]">
                   {t(locale, 'বর্তমান ব্যালেন্স', 'Available Balance')}
                 </p>
-                <p className="text-lg sm:text-xl font-extrabold text-[#0A401E] tabular-nums">
+                <p className="text-lg sm:text-xl font-extrabold text-[#0C302A] tabular-nums">
                   {displayedWallet}
                 </p>
               </div>
@@ -975,7 +975,7 @@ export default function FinancePage() {
               className="space-y-2"
             >
               <div className="flex items-center justify-between">
-                <h2 className="text-xs sm:text-sm font-bold text-[#92400E]">
+                <h2 className="text-xs sm:text-sm font-bold text-[#9A5B13]">
                   {t(locale, 'অপেক্ষমাণ পেমেন্ট', 'Pending Payments')}
                 </h2>
                 <Badge tone="warning" className="tabular-nums">
@@ -993,13 +993,13 @@ export default function FinancePage() {
                   return (
                     <div
                       key={intent.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#FDE68A] bg-[#FFFBEB]/80 px-3.5 py-2.5"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#F2DCA8] bg-[#FEF9EE]/80 px-3.5 py-2.5"
                     >
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#92400E]">
+                        <p className="text-sm font-bold text-[#9A5B13]">
                           {localizeText(intent.title, locale)}
                         </p>
-                        <p className="text-xs text-[#78350F] tabular-nums">
+                        <p className="text-xs text-[#7A460E] tabular-nums">
                           {intent.lines
                             .map((l) => localizeText(l, locale))
                             .join(' · ')}
@@ -1038,17 +1038,17 @@ export default function FinancePage() {
           {/* Ledger Search & Filter Toolbar + Responsive Semantic Table */}
           <section
             aria-label={t(locale, 'লেনদেন লেজার', 'Transaction ledger')}
-            className="rounded-[14px] border border-[#E2E8F0] bg-white shadow-2xs overflow-hidden"
+            className="rounded-[14px] border border-[#DDE3E1] bg-white shadow-2xs overflow-hidden"
           >
             {/* Toolbar: Search + Direction Filter Pills */}
-            <div className="flex flex-col gap-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC]/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-2.5 border-b border-[#DDE3E1] bg-[#F6F7F6]/70 p-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="relative flex-1 min-w-0 max-w-md">
                 <label htmlFor="finance-ledger-search" className="sr-only">
                   {t(locale, 'লেনদেন খুঁজুন', 'Search ledger transactions')}
                 </label>
                 <WebIcon
                   name="search"
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#61706D]"
                 />
                 <input
                   id="finance-ledger-search"
@@ -1060,14 +1060,14 @@ export default function FinancePage() {
                     'বিবরণ, তারিখ বা পরিমাণ দিয়ে লেনদেন খুঁজুন…',
                     'Search by description, date, or amount…',
                   )}
-                  className="min-h-10 w-full rounded-[10px] border border-[#CBD5E1] bg-white pl-9 pr-8 text-sm text-[#1F2937] focus:border-[#15803D]"
+                  className="min-h-10 w-full rounded-[10px] border border-[#C5CECB] bg-white pl-9 pr-8 text-sm text-[#17211F] focus:border-[#1B5E52]"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     aria-label={t(locale, 'সার্চ মুছুন', 'Clear search')}
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#1F2937] cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#61706D] hover:bg-[#EFF2F1] hover:text-[#17211F] cursor-pointer"
                   >
                     <WebIcon name="close" className="h-3.5 w-3.5" />
                   </button>
@@ -1089,14 +1089,14 @@ export default function FinancePage() {
                     onClick={() => setLedgerDirection(val)}
                     className={`min-h-10 rounded-[8px] border px-3 py-1 text-xs font-semibold cursor-pointer transition-colors ${
                       ledgerDirection === val
-                        ? 'border-[#15803D] bg-[#15803D] text-white'
-                        : 'border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#EBF4EE]'
+                        ? 'border-[#1B5E52] bg-[#1B5E52] text-white'
+                        : 'border-[#DDE3E1] bg-white text-[#465451] hover:bg-[#EDF5F3]'
                     }`}
                   >
                     {label}
                   </button>
                 ))}
-                <span className="ml-1 text-xs font-semibold text-[#64748B] tabular-nums">
+                <span className="ml-1 text-xs font-semibold text-[#61706D] tabular-nums">
                   {formatLocaleNumber(filteredLedgerRows.length, locale)}/
                   {formatLocaleNumber(ledgerRows.length, locale)}
                 </span>
@@ -1106,7 +1106,7 @@ export default function FinancePage() {
             {/* Empty Ledger or Empty Search State */}
             {filteredLedgerRows.length === 0 ? (
               <div className="p-6 text-center space-y-2">
-                <p className="text-sm font-semibold text-[#1F2937]">
+                <p className="text-sm font-semibold text-[#17211F]">
                   {hasActiveFilter
                     ? t(
                         locale,
@@ -1147,7 +1147,7 @@ export default function FinancePage() {
                         'Palito Wallet transaction ledger',
                       )}
                     </caption>
-                    <thead className="sticky top-0 z-10 bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs font-bold text-[#475569]">
+                    <thead className="sticky top-0 z-10 bg-[#F6F7F6] border-b border-[#DDE3E1] text-xs font-bold text-[#465451]">
                       <tr>
                         <th scope="col" className="px-4 py-2.5 whitespace-nowrap">
                           {t(locale, 'তারিখ ও সময়', 'Date & Time')}
@@ -1174,7 +1174,7 @@ export default function FinancePage() {
                         )}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#F1F5F9]">
+                    <tbody className="divide-y divide-[#EFF2F1]">
                       {filteredLedgerRows.map((row) => {
                         const isCredit = row.direction === 'CREDIT';
                         const formattedAmount = formatBdtWithCommas(
@@ -1195,9 +1195,9 @@ export default function FinancePage() {
                         return (
                           <tr
                             key={row.card.id}
-                            className="hover:bg-[#F8FAFC]/90 transition-colors"
+                            className="hover:bg-[#F6F7F6]/90 transition-colors"
                           >
-                            <td className="px-4 py-2.5 text-xs text-[#475569] whitespace-nowrap tabular-nums">
+                            <td className="px-4 py-2.5 text-xs text-[#465451] whitespace-nowrap tabular-nums">
                               {localizedTime}
                             </td>
                             <td className="px-4 py-2.5 whitespace-nowrap">
@@ -1207,12 +1207,12 @@ export default function FinancePage() {
                                   : t(locale, 'ব্যয়', 'Debit')}
                               </Badge>
                             </td>
-                            <td className="px-4 py-2.5 font-medium text-[#1F2937]">
+                            <td className="px-4 py-2.5 font-medium text-[#17211F]">
                               {localizedDesc}
                             </td>
                             <td
                               className={`px-4 py-2.5 text-right font-bold whitespace-nowrap tabular-nums ${
-                                isCredit ? 'text-[#15803D]' : 'text-[#BE123C]'
+                                isCredit ? 'text-[#1B5E52]' : 'text-[#B42336]'
                               }`}
                             >
                               {isCredit ? '+' : '-'}
@@ -1242,7 +1242,7 @@ export default function FinancePage() {
                 </div>
 
                 {/* Mobile Compact Stacked Ledger Rows (< 640px) */}
-                <ul className="divide-y divide-[#F1F5F9] sm:hidden">
+                <ul className="divide-y divide-[#EFF2F1] sm:hidden">
                   {filteredLedgerRows.map((row) => {
                     const isCredit = row.direction === 'CREDIT';
                     const formattedAmount = formatBdtWithCommas(
@@ -1264,18 +1264,18 @@ export default function FinancePage() {
                                 ? t(locale, 'জমা', 'Credit')
                                 : t(locale, 'ব্যয়', 'Debit')}
                             </Badge>
-                            <span className="text-[11px] text-[#64748B] tabular-nums">
+                            <span className="text-[11px] text-[#61706D] tabular-nums">
                               {localizeText(row.timestamp, locale)}
                             </span>
                           </div>
-                          <p className="text-xs font-medium text-[#1F2937] break-words">
+                          <p className="text-xs font-medium text-[#17211F] break-words">
                             {localizeText(row.description, locale)}
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <span
                             className={`text-sm font-bold tabular-nums ${
-                              isCredit ? 'text-[#15803D]' : 'text-[#BE123C]'
+                              isCredit ? 'text-[#1B5E52]' : 'text-[#B42336]'
                             }`}
                           >
                             {isCredit ? '+' : '-'}
@@ -1307,14 +1307,14 @@ export default function FinancePage() {
       {showFarmerLoansView && (
         <div role="tabpanel" aria-labelledby="tab-loans" className="space-y-3.5">
           {/* Loan Search & Status Filter Toolbar */}
-          <div className="flex flex-col gap-2.5 rounded-[14px] border border-[#E2E8F0] bg-white p-3 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-2.5 rounded-[14px] border border-[#DDE3E1] bg-white p-3 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
             <div className="relative flex-1 min-w-0 max-w-md">
               <label htmlFor="finance-loans-search" className="sr-only">
                 {t(locale, 'কৃষি ঋণ খুঁজুন', 'Search loans')}
               </label>
               <WebIcon
                 name="search"
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#61706D]"
               />
               <input
                 id="finance-loans-search"
@@ -1326,14 +1326,14 @@ export default function FinancePage() {
                   'পশু, ব্যাংক, উদ্দেশ্য বা ঋণ নম্বর খুঁজুন…',
                   'Search by animal, bank, purpose, or ID…',
                 )}
-                className="min-h-10 w-full rounded-[10px] border border-[#CBD5E1] bg-[#F8FAFC] pl-9 pr-8 text-sm text-[#1F2937] focus:border-[#15803D] focus:bg-white"
+                className="min-h-10 w-full rounded-[10px] border border-[#C5CECB] bg-[#F6F7F6] pl-9 pr-8 text-sm text-[#17211F] focus:border-[#1B5E52] focus:bg-white"
               />
               {searchQuery && (
                 <button
                   type="button"
                   aria-label={t(locale, 'সার্চ মুছুন', 'Clear search')}
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#1F2937] cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#61706D] hover:bg-[#EFF2F1] hover:text-[#17211F] cursor-pointer"
                 >
                   <WebIcon name="close" className="h-3.5 w-3.5" />
                 </button>
@@ -1357,8 +1357,8 @@ export default function FinancePage() {
                   onClick={() => setFarmerLoanFilter(val)}
                   className={`min-h-10 rounded-[8px] border px-3 py-1 text-xs font-semibold cursor-pointer transition-colors ${
                     farmerLoanFilter === val
-                      ? 'border-[#15803D] bg-[#15803D] text-white'
-                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EBF4EE]'
+                      ? 'border-[#1B5E52] bg-[#1B5E52] text-white'
+                      : 'border-[#DDE3E1] bg-[#F6F7F6] text-[#465451] hover:bg-[#EDF5F3]'
                   }`}
                 >
                   {label}
@@ -1435,14 +1435,14 @@ export default function FinancePage() {
         <div className="space-y-3.5">
           {/* Unified Search + Contextual Sub-Filter Toolbar */}
           {!isDetailSubView && !(isAdmin && adminTab === 'reconcile') && (
-            <div className="flex flex-col gap-2.5 rounded-[14px] border border-[#E2E8F0] bg-white p-3 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-2.5 rounded-[14px] border border-[#DDE3E1] bg-white p-3 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
               <div className="relative flex-1 min-w-0 max-w-md">
                 <label htmlFor="finance-records-search" className="sr-only">
                   {t(locale, 'আর্থিক রেকর্ড খুঁজুন', 'Search financial records')}
                 </label>
                 <WebIcon
                   name="search"
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#61706D]"
                 />
                 <input
                   id="finance-records-search"
@@ -1454,14 +1454,14 @@ export default function FinancePage() {
                     'পশু, ট্যাগ, প্রতিষ্ঠান বা অবস্থা দিয়ে খুঁজুন…',
                     'Search by animal, tag, institution, or status…',
                   )}
-                  className="min-h-10 w-full rounded-[10px] border border-[#CBD5E1] bg-[#F8FAFC] pl-9 pr-8 text-sm text-[#1F2937] focus:border-[#15803D] focus:bg-white"
+                  className="min-h-10 w-full rounded-[10px] border border-[#C5CECB] bg-[#F6F7F6] pl-9 pr-8 text-sm text-[#17211F] focus:border-[#1B5E52] focus:bg-white"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     aria-label={t(locale, 'সার্চ মুছুন', 'Clear search')}
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#1F2937] cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#61706D] hover:bg-[#EFF2F1] hover:text-[#17211F] cursor-pointer"
                   >
                     <WebIcon name="close" className="h-3.5 w-3.5" />
                   </button>
@@ -1489,8 +1489,8 @@ export default function FinancePage() {
                       }}
                       className={`min-h-10 rounded-[8px] border px-3 py-1 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50 ${
                         insuranceSub === val
-                          ? 'border-[#15803D] bg-[#15803D] text-white'
-                          : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EBF4EE]'
+                          ? 'border-[#1B5E52] bg-[#1B5E52] text-white'
+                          : 'border-[#DDE3E1] bg-[#F6F7F6] text-[#465451] hover:bg-[#EDF5F3]'
                       }`}
                     >
                       {label}
@@ -1652,7 +1652,7 @@ export default function FinancePage() {
               src={view.evidence.image}
               width={768}
               height={768}
-              className="h-auto max-h-[65vh] w-full rounded-[12px] border border-[#E2E8F0] object-contain"
+              className="h-auto max-h-[65vh] w-full rounded-[12px] border border-[#DDE3E1] object-contain"
             />
             <div className="flex justify-end">
               <Button
@@ -1690,7 +1690,7 @@ export default function FinancePage() {
       {view.disclosure && (
         <p
           role="note"
-          className="border-t border-[#E2E8F0] pt-3 text-xs text-[#64748B]"
+          className="border-t border-[#DDE3E1] pt-3 text-xs text-[#61706D]"
         >
           {localizeText(view.disclosure, locale)}
         </p>
@@ -1704,11 +1704,11 @@ export default function FinancePage() {
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-5 right-5 z-40 flex max-w-md items-start gap-3 rounded-[14px] border border-[#15803D]/25 bg-[#0A401E] px-4 py-3 text-sm font-medium text-white shadow-lg"
+            className="fixed bottom-5 right-5 z-40 flex max-w-md items-start gap-3 rounded-[14px] border border-[#1B5E52]/25 bg-[#0C302A] px-4 py-3 text-sm font-medium text-white shadow-lg"
           >
             <WebIcon
               name="landmark"
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#86EFAC]"
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#7DD3C0]"
             />
             <span className="min-w-0 flex-1 break-words">
               {localizeText(view.notice, locale)}

@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     backgroundColor: colors.brandPale,
     borderWidth: 1,
-    borderColor: "#D8E9DE",
+    borderColor: "#CCE0DB",
     color: colors.brandDeep,
     fontSize: 14,
   },
@@ -204,7 +204,7 @@ const styles = StyleSheet.create({
   },
   kpiTileDanger: {
     borderColor: colors.danger,
-    backgroundColor: "#FFF1F2",
+    backgroundColor: "#FDF2F4",
   },
   subViewHeader: {
     padding: 12,
@@ -1330,7 +1330,7 @@ export default function CareScreen({
             onPress={() => setDismissedNotice(view.notice)}
             style={{ paddingHorizontal: 8, paddingVertical: 4 }}
           >
-            <Text style={{ color: "#D8E9DE", fontWeight: "700", fontSize: 14 }}>
+            <Text style={{ color: "#CCE0DB", fontWeight: "700", fontSize: 14 }}>
               ✕
             </Text>
           </Pressable>

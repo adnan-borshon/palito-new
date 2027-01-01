@@ -22,7 +22,6 @@ export async function careScenario(
 ) {
   const config = loadConfig({
     ...env,
-    PARTNERSHIPS_ENABLED: "true",
     AREA_ALERTS_ENABLED: "true",
     CALVES_ENABLED: "true",
     VACCINES_ENABLED: "true",
@@ -623,64 +622,6 @@ export async function careScenario(
     assert.ok("calf" in passportAfter && passportAfter.calf?.maturedAt);
     assert.ok(passportAfter.growth?.length === 2);
     assert.equal(passportAfter.animal.id, calf.id);
-    await care.applyInvestor(b, key());
-    await denied(
-      care.reviewInvestor(b, key(), b.userId, { decision: "approved" }),
-      403,
-    );
-    await care.reviewInvestor(admin, key(), b.userId, { decision: "approved" });
-    const proposal = {
-      farmId: farm.id,
-      animalIds: [calf.id],
-      title: "Synthetic project",
-      terms: "Synthetic split",
-      requested: "50000",
-      contribution: "30000",
-      months: 6,
-      consent: true,
-    };
-    const project = await care.propose(a, key(), proposal);
-    await denied(care.propose(a, key(), proposal), 409);
-    assert.ok(JSON.stringify(await care.projects(b)).includes(project.id));
-    assert.ok(
-      !JSON.stringify(await care.projects(outsider)).includes(project.id),
-    );
-    await denied(
-      care.projectAction(a, key(), project.id, 1, {
-        action: "interest",
-        confirm: true,
-      }),
-      403,
-    );
-    await care.projectAction(b, key(), project.id, 1, {
-      action: "interest",
-      confirm: true,
-    });
-    await care.projectAction(a, key(), project.id, 1, {
-      action: "accept",
-      investorId: b.userId,
-      confirm: true,
-    });
-    await denied(
-      care.projectAction(b, key(), project.id, 2, {
-        action: "outcome",
-        note: "done",
-        confirm: true,
-      }),
-      403,
-    );
-    await care.projectAction(a, key(), project.id, 2, {
-      action: "expense",
-      amount: "100",
-      note: "Feed",
-      confirm: true,
-    });
-    await care.projectAction(a, key(), project.id, 3, {
-      action: "outcome",
-      note: "done",
-      confirm: true,
-    });
-    await care.propose(a, key(), proposal);
     // Current ownership must invalidate both old receipts and old file links.
     const recipient = winning === a ? b : a,
       recipientFarm = winning === a ? farmB : farm;

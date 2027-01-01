@@ -9,7 +9,7 @@ test("workspace links follow the verified profile and server feature availabilit
   assert.deepEqual(workspaceLinks(farmer).map(link => link.href), ["/care", "/inbox"]);
   const bank = { ...farmer, memberships: [{ role: "BANK_STAFF" }] };
   assert.deepEqual(workspaceLinks(bank).map(link => link.href), ["/inbox"]);
-  const features = { calves: false, vaccines: false, alerts: false, partnerships: false, voice: false, financeSandbox: true };
+  const features = { calves: false, vaccines: false, alerts: false, voice: false, financeSandbox: true };
   assert.deepEqual(workspaceLinks({ ...bank, features }).map(link => link.href), ["/finance", "/inbox"]);
   assert.deepEqual(workspaceLinks({ ...farmer, memberships: [{ role: "ADMIN" }] }).map(link => link.href), ["/operations", "/inbox"]);
 });

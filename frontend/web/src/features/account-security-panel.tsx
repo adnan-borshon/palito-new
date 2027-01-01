@@ -146,13 +146,13 @@ export function AccountSecurityPanel({
   if (signedIn && isStaff) {
     return (
       <div className="space-y-4">
-        <div className="flex items-start gap-3 rounded-[14px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-4">
-          <WebIcon name="shield-check" className="mt-0.5 h-5 w-5 shrink-0 text-[#15803D]" />
-          <div className="space-y-1 text-sm text-[#1F2937]">
-            <p className="font-bold text-[#0A401E]">
+        <div className="flex items-start gap-3 rounded-[14px] border border-[#CCE0DB] bg-[#EDF5F3]/60 p-4">
+          <WebIcon name="shield-check" className="mt-0.5 h-5 w-5 shrink-0 text-[#1B5E52]" />
+          <div className="space-y-1 text-sm text-[#17211F]">
+            <p className="font-bold text-[#0C302A]">
               {t(locale, 'প্রাতিষ্ঠানিক অ্যাকাউন্ট নিরাপত্তা', 'Organization Account Security')}
             </p>
-            <p className="text-[#475569]">
+            <p className="text-[#465451]">
               {t(
                 locale,
                 'স্টাফ অ্যাকাউন্টের পাসওয়ার্ড, নিরাপত্তা যাচাই এবং অ্যাকাউন্ট পুনরুদ্ধার স্টাফ নিরাপত্তা পোর্টাল থেকে পরিচালিত হয়।',
@@ -163,7 +163,7 @@ export function AccountSecurityPanel({
         </div>
         <Link
           href="/identity/staff"
-          className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#D8E9DE] bg-white px-4 py-2 text-sm font-semibold text-[#0F602D] hover:bg-[#EBF4EE]"
+          className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#CCE0DB] bg-white px-4 py-2 text-sm font-semibold text-[#13483F] hover:bg-[#EDF5F3]"
         >
           <WebIcon name="shield-check" className="h-4 w-4 shrink-0" />
           {t(locale, 'স্টাফ নিরাপত্তা ও পুনরুদ্ধার খুলুন', 'Open Staff Security & Recovery')}
@@ -177,17 +177,17 @@ export function AccountSecurityPanel({
       {/* 3-Step Indicator */}
       <div
         aria-label={t(locale, 'অ্যাকাউন্ট নিরাপত্তার ধাপ', 'Account security steps')}
-        className="grid grid-cols-3 gap-1.5 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-1.5"
+        className="grid grid-cols-3 gap-1.5 rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6] p-1.5"
       >
         {steps.map((label, index) => (
           <span
             key={label}
             className={`rounded-[8px] px-2 py-2 text-center text-xs font-semibold ${
               index === securityStage
-                ? 'bg-[#15803D] text-white shadow-2xs'
+                ? 'bg-[#1B5E52] text-white shadow-2xs'
                 : index < securityStage
-                  ? 'bg-[#EBF4EE] text-[#0F602D]'
-                  : 'text-[#64748B]'
+                  ? 'bg-[#EDF5F3] text-[#13483F]'
+                  : 'text-[#61706D]'
             }`}
           >
             {label}
@@ -198,14 +198,14 @@ export function AccountSecurityPanel({
       <h2
         tabIndex={-1}
         ref={heading}
-        className="text-lg sm:text-xl font-bold text-[#0A401E]"
+        className="text-lg sm:text-xl font-bold text-[#0C302A]"
       >
         {labels[step]}
       </h2>
 
       {step === 'home' && (
         <div className="space-y-4">
-          <p className="text-sm text-[#475569]">
+          <p className="text-sm text-[#465451]">
             {t(
               locale,
               'ফোন নম্বর পরিবর্তন করতে অথবা সব ডিভাইস থেকে সাইন আউট করতে আগে আপনার বর্তমান নম্বরটি যাচাই করুন।',
@@ -239,11 +239,11 @@ export function AccountSecurityPanel({
           {!signedIn && (
             <nav
               aria-label={t(locale, 'স্টাফ নিরাপত্তা', 'Staff security')}
-              className="border-t border-[#E2E8F0] pt-3"
+              className="border-t border-[#DDE3E1] pt-3"
             >
               <Link
                 href="/identity/staff"
-                className="text-sm font-semibold text-[#0F602D] hover:underline"
+                className="text-sm font-semibold text-[#13483F] hover:underline"
               >
                 {t(
                   locale,
@@ -279,12 +279,12 @@ export function AccountSecurityPanel({
         </div>
       )}
 
-      {prompt && <p className="text-sm text-[#475569]">{prompt}</p>}
+      {prompt && <p className="text-sm text-[#465451]">{prompt}</p>}
 
       {(busy || view.message) && (
         <p
           role="status"
-          className="rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/50 px-4 py-3 text-sm font-medium text-[#1F2937]"
+          className="rounded-[12px] border border-[#CCE0DB] bg-[#EDF5F3]/50 px-4 py-3 text-sm font-medium text-[#17211F]"
         >
           {busy
             ? t(locale, 'অপেক্ষা করুন…', 'Please wait…')
@@ -301,7 +301,7 @@ export function AccountSecurityPanel({
         className="space-y-4"
       >
         {field && (
-          <label className="block space-y-1.5 text-sm font-semibold text-[#1F2937]">
+          <label className="block space-y-1.5 text-sm font-semibold text-[#17211F]">
             <span>{field}</span>
             <input
               key={step}
@@ -312,7 +312,7 @@ export function AccountSecurityPanel({
               type={otp ? 'text' : 'tel'}
               inputMode={otp ? 'numeric' : 'tel'}
               placeholder={otp ? '123456' : '+88017XXXXXXXX'}
-              className={`block min-h-11 w-full rounded-[10px] border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#1F2937] focus:border-[#15803D] ${
+              className={`block min-h-11 w-full rounded-[10px] border border-[#C5CECB] bg-white px-3.5 py-2.5 text-sm text-[#17211F] focus:border-[#1B5E52] ${
                 otp ? 'font-mono text-base tracking-[0.25em]' : ''
               }`}
               maxLength={otp ? 6 : 24}

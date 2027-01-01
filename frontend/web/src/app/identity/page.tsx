@@ -658,7 +658,7 @@ export default function IdentityPage() {
           <div
             role="group"
             aria-label={t(locale, 'ভাষা নির্বাচন', 'Choose language')}
-            className="inline-flex rounded-[10px] border border-[#E2E8F0] bg-white p-0.5 shadow-2xs"
+            className="inline-flex rounded-[10px] border border-[#DDE3E1] bg-white p-0.5 shadow-2xs"
           >
             <button
               type="button"
@@ -666,8 +666,8 @@ export default function IdentityPage() {
               onClick={() => void session.switchLocale('bn')}
               className={`min-h-10 rounded-[8px] px-3 text-xs font-bold cursor-pointer ${
                 locale === 'bn'
-                  ? '!bg-[#15803D] !text-white !border-[#15803D]'
-                  : '!border-transparent !text-[#475569]'
+                  ? '!bg-[#1B5E52] !text-white !border-[#1B5E52]'
+                  : '!border-transparent !text-[#465451]'
               }`}
             >
               বাংলা
@@ -678,8 +678,8 @@ export default function IdentityPage() {
               onClick={() => void session.switchLocale('en')}
               className={`min-h-10 rounded-[8px] px-3 text-xs font-bold cursor-pointer ${
                 locale === 'en'
-                  ? '!bg-[#15803D] !text-white !border-[#15803D]'
-                  : '!border-transparent !text-[#475569]'
+                  ? '!bg-[#1B5E52] !text-white !border-[#1B5E52]'
+                  : '!border-transparent !text-[#465451]'
               }`}
             >
               EN
@@ -689,14 +689,14 @@ export default function IdentityPage() {
       }
     >
       <div className="space-y-1">
-        <h1 className="text-2xl font-bold text-[#0A401E]">
+        <h1 className="text-2xl font-bold text-[#0C302A]">
           {step === 'input'
             ? phoneMode === 'signup'
               ? t(locale, 'নতুন অ্যাকাউন্ট তৈরি করুন', 'Create your account')
               : t(locale, 'পালিতোতে সাইন ইন করুন', 'Sign in to Palito')
             : t(locale, 'যাচাইকরণ সম্পন্ন করুন', 'Verify your identity')}
         </h1>
-        <p className="text-sm text-[#64748B]">
+        <p className="text-sm text-[#61706D]">
           {step === 'input'
             ? t(
                 locale,
@@ -714,7 +714,7 @@ export default function IdentityPage() {
       {checking ? (
         <p
           role="status"
-          className="rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-sm font-medium text-[#475569]"
+          className="rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6] p-4 text-sm font-medium text-[#465451]"
         >
           {t(locale, 'অপেক্ষা করুন, সেশন যাচাই হচ্ছে…', 'Checking sign-in…')}
         </p>
@@ -836,10 +836,10 @@ export default function IdentityPage() {
 
               {/* Automatically show SMS consent when typing a Bangladesh phone number */}
               {isPhoneInput && (
-                <label className="flex min-h-11 items-center gap-3 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-sm font-medium text-[#1F2937] cursor-pointer">
+                <label className="flex min-h-11 items-center gap-3 rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6] px-3.5 py-2.5 text-sm font-medium text-[#17211F] cursor-pointer">
                   <input
                     type="checkbox"
-                    className="size-5 shrink-0 accent-[#15803D]"
+                    className="size-5 shrink-0 accent-[#1B5E52]"
                     disabled={busy}
                     checked={consent}
                     onChange={(e) => setConsent(e.target.checked)}
@@ -888,7 +888,7 @@ export default function IdentityPage() {
                     setPassword('');
                     setMessage('');
                   }}
-                  className="w-full !bg-transparent !border-transparent !text-[#0F602D] hover:!bg-[#EBF4EE]/60 !text-sm !font-semibold"
+                  className="w-full !bg-transparent !border-transparent !text-[#13483F] hover:!bg-[#EDF5F3]/60 !text-sm !font-semibold"
                 >
                   {usePassword
                     ? t(locale, 'ইমেইল কোড দিয়ে সাইন ইন করুন', 'Sign in with Email Code')
@@ -898,7 +898,7 @@ export default function IdentityPage() {
 
               {/* Subtle helper links (no stacked tab clutter) */}
               {!isEmailInput && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F1F5F9] text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EFF2F1] text-xs">
                   <button
                     type="button"
                     disabled={busy}
@@ -906,7 +906,7 @@ export default function IdentityPage() {
                       setPhoneMode((prev) => (prev === 'signup' ? 'login' : 'signup'));
                       setMessage('');
                     }}
-                    className="!min-h-8 !px-2 !py-1 !bg-transparent !border-transparent !text-[#0F602D] hover:underline !text-xs"
+                    className="!min-h-8 !px-2 !py-1 !bg-transparent !border-transparent !text-[#13483F] hover:underline !text-xs"
                   >
                     {phoneMode === 'signup'
                       ? t(locale, 'আগে থেকেই অ্যাকাউন্ট আছে? সাইন ইন', 'Already have an account? Sign in')
@@ -919,7 +919,7 @@ export default function IdentityPage() {
                       setPhoneMode((prev) => (prev === 'activate' ? 'login' : 'activate'));
                       setMessage('');
                     }}
-                    className="!min-h-8 !px-2 !py-1 !bg-transparent !border-transparent !text-[#64748B] hover:underline !text-xs"
+                    className="!min-h-8 !px-2 !py-1 !bg-transparent !border-transparent !text-[#61706D] hover:underline !text-xs"
                   >
                     {phoneMode === 'activate'
                       ? t(locale, 'সাধারণ সাইন ইন', 'Back to sign in')
@@ -931,7 +931,7 @@ export default function IdentityPage() {
               <div className="pt-1 text-center">
                 <Link
                   href="/identity/staff"
-                  className="!inline-flex !min-h-8 !px-2 !py-1 !bg-transparent !border-transparent !text-xs !font-medium !text-[#64748B] hover:!text-[#0F602D]"
+                  className="!inline-flex !min-h-8 !px-2 !py-1 !bg-transparent !border-transparent !text-xs !font-medium !text-[#61706D] hover:!text-[#13483F]"
                 >
                   {t(locale, 'স্টাফ আমন্ত্রণ বা পাসওয়ার্ড রিসেট?', 'Staff invitation or password reset?')}
                 </Link>
@@ -1060,7 +1060,7 @@ export default function IdentityPage() {
                 void act(verifyStaffFreeMfa);
               }}
             >
-              <div className="grid grid-cols-2 gap-1.5 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-1">
+              <div className="grid grid-cols-2 gap-1.5 rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6] p-1">
                 {staffEmailMfaAvailable && (
                   <button
                     type="button"
@@ -1113,11 +1113,11 @@ export default function IdentityPage() {
                 staffTotpSetup &&
                 !staffTotpSetup.enrolled &&
                 staffTotpSetup.secret && (
-                  <div className="rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-3 space-y-1.5">
-                    <p className="text-xs font-semibold text-[#0A401E]">
+                  <div className="rounded-[12px] border border-[#CCE0DB] bg-[#EDF5F3]/60 p-3 space-y-1.5">
+                    <p className="text-xs font-semibold text-[#0C302A]">
                       {t(locale, 'ম্যানুয়াল সেটআপ কী (Google Authenticator / Authy):', 'Setup key (Google Authenticator / Authy):')}
                     </p>
-                    <code className="block break-all rounded bg-white px-2.5 py-2 font-mono text-xs text-[#0A401E] border border-[#D8E9DE]">
+                    <code className="block break-all rounded bg-white px-2.5 py-2 font-mono text-xs text-[#0C302A] border border-[#CCE0DB]">
                       {staffTotpSetup.secret}
                     </code>
                   </div>
@@ -1204,7 +1204,7 @@ export default function IdentityPage() {
           {(busy || message) && (
             <p
               role="status"
-              className="rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/50 px-4 py-3 text-sm font-medium text-[#1F2937]"
+              className="rounded-[12px] border border-[#CCE0DB] bg-[#EDF5F3]/50 px-4 py-3 text-sm font-medium text-[#17211F]"
             >
               {busy ? t(locale, 'অপেক্ষা করুন…', 'Please wait…') : message}
             </p>

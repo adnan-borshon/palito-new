@@ -17,7 +17,6 @@ describe('mobile live workspace navigation and presentation', () => {
         calves: false,
         vaccines: true,
         alerts: true,
-        partnerships: false,
         voice: true,
         financeSandbox: false,
       },

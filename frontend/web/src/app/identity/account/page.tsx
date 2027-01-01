@@ -19,12 +19,12 @@ export default function AccountSecurityPage() {
     return (
       <PersistentWorkspaceShell>
         <div className="space-y-5">
-          <div className="rounded-[18px] border border-[#D8E9DE] bg-[#EBF4EE]/75 p-5 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+          <div className="rounded-[18px] border border-[#CCE0DB] bg-[#EDF5F3]/75 p-5 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1">
-              <h1 className="text-xl sm:text-2xl font-bold text-[#0A401E]">
+              <h1 className="text-xl sm:text-2xl font-bold text-[#0C302A]">
                 {t(locale, 'অ্যাকাউন্ট নিরাপত্তা', 'Account Security')}
               </h1>
-              <p className="text-xs sm:text-sm text-[#0F602D]">
+              <p className="text-xs sm:text-sm text-[#13483F]">
                 {t(
                   locale,
                   'আপনার নিবন্ধিত ফোন নম্বর পরিবর্তন করুন অথবা সব ডিভাইস থেকে সেশন বন্ধ করুন।',
@@ -34,14 +34,14 @@ export default function AccountSecurityPage() {
             </div>
             <Link
               href="/profile"
-              className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#D8E9DE] bg-white px-4 py-2 text-sm font-semibold text-[#0F602D] hover:bg-[#EBF4EE]"
+              className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#CCE0DB] bg-white px-4 py-2 text-sm font-semibold text-[#13483F] hover:bg-[#EDF5F3]"
             >
               <WebIcon name="user" className="h-4 w-4 shrink-0" />
               {t(locale, 'প্রোফাইলে ফিরে যান', 'Back to Profile')}
             </Link>
           </div>
 
-          <div className="max-w-2xl rounded-[16px] border border-[#E2E8F0] bg-white p-5 sm:p-6 shadow-2xs">
+          <div className="max-w-2xl rounded-[16px] border border-[#DDE3E1] bg-white p-5 sm:p-6 shadow-2xs">
             <AccountSecurityPanel
               locale={locale}
               signedIn
@@ -61,7 +61,7 @@ export default function AccountSecurityPage() {
         <nav aria-label={t(locale, 'অ্যাকাউন্ট', 'Account')} className="flex flex-wrap gap-2">
           <Link
             href="/identity"
-            className="rounded-[10px] border border-[#E2E8F0] bg-white shadow-2xs"
+            className="rounded-[10px] border border-[#DDE3E1] bg-white shadow-2xs"
           >
             <WebIcon name="user" className="h-4 w-4 shrink-0" />
             {t(locale, 'সাইন ইনে ফিরে যান', 'Back to sign-in')}

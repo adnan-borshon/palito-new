@@ -22,9 +22,6 @@ import {
   PushDeviceDto,
   AreaDto,
   WarningDto,
-  ProposalDto,
-  ProjectActionDto,
-  InvestorReviewDto,
   VaccineReportDto,
   VaccineVisitDto,
   AnimalDto,
@@ -52,54 +49,6 @@ export class CareController {
   @Get("vaccination-schedule")
   vaccineSchedule(@Req() r: AuthRequest) {
     return this.care.vaccineSchedule(r.principal);
-  }
-  @Get("partnerships")
-  projects(@Req() r: AuthRequest) {
-    return this.care.projects(r.principal);
-  }
-  @Post("investors")
-  apply(
-    @Req() r: AuthRequest,
-    @Headers("idempotency-key") k: string | undefined,
-  ) {
-    return this.care.applyInvestor(r.principal, k);
-  }
-  @Post("investors/:id/review")
-  review(
-    @Req() r: AuthRequest,
-    @Headers("idempotency-key") k: string | undefined,
-    @Param("id", ParseUUIDPipe) id: string,
-    @Body() d: InvestorReviewDto,
-  ) {
-    return this.care.reviewInvestor(r.principal, k, id, d);
-  }
-  @Post("partnerships")
-  propose(
-    @Req() r: AuthRequest,
-    @Headers("idempotency-key") k: string | undefined,
-    @Body() d: ProposalDto,
-  ) {
-    return this.care.propose(r.principal, k, d);
-  }
-  @Post("partnerships/:id/actions")
-  projectAction(
-    @Req() r: AuthRequest,
-    @Headers("idempotency-key") k: string | undefined,
-    @Param("id", ParseUUIDPipe) id: string,
-    @Headers("if-match") v: string | undefined,
-    @Body() d: ProjectActionDto,
-  ) {
-    return this.care.projectAction(r.principal, k, id, revision(v), d);
-  }
-  @Get("partnerships/:id/photo")
-  async projectPhoto(
-    @Req() r: AuthRequest,
-    @Param("id", ParseUUIDPipe) id: string,
-    @Res() res: Response,
-  ) {
-    const bytes = await this.care.projectPhoto(r.principal, id);
-    res.setHeader("Cache-Control", "private, no-store");
-    res.type("image/png").send(bytes);
   }
   @Post("me/push-device/revoke")
   revokeDevice(

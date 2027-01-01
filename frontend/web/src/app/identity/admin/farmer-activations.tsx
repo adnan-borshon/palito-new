@@ -152,8 +152,8 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
         onClick={() => setExpanded((open) => !open)}
         className="!w-full !justify-between !border-transparent !bg-transparent !px-0 !py-0 !text-left"
       >
-        <span className="inline-flex items-center gap-2.5 text-base font-bold text-[#1F2937]">
-          <WebIcon name="user" className="h-5 w-5 text-[#15803D]" />
+        <span className="inline-flex items-center gap-2.5 text-base font-bold text-[#17211F]">
+          <WebIcon name="user" className="h-5 w-5 text-[#1B5E52]" />
           <span>
             {t(locale, 'খামারি অ্যাকাউন্ট সক্রিয়করণ', 'Farmer account activation')}
           </span>
@@ -171,8 +171,8 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
         </Badge>
       </button>
       {isOpen && (
-      <div className="space-y-5 border-t border-[#E2E8F0] pt-4">
-      <p className="text-sm text-[#475569]">
+      <div className="space-y-5 border-t border-[#DDE3E1] pt-4">
+      <p className="text-sm text-[#465451]">
         {t(
           locale,
           'অনুমোদিত সহায়তা প্রক্রিয়ার মাধ্যমে মালিকানা ও নিবন্ধিত ফোন নম্বর যাচাই করুন। দ্বিতীয় একজন প্রশাসককে অনুরোধটি অনুমোদন করতে হবে।',
@@ -182,10 +182,10 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <fieldset
-          className="space-y-3 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4"
+          className="space-y-3 rounded-[14px] border border-[#DDE3E1] bg-[#F6F7F6]/60 p-4"
           disabled={busy}
         >
-          <legend className="px-1 text-sm font-bold text-[#0F602D]">
+          <legend className="px-1 text-sm font-bold text-[#13483F]">
             {t(
               locale,
               'যাচাইকৃত খামারির জন্য অ্যাকাউন্ট সংরক্ষণ',
@@ -244,10 +244,10 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
         </fieldset>
 
         <fieldset
-          className="space-y-3 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4"
+          className="space-y-3 rounded-[14px] border border-[#DDE3E1] bg-[#F6F7F6]/60 p-4"
           disabled={busy}
         >
-          <legend className="px-1 text-sm font-bold text-[#0F602D]">
+          <legend className="px-1 text-sm font-bold text-[#13483F]">
             {t(
               locale,
               'অপেক্ষমাণ অ্যাকাউন্টের অ্যাক্টিভেশন অনুরোধ',
@@ -343,7 +343,7 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
       </button>
 
       {rows?.length === 0 && (
-        <p className="text-sm text-[#64748B]">
+        <p className="text-sm text-[#61706D]">
           {t(locale, 'কোনো অ্যাক্টিভেশন অনুরোধ নেই।', 'No activation requests.')}
         </p>
       )}
@@ -352,15 +352,15 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
         {rows?.map((row) => (
           <article
             key={row.id}
-            className="space-y-3 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4"
+            className="space-y-3 rounded-[14px] border border-[#DDE3E1] bg-[#F6F7F6]/60 p-4"
           >
             <div className="flex items-start justify-between gap-2">
-              <h3 className="font-bold text-[#1F2937]">{row.displayName}</h3>
+              <h3 className="font-bold text-[#17211F]">{row.displayName}</h3>
               <span aria-hidden="true">
                 <Badge tone={toneForStatus(row.status)}>{row.status}</Badge>
               </span>
             </div>
-            <p className="text-sm text-[#475569]">
+            <p className="text-sm text-[#465451]">
               {row.caseReference} ·{' '}
               {t(
                 locale,
@@ -449,8 +449,8 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
       </div>
 
       {issued && (
-        <div className="space-y-2 rounded-[14px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-4">
-          <p className="text-sm text-[#475569]">
+        <div className="space-y-2 rounded-[14px] border border-[#CCE0DB] bg-[#EDF5F3]/60 p-4">
+          <p className="text-sm text-[#465451]">
             {t(
               locale,
               `এই কোডটি ২ মিনিট পর বা ট্যাব পরিবর্তন করলে লুকানো হবে। মেয়াদ: ${new Date(
@@ -516,7 +516,7 @@ export function FarmerActivations({ readers }: { readers: AdminReaders }) {
       )}
 
       {(busy || message) && (
-        <p role="status" className="text-sm font-medium text-[#1F2937]">
+        <p role="status" className="text-sm font-medium text-[#17211F]">
           {busy ? t(locale, 'অপেক্ষা করুন…', 'Please wait…') : message}
         </p>
       )}

@@ -31,7 +31,6 @@ const schema = z.object({
   CALVES_ENABLED: z.enum(['true','false']).default('false').transform(value=>value==='true'),
   VACCINES_ENABLED: z.enum(['true','false']).default('false').transform(value=>value==='true'),
   AREA_ALERTS_ENABLED: z.enum(['true','false']).default('false').transform(value=>value==='true'),
-  PARTNERSHIPS_ENABLED: z.enum(['true','false']).default('false').transform(value=>value==='true'),
   BANGLA_VOICE_ENABLED: z.enum(['true','false']).default('false').transform(value=>value==='true'),
   HEALTHCARE_NO_CHARGE_PILOT: z.enum(['true','false']).default('false').transform(value=>value==='true'),
   FINANCE_SANDBOX_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
@@ -174,7 +173,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
         config.FINANCE_SANDBOX_ENABLED ||
         config.NOTIFICATION_CHANNEL_MODE === 'sandbox' ||
         config.SANDBOX_WEBHOOK_SECRET ||
-        config.PARTNERSHIPS_ENABLED ||
         config.EXTENSIONS_SANDBOX_ENABLED
       )
     ) {

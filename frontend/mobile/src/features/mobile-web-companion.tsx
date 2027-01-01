@@ -27,7 +27,7 @@ export function MobileWebCompanion({
               <AppText variant="heading" color={colors.surface}>
                 পালিতো · Palito
               </AppText>
-              <AppText variant="caption" color="#D8E9DE">
+              <AppText variant="caption" color="#CCE0DB">
                 Livestock Health, Care &amp; Financial Platform
               </AppText>
             </View>
@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     backgroundColor: colors.brandPale,
     borderWidth: 1,
-    borderColor: "#D8E9DE",
+    borderColor: "#CCE0DB",
     color: colors.brandDeep,
     fontSize: 15,
     fontWeight: "600",

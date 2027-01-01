@@ -98,39 +98,6 @@ export class MedicineDto {
   @IsString() @Length(1, 200) @Matches(/\S/) frequency!: string;
   @IsInt() @Min(1) @Max(365) days!: number;
 }
-export class InvestorReviewDto {
-  @IsIn(["approved", "declined"]) decision!: string;
-}
-export class ProposalDto {
-  @IsUUID() farmId!: string;
-  @IsArray()
-  @ArrayMaxSize(100)
-  @IsUUID("all", { each: true })
-  animalIds!: string[];
-  @IsString() @Length(1, 120) @Matches(/\S/) title!: string;
-  @IsString() @Matches(/^[1-9]\d{0,15}$/) requested!: string;
-  @IsString() @Matches(/^\d{1,16}$/) contribution!: string;
-  @IsInt() @Min(1) @Max(120) months!: number;
-  @IsString() @Length(1, 1500) @Matches(/\S/) terms!: string;
-  @IsOptional() @IsUUID() photoId?: string;
-  @Equals(true) consent!: boolean;
-}
-export class ProjectActionDto {
-  @IsIn([
-    "interest",
-    "accept",
-    "cancel",
-    "progress",
-    "expense",
-    "milestone",
-    "outcome",
-  ])
-  action!: string;
-  @IsOptional() @IsUUID() investorId?: string;
-  @IsOptional() @IsString() @Length(1, 1500) @Matches(/\S/) note?: string;
-  @IsOptional() @IsString() @Matches(/^\d{1,16}$/) amount?: string;
-  @Equals(true) confirm!: boolean;
-}
 export class RevokeDeviceDto {
   @IsString() @Matches(/^[a-f0-9]{64}$/) handle!: string;
 }

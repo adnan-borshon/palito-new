@@ -30,5 +30,5 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.8 },
   label: { color: colors.brandDark, fontSize: 16, fontWeight: "600", textAlign: "center" },
   light: { color: colors.surface },
-  inactive: { color: "#475569" },
+  inactive: { color: "#465451" },
 });

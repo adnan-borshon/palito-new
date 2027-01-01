@@ -51,7 +51,8 @@ test("VoiceTranscribeService transcribes field-aware Bangla & English audio via 
   const logs: string[] = [];
   const config = testConfig({
     BANGLA_VOICE_ENABLED: "true",
-    AUTH_MODE: "emulator",
+    AUTH_MODE: "firebase",
+    FIREBASE_PROJECT_ID: "palito-voice-test",
     AI_ADVISORY_PROVIDER: "gemini",
     GEMINI_API_KEY: "test-gemini-key-0000000000000001",
     GEMINI_MODEL: "gemini-3.5-flash-lite",
@@ -153,7 +154,8 @@ test("VoiceTranscribeService enforces validation, feature flags, error safety, a
 
   const activeConfig = testConfig({
     BANGLA_VOICE_ENABLED: "true",
-    AUTH_MODE: "emulator",
+    AUTH_MODE: "firebase",
+    FIREBASE_PROJECT_ID: "palito-voice-test",
     AI_ADVISORY_PROVIDER: "gemini",
     GEMINI_API_KEY: "test-gemini-key-0000000000000001",
     GEMINI_MODEL: "gemini-3.5-flash-lite",

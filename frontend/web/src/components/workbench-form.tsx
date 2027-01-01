@@ -87,15 +87,15 @@ export function WorkbenchForm({
   );
 
   const borderClass =
-    accent === 'amber' ? 'border-[#FDE68A]' : 'border-[#D8E9DE]';
+    accent === 'amber' ? 'border-[#F2DCA8]' : 'border-[#CCE0DB]';
   const headerBg =
     accent === 'amber'
-      ? 'bg-[#FFFBEB] border-[#FDE68A]'
-      : 'bg-[#EBF4EE]/70 border-[#D8E9DE]';
+      ? 'bg-[#FEF9EE] border-[#F2DCA8]'
+      : 'bg-[#EDF5F3]/70 border-[#CCE0DB]';
   const iconBg =
     accent === 'amber'
-      ? 'bg-[#FEF3C7] text-[#92400E]'
-      : 'bg-white text-[#15803D]';
+      ? 'bg-[#FEF3C7] text-[#9A5B13]'
+      : 'bg-white text-[#1B5E52]';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,12 +129,12 @@ export function WorkbenchForm({
         {field.type === 'check' ? (
           <label
             htmlFor={`field-${field.key}`}
-            className="flex min-h-11 items-center gap-3 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-sm font-semibold text-[#1F2937] cursor-pointer"
+            className="flex min-h-11 items-center gap-3 rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6] px-3.5 py-2.5 text-sm font-semibold text-[#17211F] cursor-pointer"
           >
             <input
               disabled={busy}
               id={`field-${field.key}`}
-              className="size-6 shrink-0 accent-[#15803D]"
+              className="size-6 shrink-0 accent-[#1B5E52]"
               type="checkbox"
               required={!field.optional}
               checked={values[field.key] === 'true'}
@@ -151,7 +151,7 @@ export function WorkbenchForm({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor={`field-${field.key}`}
-                className="text-sm font-semibold text-[#1F2937] break-words"
+                className="text-sm font-semibold text-[#17211F] break-words"
               >
                 {displayLabel}
               </label>
@@ -184,7 +184,7 @@ export function WorkbenchForm({
                 disabled={busy}
                 id={`field-${field.key}`}
                 required={!field.optional}
-                className="block min-h-11 w-full rounded-[10px] border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#1F2937] focus:border-[#15803D]"
+                className="block min-h-11 w-full rounded-[10px] border border-[#C5CECB] bg-white px-3.5 py-2.5 text-sm text-[#17211F] focus:border-[#1B5E52]"
                 value={values[field.key] ?? field.value}
                 onChange={(e) =>
                   setValues({ ...values, [field.key]: e.target.value })
@@ -200,7 +200,7 @@ export function WorkbenchForm({
               <textarea
                 disabled={busy}
                 id={`field-${field.key}`}
-                className="block w-full rounded-[10px] border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#1F2937] focus:border-[#15803D]"
+                className="block w-full rounded-[10px] border border-[#C5CECB] bg-white px-3.5 py-2.5 text-sm text-[#17211F] focus:border-[#1B5E52]"
                 required={!field.optional}
                 maxLength={field.maxLength ?? 4000}
                 rows={4}
@@ -213,7 +213,7 @@ export function WorkbenchForm({
               <input
                 disabled={busy}
                 id={`field-${field.key}`}
-                className="block min-h-11 w-full rounded-[10px] border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#1F2937] focus:border-[#15803D]"
+                className="block min-h-11 w-full rounded-[10px] border border-[#C5CECB] bg-white px-3.5 py-2.5 text-sm text-[#17211F] focus:border-[#1B5E52]"
                 required={!field.optional}
                 placeholder={
                   isCurrency
@@ -237,7 +237,7 @@ export function WorkbenchForm({
               />
             )}
             {formattedBdt && (
-              <p className="text-xs font-semibold text-[#0F602D] tabular-nums">
+              <p className="text-xs font-semibold text-[#13483F] tabular-nums">
                 {t(
                   locale,
                   `মোট পরিমাণ: ${formattedBdt}`,
@@ -246,7 +246,7 @@ export function WorkbenchForm({
               </p>
             )}
             {field.key === 'followUpAt' && (
-              <p className="text-xs text-[#64748B]">
+              <p className="text-xs text-[#61706D]">
                 {t(
                   locale,
                   'বাংলাদেশ তারিখ YYYY-MM-DD (সকাল ৯:০০) অথবা ISO UTC গ্রহণযোগ্য।',
@@ -265,7 +265,7 @@ export function WorkbenchForm({
       {paused && (
         <div
           role="alert"
-          className="flex items-center gap-2.5 rounded-[12px] border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-sm font-semibold text-[#92400E]"
+          className="flex items-center gap-2.5 rounded-[12px] border border-[#F2DCA8] bg-[#FEF9EE] px-3.5 py-2.5 text-sm font-semibold text-[#9A5B13]"
         >
           <WebIcon name="alert" className="h-4 w-4 shrink-0" />
           <span>
@@ -282,8 +282,8 @@ export function WorkbenchForm({
       </div>
 
       {animalCheckFields.length > 0 && (
-        <fieldset className="space-y-2.5 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/70 p-3.5">
-          <legend className="px-1 text-xs font-bold text-[#475569]">
+        <fieldset className="space-y-2.5 rounded-[14px] border border-[#DDE3E1] bg-[#F6F7F6]/70 p-3.5">
+          <legend className="px-1 text-xs font-bold text-[#465451]">
             {t(
               locale,
               `পশু নির্বাচন (${formatLocaleNumber(animalCheckFields.length, locale)})`,
@@ -303,9 +303,9 @@ export function WorkbenchForm({
             return (
               <fieldset
                 key={idx}
-                className="space-y-3 rounded-[14px] border border-[#D8E9DE] bg-[#F8FAFC]/60 p-4"
+                className="space-y-3 rounded-[14px] border border-[#CCE0DB] bg-[#F6F7F6]/60 p-4"
               >
-                <legend className="px-1.5 text-xs font-bold text-[#0F602D]">
+                <legend className="px-1.5 text-xs font-bold text-[#13483F]">
                   {t(
                     locale,
                     `ওষুধ #${formatLocaleNumber(idx + 1, locale)}`,
@@ -322,7 +322,7 @@ export function WorkbenchForm({
       )}
 
       {form.medicines && (
-        <div className="flex flex-wrap gap-2.5 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+        <div className="flex flex-wrap gap-2.5 rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6] p-3">
           <Button
             type="button"
             variant="secondary"
@@ -357,7 +357,7 @@ export function WorkbenchForm({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E2E8F0] pt-4">
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#DDE3E1] pt-4">
         <Button
           type="button"
           variant="outline"
@@ -412,7 +412,7 @@ export function WorkbenchForm({
           <h2
             ref={heading}
             tabIndex={-1}
-            className="min-w-0 break-words text-lg sm:text-xl font-bold text-[#1F2937]"
+            className="min-w-0 break-words text-lg sm:text-xl font-bold text-[#17211F]"
           >
             {localizeText(form.title, locale)}
           </h2>

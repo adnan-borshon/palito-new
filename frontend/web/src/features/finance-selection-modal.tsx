@@ -150,22 +150,22 @@ function FinanceSelectionModalInner({
         {error && (
           <div
             role="alert"
-            className="rounded-[12px] border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-sm font-medium text-[#BE123C]"
+            className="rounded-[12px] border border-[#F5CCD3] bg-[#FDF2F4] px-4 py-3 text-sm font-medium text-[#B42336]"
           >
             {error}
           </div>
         )}
 
         {loading ? (
-          <p className="py-8 text-center text-sm text-[#64748B]">
+          <p className="py-8 text-center text-sm text-[#61706D]">
             {t(locale, 'আপনার পশুর তথ্য যাচাই হচ্ছে…', 'Checking your animals…')}
           </p>
         ) : rows.length === 0 ? (
-          <div className="rounded-[14px] border border-dashed border-[#CBD5E1] p-6 text-center space-y-2">
-            <p className="text-sm font-semibold text-[#1F2937]">
+          <div className="rounded-[14px] border border-dashed border-[#C5CECB] p-6 text-center space-y-2">
+            <p className="text-sm font-semibold text-[#17211F]">
               {t(locale, 'কোনো সক্রিয় পশু পাওয়া যায়নি।', 'No active animals available.')}
             </p>
-            <p className="text-xs text-[#64748B]">
+            <p className="text-xs text-[#61706D]">
               {t(
                 locale,
                 'আগে খামার ও পশু সেবা বিভাগ থেকে একটি পশু নিবন্ধন করুন।',
@@ -186,18 +186,18 @@ function FinanceSelectionModalInner({
               return (
                 <div
                   key={animal.id}
-                  className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4 space-y-3"
+                  className="rounded-[14px] border border-[#DDE3E1] bg-[#F6F7F6]/60 p-4 space-y-3"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[#EBF4EE] text-[#15803D]">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[#EDF5F3] text-[#1B5E52]">
                         <WebIcon name="paw" className="h-5 w-5" />
                       </span>
                       <div className="min-w-0">
-                        <div className="text-sm font-bold text-[#1F2937] truncate">
+                        <div className="text-sm font-bold text-[#17211F] truncate">
                           {animal.name} · {animal.tag}
                         </div>
-                        <div className="text-xs text-[#64748B]">
+                        <div className="text-xs text-[#61706D]">
                           {localizeText(animal.species, locale)} ·{' '}
                           {localizeText(`${animal.weightKg} kg`, locale)}
                         </div>
@@ -213,10 +213,10 @@ function FinanceSelectionModalInner({
                   </div>
 
                   {eligibility && (
-                    <div className="rounded-[10px] border border-[#E2E8F0] bg-white px-3 py-2 text-xs text-[#475569] space-y-1 tabular-nums">
+                    <div className="rounded-[10px] border border-[#DDE3E1] bg-white px-3 py-2 text-xs text-[#465451] space-y-1 tabular-nums">
                       <div>
                         {t(locale, 'খামারির আনুমানিক মূল্য:', 'Farmer estimate:')}{' '}
-                        <span className="font-semibold text-[#1F2937]">
+                        <span className="font-semibold text-[#17211F]">
                           {formatLocaleBdt(
                             eligibility.farmerEstimatedValueMinor,
                             locale,
@@ -227,7 +227,7 @@ function FinanceSelectionModalInner({
                       {eligibility.latestApprovedValuation ? (
                         <div>
                           {t(locale, 'ব্যাংক অনুমোদিত মূল্য:', 'Approved valuation:')}{' '}
-                          <span className="font-semibold text-[#0F602D]">
+                          <span className="font-semibold text-[#13483F]">
                             {formatLocaleBdt(
                               eligibility.latestApprovedValuation.approvedValueMinor,
                               locale,
@@ -235,7 +235,7 @@ function FinanceSelectionModalInner({
                             )}
                           </span>{' '}
                           · {t(locale, 'সর্বোচ্চ ঋণ (৭০%):', 'Max loan (70%):')}{' '}
-                          <span className="font-semibold text-[#0F602D]">
+                          <span className="font-semibold text-[#13483F]">
                             {formatLocaleBdt(
                               eligibility.latestApprovedValuation.maxLoanCap70Minor,
                               locale,
@@ -244,7 +244,7 @@ function FinanceSelectionModalInner({
                           </span>
                         </div>
                       ) : (
-                        <div className="text-[#92400E]">
+                        <div className="text-[#9A5B13]">
                           {t(
                             locale,
                             'এখনও কোনো অনুমোদিত ব্যাংক মূল্যায়ন নেই।',

@@ -209,12 +209,12 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
 
   return (
     <div className="identity-admin identity-controls space-y-6">
-      <div className="rounded-[18px] border border-[#D8E9DE] bg-[#EBF4EE]/75 p-5 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-[18px] border border-[#CCE0DB] bg-[#EDF5F3]/75 p-5 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-xl sm:text-2xl font-bold text-[#0A401E]">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#0C302A]">
             {t(locale, 'স্টাফ ও অ্যাক্সেস প্রশাসন', 'Staff & Access Administration')}
           </h1>
-          <p className="text-xs sm:text-sm text-[#0F602D]">
+          <p className="text-xs sm:text-sm text-[#13483F]">
             {t(
               locale,
               'প্রতিষ্ঠান অনুমোদন, স্টাফ আমন্ত্রণ, চিকিৎসক সনদ যাচাই, পুনরুদ্ধার এবং খামারি অ্যাক্টিভেশন পরিচালনা করুন।',
@@ -274,7 +274,7 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
       {(busy || message) && (
         <p
           role="status"
-          className="rounded-[12px] border border-[#D8E9DE] bg-white px-4 py-3 text-sm font-medium text-[#1F2937] shadow-2xs"
+          className="rounded-[12px] border border-[#CCE0DB] bg-white px-4 py-3 text-sm font-medium text-[#17211F] shadow-2xs"
         >
           {busy ? t(locale, 'অপেক্ষা করুন…', 'Please wait…') : message}
         </p>
@@ -295,9 +295,9 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
             });
           }}
         >
-          <div className="flex items-center gap-2.5 border-b border-[#E2E8F0] pb-3">
-            <WebIcon name="landmark" className="h-5 w-5 text-[#15803D]" />
-            <h2 className="text-lg font-bold text-[#1F2937]">
+          <div className="flex items-center gap-2.5 border-b border-[#DDE3E1] pb-3">
+            <WebIcon name="landmark" className="h-5 w-5 text-[#1B5E52]" />
+            <h2 className="text-lg font-bold text-[#17211F]">
               {t(locale, 'নতুন প্রতিষ্ঠান অনুমোদন', 'Approve an organization')}
             </h2>
           </div>
@@ -364,9 +364,9 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
             });
           }}
         >
-          <div className="flex items-center gap-2.5 border-b border-[#E2E8F0] pb-3">
-            <WebIcon name="users" className="h-5 w-5 text-[#15803D]" />
-            <h2 className="text-lg font-bold text-[#1F2937]">
+          <div className="flex items-center gap-2.5 border-b border-[#DDE3E1] pb-3">
+            <WebIcon name="users" className="h-5 w-5 text-[#1B5E52]" />
+            <h2 className="text-lg font-bold text-[#17211F]">
               {t(locale, 'স্টাফ আমন্ত্রণ জানান', 'Invite staff')}
             </h2>
           </div>
@@ -427,7 +427,7 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
             </button>
           </div>
           {token && (
-            <div className="space-y-2 rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-3.5">
+            <div className="space-y-2 rounded-[12px] border border-[#CCE0DB] bg-[#EDF5F3]/60 p-3.5">
               <label htmlFor="staff-invitation-code">
                 {t(locale, 'একবার ব্যবহারযোগ্য আমন্ত্রণ কোড', 'One-time invitation')}
               </label>
@@ -471,8 +471,8 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
       </div>
 
       <section className="space-y-4" aria-labelledby="staff-status">
-        <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
-          <h2 id="staff-status" className="text-lg font-bold text-[#1F2937]">
+        <div className="flex items-center justify-between gap-2 border-b border-[#DDE3E1] pb-3">
+          <h2 id="staff-status" className="text-lg font-bold text-[#17211F]">
             {t(locale, 'স্টাফ অনুমোদনের অবস্থা', 'Staff approval status')}
             {selected ? ` · ${selected.name}` : ''}
           </h2>
@@ -483,7 +483,7 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
           )}
         </div>
         {!members && (
-          <p className="text-sm text-[#64748B]">
+          <p className="text-sm text-[#61706D]">
             {t(
               locale,
               'একটি প্রতিষ্ঠান বাছাই করে স্টাফ তালিকা লোড করুন।',
@@ -492,7 +492,7 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
           </p>
         )}
         {members?.length === 0 && (
-          <p className="text-sm text-[#64748B]">
+          <p className="text-sm text-[#61706D]">
             {t(
               locale,
               'এই প্রতিষ্ঠানে কোনো স্টাফ পাওয়া যায়নি।',
@@ -519,7 +519,7 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
           </div>
         )}
         {members && members.length > 0 && filteredMembers?.length === 0 && (
-          <p className="text-sm text-[#64748B]">
+          <p className="text-sm text-[#61706D]">
             {t(
               locale,
               'এই অনুসন্ধানে কোনো স্টাফ পাওয়া যায়নি।',
@@ -538,19 +538,19 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
             return (
               <article
                 key={member.id}
-                className="space-y-3 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4"
+                className="space-y-3 rounded-[14px] border border-[#DDE3E1] bg-[#F6F7F6]/60 p-4"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-bold text-[#1F2937]">{member.user.displayName}</h3>
+                  <h3 className="font-bold text-[#17211F]">{member.user.displayName}</h3>
                   <span aria-hidden="true">
                     <Badge tone={toneForStatus(member.status)}>{member.status}</Badge>
                   </span>
                 </div>
-                <p className="text-sm text-[#475569]">
+                <p className="text-sm text-[#465451]">
                   {member.role} · {member.status} · {member.user.status}
                 </p>
                 {credential && (
-                  <p className="text-xs font-medium text-[#0F602D]">
+                  <p className="text-xs font-medium text-[#13483F]">
                     {t(locale, 'নিবন্ধন', 'Registration')} {credential.registrationNumber} ·{' '}
                     {credential.status}
                   </p>
@@ -623,8 +623,8 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
             onClick={() => setShowRecovery((open) => !open)}
             className="!w-full !justify-between !border-transparent !bg-transparent !px-0 !py-0 !text-left"
           >
-            <span className="inline-flex items-center gap-2.5 text-base font-bold text-[#1F2937]">
-              <WebIcon name="shield-alert" className="h-5 w-5 text-[#92400E]" />
+            <span className="inline-flex items-center gap-2.5 text-base font-bold text-[#17211F]">
+              <WebIcon name="shield-alert" className="h-5 w-5 text-[#9A5B13]" />
               <span>{t(locale, 'পুনরুদ্ধার পর্যালোচনা', 'Recovery review')}</span>
             </span>
             <Badge tone={(queue?.length ?? 0) > 0 ? 'warning' : 'neutral'}>
@@ -639,8 +639,8 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
           </button>
         </div>
         {(showRecovery || (queue?.length ?? 0) > 0) && (
-          <div className="space-y-4 border-t border-[#E2E8F0] pt-4">
-            <p className="text-sm text-[#475569]">
+          <div className="space-y-4 border-t border-[#DDE3E1] pt-4">
+            <p className="text-sm text-[#465451]">
               {t(
                 locale,
                 'অনুমোদনের আগে নির্ধারিত সহায়তা প্রক্রিয়ার মাধ্যমে অনুরোধকারীর পরিচয় যাচাই করুন।',
@@ -648,7 +648,7 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
               )}
             </p>
             {queue === null && (
-              <p className="text-sm text-[#64748B]">
+              <p className="text-sm text-[#61706D]">
                 {t(
                   locale,
                   'পুনরুদ্ধার অনুরোধ দেখতে উপরের বাটন থেকে তালিকা লোড করুন।',
@@ -657,7 +657,7 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
               </p>
             )}
             {queue?.length === 0 && (
-              <p className="text-sm text-[#64748B]">
+              <p className="text-sm text-[#61706D]">
                 {t(locale, 'কোনো পুনরুদ্ধার অনুরোধ নেই।', 'No recovery requests.')}
               </p>
             )}
@@ -665,9 +665,9 @@ function AdministrationForms({ readers }: { readers: AdminReaders }) {
               {queue?.map((request) => (
                 <article
                   key={request.id}
-                  className="space-y-3 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4"
+                  className="space-y-3 rounded-[14px] border border-[#DDE3E1] bg-[#F6F7F6]/60 p-4"
                 >
-                  <p className="text-sm font-medium text-[#1F2937]">
+                  <p className="text-sm font-medium text-[#17211F]">
                     {request.user.displayName} · {request.user.emailNormalized} · {request.kind}
                   </p>
                   <div className="flex flex-wrap gap-2">

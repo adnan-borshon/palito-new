@@ -210,16 +210,16 @@ function UrgentVisitModalInner({
     >
       <div className="space-y-4">
         {/* Stepper Header */}
-        <div className="grid grid-cols-3 gap-1.5 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-1.5">
+        <div className="grid grid-cols-3 gap-1.5 rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6] p-1.5">
           {stepLabels.map((label, idx) => (
             <span
               key={label}
               className={`rounded-[8px] px-2 py-2 text-center text-xs font-semibold ${
                 idx === stepIndex
-                  ? 'bg-[#BE123C] text-white shadow-2xs'
+                  ? 'bg-[#B42336] text-white shadow-2xs'
                   : idx < stepIndex
-                    ? 'bg-[#FFF1F2] text-[#BE123C]'
-                    : 'text-[#64748B]'
+                    ? 'bg-[#FDF2F4] text-[#B42336]'
+                    : 'text-[#61706D]'
               }`}
             >
               {label}
@@ -230,9 +230,9 @@ function UrgentVisitModalInner({
         {/* Clinical Urgency Notice (Crimson/Amber — never green checkmark!) */}
         <div
           role="note"
-          className="flex items-start gap-2.5 rounded-[12px] border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-3 text-xs sm:text-sm font-medium text-[#9F1239]"
+          className="flex items-start gap-2.5 rounded-[12px] border border-[#F5CCD3] bg-[#FDF2F4] px-3.5 py-3 text-xs sm:text-sm font-medium text-[#911B2B]"
         >
-          <WebIcon name="alert" className="mt-0.5 h-4 w-4 shrink-0 text-[#BE123C]" />
+          <WebIcon name="alert" className="mt-0.5 h-4 w-4 shrink-0 text-[#B42336]" />
           <span>
             {t(
               locale,
@@ -245,7 +245,7 @@ function UrgentVisitModalInner({
         {error && (
           <div
             role="alert"
-            className="rounded-[12px] border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-sm font-medium text-[#BE123C]"
+            className="rounded-[12px] border border-[#F5CCD3] bg-[#FDF2F4] px-3.5 py-2.5 text-sm font-medium text-[#B42336]"
           >
             {error}
           </div>
@@ -255,15 +255,15 @@ function UrgentVisitModalInner({
         {step === 'animal' && (
           <div className="space-y-3">
             {loading ? (
-              <p className="text-sm text-[#64748B] py-4 text-center">
+              <p className="text-sm text-[#61706D] py-4 text-center">
                 {t(locale, 'সক্রিয় পশুর তালিকা লোড হচ্ছে…', 'Loading active animals…')}
               </p>
             ) : animals.length === 0 ? (
-              <div className="rounded-[14px] border border-dashed border-[#CBD5E1] p-6 text-center space-y-2">
-                <p className="text-sm font-semibold text-[#1F2937]">
+              <div className="rounded-[14px] border border-dashed border-[#C5CECB] p-6 text-center space-y-2">
+                <p className="text-sm font-semibold text-[#17211F]">
                   {t(locale, 'কোনো সক্রিয় পশু পাওয়া যায়নি।', 'No active animals found.')}
                 </p>
-                <p className="text-xs text-[#64748B]">
+                <p className="text-xs text-[#61706D]">
                   {t(
                     locale,
                     'জরুরি ভিজিটের অনুরোধ করতে আগে খামার ও পশু বিভাগ থেকে পশু নিবন্ধন করুন।',
@@ -278,23 +278,23 @@ function UrgentVisitModalInner({
                     key={animal.id}
                     type="button"
                     onClick={() => void loadSlots(animal)}
-                    className="flex min-h-14 items-center justify-between gap-3 rounded-[14px] border border-[#E2E8F0] bg-white p-3.5 text-left transition-colors hover:border-[#BE123C] hover:bg-[#FFF1F2]/40 cursor-pointer"
+                    className="flex min-h-14 items-center justify-between gap-3 rounded-[14px] border border-[#DDE3E1] bg-white p-3.5 text-left transition-colors hover:border-[#B42336] hover:bg-[#FDF2F4]/40 cursor-pointer"
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[#EBF4EE] text-[#15803D]">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[#EDF5F3] text-[#1B5E52]">
                         <WebIcon name="paw" className="h-5 w-5" />
                       </span>
                       <div className="min-w-0">
-                        <div className="text-sm font-bold text-[#1F2937] truncate">
+                        <div className="text-sm font-bold text-[#17211F] truncate">
                           {animal.name} · {animal.tag}
                         </div>
-                        <div className="text-xs text-[#64748B]">
+                        <div className="text-xs text-[#61706D]">
                           {localizeText(animal.species, locale)} ·{' '}
                           {localizeText(`${animal.weightKg} kg`, locale)}
                         </div>
                       </div>
                     </div>
-                    <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#94A3B8]" />
+                    <WebIcon name="chevron-right" className="h-4 w-4 shrink-0 text-[#8F9D99]" />
                   </button>
                 ))}
               </div>
@@ -305,9 +305,9 @@ function UrgentVisitModalInner({
         {/* Step 2: Urgent Slots (15-min window) + Smart Continuation Fallback */}
         {step === 'slots' && selectedAnimal && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#1F2937]">
-                <WebIcon name="paw" className="h-4 w-4 text-[#15803D]" />
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6] px-3.5 py-2.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#17211F]">
+                <WebIcon name="paw" className="h-4 w-4 text-[#1B5E52]" />
                 <span>
                   {selectedAnimal.name} · {selectedAnimal.tag}
                 </span>
@@ -319,7 +319,7 @@ function UrgentVisitModalInner({
                 <button
                   type="button"
                   onClick={() => setStep('animal')}
-                  className="text-xs font-semibold text-[#0F602D] hover:underline cursor-pointer min-h-11 px-2"
+                  className="text-xs font-semibold text-[#13483F] hover:underline cursor-pointer min-h-11 px-2"
                 >
                   {t(locale, 'পশু বদলান', 'Change animal')}
                 </button>
@@ -327,7 +327,7 @@ function UrgentVisitModalInner({
             </div>
 
             {loading ? (
-              <p className="text-sm text-[#64748B] py-6 text-center">
+              <p className="text-sm text-[#61706D] py-6 text-center">
                 {t(
                   locale,
                   'আপনার জেলার তাৎক্ষণিক চিকিৎসকের সময় খোঁজা হচ্ছে…',
@@ -336,7 +336,7 @@ function UrgentVisitModalInner({
               </p>
             ) : slots.length > 0 ? (
               <div className="space-y-3">
-                <p className="text-xs sm:text-sm font-medium text-[#475569]">
+                <p className="text-xs sm:text-sm font-medium text-[#465451]">
                   {t(
                     locale,
                     `আগামী ${formatLocaleNumber(windowMinutes, locale)} মিনিটের মধ্যে আপনার জেলায় খালি সময় পাওয়া গেছে। একটি সময় বেছে নিন:`,
@@ -347,13 +347,13 @@ function UrgentVisitModalInner({
                   {slots.map((slot) => (
                     <div
                       key={slot.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#D8E9DE] bg-white p-4"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#CCE0DB] bg-white p-4"
                     >
                       <div className="space-y-0.5 min-w-0">
-                        <div className="text-sm font-bold text-[#1F2937]">
+                        <div className="text-sm font-bold text-[#17211F]">
                           {slot.vetName}
                         </div>
-                        <div className="text-xs text-[#475569]">
+                        <div className="text-xs text-[#465451]">
                           {slot.district} · {localizeText(careTime(slot.startsAt), locale)}
                         </div>
                         <Badge tone="success">
@@ -377,16 +377,16 @@ function UrgentVisitModalInner({
               </div>
             ) : (
               /* Smart Guided Fallback — Zero Dead End! */
-              <div className="rounded-[16px] border border-[#FDE68A] bg-[#FFFBEB]/70 p-4 sm:p-5 space-y-4">
+              <div className="rounded-[16px] border border-[#F2DCA8] bg-[#FEF9EE]/70 p-4 sm:p-5 space-y-4">
                 <div className="space-y-1">
-                  <h3 className="text-sm sm:text-base font-bold text-[#92400E]">
+                  <h3 className="text-sm sm:text-base font-bold text-[#9A5B13]">
                     {t(
                       locale,
                       `আগামী ${formatLocaleNumber(windowMinutes, locale)} মিনিটে কোনো জরুরি স্লট খালি নেই`,
                       `No immediate urgent slot open in the next ${windowMinutes} minutes`,
                     )}
                   </h3>
-                  <p className="text-xs sm:text-sm text-[#78350F]">
+                  <p className="text-xs sm:text-sm text-[#7A460E]">
                     {t(
                       locale,
                       'আপনি এখনই পরবর্তী নিকটতম সাধারণ ভিজিট বুক করতে পারেন, প্রাথমিক এআই পরামর্শ নিতে পারেন, অথবা পুনরায় যাচাই করতে পারেন।',
@@ -449,17 +449,17 @@ function UrgentVisitModalInner({
         {/* Step 3: Reason, Consent & Confirm */}
         {step === 'confirm' && selectedAnimal && selectedSlot && (
           <form onSubmit={(e) => void submitUrgentRequest(e)} className="space-y-4">
-            <div className="rounded-[14px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-4 space-y-1 text-sm">
-              <div className="font-bold text-[#0A401E]">
+            <div className="rounded-[14px] border border-[#CCE0DB] bg-[#EDF5F3]/60 p-4 space-y-1 text-sm">
+              <div className="font-bold text-[#0C302A]">
                 {selectedAnimal.name} · {selectedAnimal.tag} → {selectedSlot.vetName}
               </div>
-              <div className="text-xs text-[#0F602D]">
+              <div className="text-xs text-[#13483F]">
                 {localizeText(careTime(selectedSlot.startsAt), locale)} ·{' '}
                 {t(locale, 'খামার ভিজিট · ৳০', 'Farm visit · BDT 0')}
               </div>
             </div>
 
-            <div className="space-y-1.5 text-sm font-semibold text-[#1F2937]">
+            <div className="space-y-1.5 text-sm font-semibold text-[#17211F]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="urgent-symptoms-reason">
                   {t(locale, 'জরুরি লক্ষণ বা কারণ লিখুন', 'Describe urgent symptoms / reason')}
@@ -489,23 +489,23 @@ function UrgentVisitModalInner({
                   'যেমন: তীব্র জ্বর, খাওয়া বন্ধ, শ্বাসকষ্ট…',
                   'e.g. High fever, stopped eating, breathing difficulty…',
                 )}
-                className="block w-full rounded-[10px] border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#1F2937] focus:border-[#15803D]"
+                className="block w-full rounded-[10px] border border-[#C5CECB] bg-white px-3.5 py-2.5 text-sm text-[#17211F] focus:border-[#1B5E52]"
               />
             </div>
 
-            <label className="flex min-h-11 items-start gap-3 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs sm:text-sm font-medium text-[#1F2937] cursor-pointer">
+            <label className="flex min-h-11 items-start gap-3 rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6] p-3.5 text-xs sm:text-sm font-medium text-[#17211F] cursor-pointer">
               <input
                 type="checkbox"
                 required
                 disabled={submitting}
                 checked={consent}
                 onChange={(e) => setConsent(e.target.checked)}
-                className="mt-0.5 size-5 shrink-0 accent-[#15803D]"
+                className="mt-0.5 size-5 shrink-0 accent-[#1B5E52]"
               />
               <span>{locale === 'bn' ? CONSENT_BN : CONSENT_EN}</span>
             </label>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DDE3E1] pt-4">
               <Button
                 type="button"
                 variant="outline"

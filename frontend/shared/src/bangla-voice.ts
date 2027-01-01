@@ -258,8 +258,6 @@ export function inferVoiceFieldKind(
   if (
     opts?.isCurrency ||
     key === "amount" ||
-    key === "contribution" ||
-    key === "requested" ||
     key.endsWith("minor")
   ) {
     return "currency_bdt";

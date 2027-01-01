@@ -458,7 +458,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     backgroundColor: colors.dangerPale,
     borderWidth: 1,
-    borderColor: '#FECDD3',
+    borderColor: '#F5CCD3',
   },
   errorBox: {
     padding: 10,

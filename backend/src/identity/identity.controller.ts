@@ -95,7 +95,7 @@ export class IdentityController {
     const isFarmer = request.principal.memberships.length === 0;
     return { ...safe, features: {
       push: pushEnabled(c), calves: c.CALVES_ENABLED, vaccines: c.VACCINES_ENABLED, alerts: c.AREA_ALERTS_ENABLED,
-      partnerships: c.PARTNERSHIPS_ENABLED, voice: isFarmer && c.BANGLA_VOICE_ENABLED,
+      voice: isFarmer && c.BANGLA_VOICE_ENABLED,
       financeSandbox: c.FINANCE_SANDBOX_ENABLED,
       appointmentBooking: c.HEALTHCARE_NO_CHARGE_PILOT,
       extensionsSandbox: c.EXTENSIONS_SANDBOX_ENABLED,

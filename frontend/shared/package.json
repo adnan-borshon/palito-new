@@ -45,6 +45,10 @@
       "types": "./src/typography.ts",
       "default": "./src/typography.ts"
     },
+    "./colors": {
+      "types": "./src/colors.ts",
+      "default": "./src/colors.ts"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

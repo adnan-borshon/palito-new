@@ -43,12 +43,12 @@ import {
 export type ShellArea = WorkspaceArea | 'account';
 
 const iconBadgeTones: Record<PresentationTone, string> = {
-  brand: 'bg-[#EBF4EE] text-[#15803D] border-[#D8E9DE]',
-  success: 'bg-[#EBF4EE] text-[#15803D] border-[#D8E9DE]',
-  neutral: 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]',
-  warning: 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]',
-  danger: 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]',
-  info: 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]',
+  brand: 'bg-[#EDF5F3] text-[#1B5E52] border-[#CCE0DB]',
+  success: 'bg-[#EDF5F3] text-[#1B5E52] border-[#CCE0DB]',
+  neutral: 'bg-[#F6F7F6] text-[#465451] border-[#DDE3E1]',
+  warning: 'bg-[#FEF9EE] text-[#9A5B13] border-[#F2DCA8]',
+  danger: 'bg-[#FDF2F4] text-[#B42336] border-[#F5CCD3]',
+  info: 'bg-[#EFF5FC] text-[#1E4E8C] border-[#C8DCF4]',
 };
 
 export function WorkspaceLayout({
@@ -92,13 +92,13 @@ export function WorkspaceLayout({
   const innerContent = (
     <>
       {/* Compact Hero Banner with Primary & Contextual Actions */}
-      <div className="rounded-[18px] border border-[#D8E9DE] bg-[#EBF4EE]/75 p-4 sm:p-5 lg:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-[18px] border border-[#CCE0DB] bg-[#EDF5F3]/75 p-4 sm:p-5 lg:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 space-y-1">
-          <h1 className="min-w-0 max-w-full break-words text-xl sm:text-2xl font-bold text-[#0A401E]">
+          <h1 className="min-w-0 max-w-full break-words text-xl sm:text-2xl font-bold text-[#0C302A]">
             {localizedTitle}
           </h1>
           {activeProfile && (
-            <p className="hidden sm:block text-xs sm:text-sm text-[#0F602D]">
+            <p className="hidden sm:block text-xs sm:text-sm text-[#13483F]">
               {roleSubtitle}
             </p>
           )}
@@ -177,7 +177,7 @@ export function WorkspaceTabs({
   if (!items.length) return null;
 
   return (
-    <div className="flex flex-col gap-3 border-b border-[#E2E8F0] pb-1 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-3 border-b border-[#DDE3E1] pb-1 sm:flex-row sm:items-end sm:justify-between">
       <div
         role="tablist"
         aria-label={label}
@@ -196,14 +196,14 @@ export function WorkspaceTabs({
               onClick={item.onSelect}
               className={`relative inline-flex min-h-11 shrink-0 items-center justify-center sm:justify-start gap-2 rounded-t-[10px] px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 ${
                 isActive
-                  ? 'bg-[#EBF4EE]/70 text-[#0A401E] after:content-[""] after:absolute after:inset-x-0 after:bottom-[-1px] after:border-b-[3px] after:border-[#15803D]'
-                  : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937]'
+                  ? 'bg-[#EDF5F3]/70 text-[#0C302A] after:content-[""] after:absolute after:inset-x-0 after:bottom-[-1px] after:border-b-[3px] after:border-[#1B5E52]'
+                  : 'text-[#465451] hover:bg-[#F6F7F6] hover:text-[#17211F]'
               }`}
             >
               {item.icon && (
                 <WebIcon
                   name={item.icon}
-                  className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#15803D]' : 'text-[#64748B]'}`}
+                  className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#1B5E52]' : 'text-[#61706D]'}`}
                 />
               )}
               <span>{localizeText(item.label, locale)}</span>
@@ -211,8 +211,8 @@ export function WorkspaceTabs({
                 <span
                   className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
                     isActive
-                      ? 'bg-[#15803D] text-white'
-                      : 'bg-[#F1F5F9] text-[#475569]'
+                      ? 'bg-[#1B5E52] text-white'
+                      : 'bg-[#EFF2F1] text-[#465451]'
                   }`}
                 >
                   {formatLocaleNumber(item.count, locale)}
@@ -296,7 +296,7 @@ export function WorkspaceOverview({
             key={metric.kind}
             type="button"
             onClick={() => onSelectKind(metric.kind)}
-            className="text-left rounded-[16px] cursor-pointer transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[#15803D]"
+            className="text-left rounded-[16px] cursor-pointer transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[#1B5E52]"
           >
             {card}
           </button>
@@ -338,10 +338,10 @@ export function WorkspaceActions({
         onClick={action.run}
         className={`flex min-h-11 w-full min-w-0 items-center justify-between gap-2.5 rounded-[12px] border px-3 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
           isPrimary
-            ? 'border-[#15803D] bg-[#15803D] text-white hover:bg-[#0F602D]'
+            ? 'border-[#1B5E52] bg-[#1B5E52] text-white hover:bg-[#13483F]'
             : isDanger
-              ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C] hover:bg-[#FFE4E6]'
-              : 'border-[#E2E8F0] bg-white text-[#1F2937] hover:border-[#15803D]/50 hover:bg-[#EBF4EE]/50'
+              ? 'border-[#F5CCD3] bg-[#FDF2F4] text-[#B42336] hover:bg-[#FADDE2]'
+              : 'border-[#DDE3E1] bg-white text-[#17211F] hover:border-[#1B5E52]/50 hover:bg-[#EDF5F3]/50'
         }`}
       >
         <span className="flex min-w-0 items-center gap-2.5">
@@ -351,8 +351,8 @@ export function WorkspaceActions({
               isPrimary
                 ? 'bg-white/15 text-white'
                 : isDanger
-                  ? 'bg-white text-[#BE123C]'
-                  : 'bg-[#EBF4EE] text-[#15803D]'
+                  ? 'bg-white text-[#B42336]'
+                  : 'bg-[#EDF5F3] text-[#1B5E52]'
             }`}
           >
             <WebIcon name={icon} className="h-4 w-4" />
@@ -364,7 +364,7 @@ export function WorkspaceActions({
         <WebIcon
           name="chevron-right"
           className={`h-4 w-4 shrink-0 ${
-            isPrimary ? 'text-white/80' : 'text-[#94A3B8]'
+            isPrimary ? 'text-white/80' : 'text-[#8F9D99]'
           }`}
         />
       </button>
@@ -374,10 +374,10 @@ export function WorkspaceActions({
   if (layout === 'compact-grid') {
     const totalCount = actions.length + (secondaryActions?.length ?? 0);
     return (
-      <section className="rounded-[16px] border border-[#E2E8F0] bg-white p-4 shadow-2xs space-y-3">
+      <section className="rounded-[16px] border border-[#DDE3E1] bg-white p-4 shadow-2xs space-y-3">
         {heading && (
-          <div className="flex items-center justify-between gap-2 border-b border-[#F1F5F9] pb-2">
-            <h2 className="text-sm font-bold text-[#1F2937]">
+          <div className="flex items-center justify-between gap-2 border-b border-[#EFF2F1] pb-2">
+            <h2 className="text-sm font-bold text-[#17211F]">
               {localizeText(heading, activeLocale)}
             </h2>
             <Badge tone="brand" className="tabular-nums">
@@ -396,7 +396,7 @@ export function WorkspaceActions({
               type="button"
               aria-expanded={showMore}
               onClick={() => setShowMore((open) => !open)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#475569] hover:bg-[#EBF4EE]/60 cursor-pointer"
+              className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#DDE3E1] bg-[#F6F7F6] px-3 py-1.5 text-xs font-semibold text-[#465451] hover:bg-[#EDF5F3]/60 cursor-pointer"
             >
               <span>
                 {showMore
@@ -421,10 +421,10 @@ export function WorkspaceActions({
   if (layout === 'rail') {
     const totalCount = actions.length + (secondaryActions?.length ?? 0);
     return (
-      <section className="rounded-[16px] border border-[#E2E8F0] bg-white p-4 shadow-2xs space-y-3">
+      <section className="rounded-[16px] border border-[#DDE3E1] bg-white p-4 shadow-2xs space-y-3">
         {heading && (
-          <div className="flex items-center justify-between gap-2 border-b border-[#F1F5F9] pb-2.5">
-            <h2 className="text-sm font-bold text-[#1F2937]">
+          <div className="flex items-center justify-between gap-2 border-b border-[#EFF2F1] pb-2.5">
+            <h2 className="text-sm font-bold text-[#17211F]">
               {localizeText(heading, activeLocale)}
             </h2>
             <Badge tone="brand" className="tabular-nums">
@@ -438,12 +438,12 @@ export function WorkspaceActions({
           </div>
         )}
         {secondaryActions && secondaryActions.length > 0 && (
-          <div className="rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC]/60 p-2 space-y-2">
+          <div className="rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6]/60 p-2 space-y-2">
             <button
               type="button"
               aria-expanded={showMore}
               onClick={() => setShowMore((open) => !open)}
-              className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2 text-xs font-bold text-[#475569] hover:bg-[#EBF4EE]/60"
+              className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2 text-xs font-bold text-[#465451] hover:bg-[#EDF5F3]/60"
             >
               <span>
                 {t(activeLocale, 'আরও সেটিংস ও টুলস', 'More tools')}
@@ -537,8 +537,8 @@ export function WorkspaceRecords({
       {sections.map((section, sectionIdx) => (
         <div key={section.label ?? `group-${sectionIdx}`} className="space-y-2.5">
           {showGroupHeadings && section.label && (
-            <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-1.5">
-              <h2 className="text-xs sm:text-sm font-bold text-[#475569]">
+            <div className="flex items-center justify-between gap-2 border-b border-[#DDE3E1] pb-1.5">
+              <h2 className="text-xs sm:text-sm font-bold text-[#465451]">
                 {localizeText(section.label, activeLocale)}
               </h2>
               <Badge tone="neutral" className="tabular-nums">
@@ -567,8 +567,8 @@ export function WorkspaceRecords({
                     compact ? 'gap-2.5 p-3.5 sm:p-4' : 'gap-3.5 p-4 sm:p-5 rounded-[16px]'
                   } ${
                     card.urgent
-                      ? 'border-[#FECDD3] bg-[#FFF1F2]/50'
-                      : 'border-[#E2E8F0] bg-white hover:border-[#15803D]/40'
+                      ? 'border-[#F5CCD3] bg-[#FDF2F4]/50'
+                      : 'border-[#DDE3E1] bg-white hover:border-[#1B5E52]/40'
                   }`}
                 >
                   <div className={compact ? 'min-w-0 space-y-2' : 'min-w-0 space-y-3'}>
@@ -583,7 +583,7 @@ export function WorkspaceRecords({
                             height={compact ? 40 : 48}
                             className={`${
                               compact ? 'h-10 w-10 rounded-[10px]' : 'h-12 w-12 rounded-[12px]'
-                            } shrink-0 border border-[#D8E9DE] object-cover`}
+                            } shrink-0 border border-[#CCE0DB] object-cover`}
                           />
                         ) : (
                           <span
@@ -599,7 +599,7 @@ export function WorkspaceRecords({
                           </span>
                         )}
                         <h3
-                          className={`min-w-0 flex-1 break-words font-bold text-[#1F2937] leading-snug ${
+                          className={`min-w-0 flex-1 break-words font-bold text-[#17211F] leading-snug ${
                             compact ? 'text-sm sm:text-[15px]' : 'text-base'
                           }`}
                         >
@@ -628,8 +628,8 @@ export function WorkspaceRecords({
                       <div
                         className={
                           compact
-                            ? 'space-y-1 border-t border-[#F1F5F9] pt-2'
-                            : 'space-y-1.5 rounded-[12px] border border-[#F1F5F9] bg-[#F8FAFC] p-3'
+                            ? 'space-y-1 border-t border-[#EFF2F1] pt-2'
+                            : 'space-y-1.5 rounded-[12px] border border-[#EFF2F1] bg-[#F6F7F6] p-3'
                         }
                       >
                         {visibleLines.map((line, i) => (
@@ -638,7 +638,7 @@ export function WorkspaceRecords({
                             className={`whitespace-pre-wrap break-words leading-relaxed tabular-nums ${
                               compact ? 'text-xs sm:text-[13px]' : 'text-sm'
                             } ${
-                              i === 0 ? 'font-semibold text-[#1F2937]' : 'text-[#475569]'
+                              i === 0 ? 'font-semibold text-[#17211F]' : 'text-[#465451]'
                             }`}
                           >
                             {card.privateLines
@@ -647,7 +647,7 @@ export function WorkspaceRecords({
                           </p>
                         ))}
                         {hasOverflow && (
-                          <div className="pt-1 border-t border-[#E2E8F0]">
+                          <div className="pt-1 border-t border-[#DDE3E1]">
                             <button
                               type="button"
                               aria-expanded={isExpanded}
@@ -657,7 +657,7 @@ export function WorkspaceRecords({
                                   [card.id]: !prev[card.id],
                                 }))
                               }
-                              className="inline-flex min-h-10 items-center text-xs font-semibold text-[#0F602D] hover:underline cursor-pointer"
+                              className="inline-flex min-h-10 items-center text-xs font-semibold text-[#13483F] hover:underline cursor-pointer"
                             >
                               {isExpanded
                                 ? t(activeLocale, 'কম দেখুন', 'Show less')
@@ -674,7 +674,7 @@ export function WorkspaceRecords({
                   </div>
 
                   {card.actions.length > 0 && (
-                    <div className="pt-1.5 border-t border-[#F1F5F9]">
+                    <div className="pt-1.5 border-t border-[#EFF2F1]">
                       <WorkspaceActions
                         actions={card.actions}
                         busy={busy}

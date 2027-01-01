@@ -18,9 +18,9 @@ export function IdentityShell({
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-dvh grid grid-cols-1 lg:grid-cols-12 bg-[#F8FAFC] text-[#1F2937]">
+    <div className="min-h-dvh grid grid-cols-1 lg:grid-cols-12 bg-[#F6F7F6] text-[#17211F]">
       {/* Left Clean Brand Showcase */}
-      <aside className="bg-[#0A401E] text-white px-5 py-4 sm:px-8 lg:col-span-5 xl:col-span-6 lg:p-12 xl:p-14 flex flex-col justify-between gap-8">
+      <aside className="bg-[#0C302A] text-white px-5 py-4 sm:px-8 lg:col-span-5 xl:col-span-6 lg:p-12 xl:p-14 flex flex-col justify-between gap-8">
         <div>
           <Link
             href="/identity"
@@ -59,7 +59,7 @@ export function IdentityShell({
                 'Smart Care for Your Farm',
               )}
             </h2>
-            <p className="text-base leading-relaxed text-[#EBF4EE]/85">
+            <p className="text-base leading-relaxed text-[#EDF5F3]/85">
               {t(
                 locale,
                 'পশুর ডিজিটাল স্বাস্থ্য রেকর্ড, পশুচিকিৎসা এবং কৃষি আর্থিক সেবা — সবকিছু এক সহজ প্ল্যাটফর্মে।',
@@ -69,7 +69,7 @@ export function IdentityShell({
           </div>
         </div>
 
-        <div className="hidden lg:flex items-center justify-between text-xs text-[#D8E9DE]/70 border-t border-white/15 pt-4">
+        <div className="hidden lg:flex items-center justify-between text-xs text-[#CCE0DB]/70 border-t border-white/15 pt-4">
           <span>{t(locale, '© পালিতো · বাংলাদেশ', '© Palito · Bangladesh')}</span>
         </div>
       </aside>
@@ -78,7 +78,7 @@ export function IdentityShell({
       <main className="identity-controls lg:col-span-7 xl:col-span-6 p-4 sm:p-8 lg:p-12 flex items-center justify-center">
         <div className="w-full max-w-md space-y-4">
           {topNav}
-          <div className="rounded-[20px] border border-[#E2E8F0] bg-white p-6 sm:p-8 shadow-xs space-y-5">
+          <div className="rounded-[20px] border border-[#DDE3E1] bg-white p-6 sm:p-8 shadow-xs space-y-5">
             {badge ? (
               <div>
                 <Badge tone="brand">{badge}</Badge>

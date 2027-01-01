@@ -12,7 +12,6 @@ export interface Profile {
     calves?: boolean;
     vaccines?: boolean;
     alerts?: boolean;
-    partnerships?: boolean;
     voice?: boolean;
     financeSandbox?: boolean;
     appointmentBooking?: boolean;

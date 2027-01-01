@@ -4,44 +4,44 @@
 @import "tailwindcss";
 
 :root {
-  /* Layer 1: Primitive Tokens (Extracted from Palito Mobile Brand Kit) */
-  --palito-green-700: #15803D;
-  --palito-green-800: #0F602D;
-  --palito-green-900: #0A401E;
-  --palito-green-50: #EBF4EE;
-  --palito-green-100: #D8E9DE;
-  --palito-slate-50: #F8FAFC;
+  /* Layer 1: Primitive Tokens (Palito Deep Riverine Pine-Teal + Mineral Stone) */
+  --palito-brand-700: #1B5E52;
+  --palito-brand-800: #13483F;
+  --palito-brand-900: #0C302A;
+  --palito-brand-50: #EDF5F3;
+  --palito-brand-100: #CCE0DB;
+  --palito-stone-50: #F6F7F6;
   --palito-white: #FFFFFF;
-  --palito-slate-800: #1F2937;
-  --palito-slate-600: #475569;
-  --palito-slate-500: #64748B;
-  --palito-slate-400: #94A3B8;
-  --palito-slate-200: #E2E8F0;
-  --palito-rose-700: #BE123C;
-  --palito-rose-50: #FFF1F2;
-  --palito-amber-800: #92400E;
-  --palito-amber-50: #FFFBEB;
-  --palito-blue-700: #1D4ED8;
-  --palito-blue-50: #EFF6FF;
+  --palito-ink-900: #17211F;
+  --palito-ink-700: #465451;
+  --palito-ink-500: #61706D;
+  --palito-ink-400: #8F9D99;
+  --palito-stone-200: #DDE3E1;
+  --palito-crimson-700: #B42336;
+  --palito-crimson-50: #FDF2F4;
+  --palito-ochre-800: #9A5B13;
+  --palito-ochre-50: #FEF9EE;
+  --palito-slate-blue-700: #1E4E8C;
+  --palito-slate-blue-50: #EFF5FC;
 
   /* Layer 2: Semantic Tokens */
-  --bg-canvas: var(--palito-slate-50);
+  --bg-canvas: var(--palito-stone-50);
   --bg-surface: var(--palito-white);
-  --bg-subtle: var(--palito-green-50);
-  --bg-subtle-strong: var(--palito-green-100);
-  --text-main: var(--palito-slate-800);
-  --text-secondary: var(--palito-slate-600);
-  --text-muted: var(--palito-slate-500);
-  --border-hairline: var(--palito-slate-200);
-  --brand-primary: var(--palito-green-700);
-  --brand-hover: var(--palito-green-800);
-  --brand-deep: var(--palito-green-900);
-  --status-danger: var(--palito-rose-700);
-  --status-danger-bg: var(--palito-rose-50);
-  --status-warning: var(--palito-amber-800);
-  --status-warning-bg: var(--palito-amber-50);
-  --status-info: var(--palito-blue-700);
-  --status-info-bg: var(--palito-blue-50);
+  --bg-subtle: var(--palito-brand-50);
+  --bg-subtle-strong: var(--palito-brand-100);
+  --text-main: var(--palito-ink-900);
+  --text-secondary: var(--palito-ink-700);
+  --text-muted: var(--palito-ink-500);
+  --border-hairline: var(--palito-stone-200);
+  --brand-primary: var(--palito-brand-700);
+  --brand-hover: var(--palito-brand-800);
+  --brand-deep: var(--palito-brand-900);
+  --status-danger: var(--palito-crimson-700);
+  --status-danger-bg: var(--palito-crimson-50);
+  --status-warning: var(--palito-ochre-800);
+  --status-warning-bg: var(--palito-ochre-50);
+  --status-info: var(--palito-slate-blue-700);
+  --status-info-bg: var(--palito-slate-blue-50);
 
   /* Layer 3: Component & Floor Tokens */
   --radius-sm: 8px;
@@ -112,7 +112,7 @@ html[lang="en"] body {
 }
 
 .palito-workspace :is(button, a[href], select, textarea, input):focus-visible {
-  outline: 2px solid #0f602d;
+  outline: 2px solid var(--brand-hover);
   outline-offset: 3px;
 }
 
@@ -128,7 +128,7 @@ html[lang="en"] body {
   min-height: 44px;
   margin-top: 0.375rem;
   padding: 0.625rem 0.875rem;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #C5CECB;
   border-radius: 10px;
   background: var(--bg-surface);
   color: var(--text-main);
@@ -146,7 +146,7 @@ html[lang="en"] body {
   gap: 0.5rem;
   min-height: 44px;
   padding: 0.55rem 0.95rem;
-  border: 1px solid #d8e9de;
+  border: 1px solid var(--bg-subtle-strong);
   border-radius: 10px;
   background: var(--bg-surface);
   color: var(--brand-hover);
@@ -207,7 +207,7 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: rgb(15 23 42 / 0.45);
+  background-color: rgb(12 48 42 / 0.44);
   backdrop-filter: blur(2px);
 }
 

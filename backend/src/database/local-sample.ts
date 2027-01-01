@@ -387,7 +387,7 @@ export async function seedLocalSample(prisma: PrismaClient) {
         });
       }
 
-      // Default local area for Farmer 1 and Vet so Disease Alerts & Partnerships work immediately
+      // Default local area for Farmer 1 and Vet so Disease Alerts work immediately
       for (const userId of [sampleId(1), sampleId(10)]) {
         await tx.localArea.upsert({
           where: { userId },

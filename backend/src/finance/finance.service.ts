@@ -133,11 +133,6 @@ export class FinanceService {
     }
   }
 
-  private async checkPartnership(tx:Tx,animalId:string) {
-    const held=await tx.$queryRaw<Array<{animal_id:string}>>`
-      SELECT animal_id FROM palito.project_animals WHERE animal_id=${animalId}::uuid AND NOT released`;
-    if(held.length) throw new ConflictException("Animal committed to a project");
-  }
   private async lockAnimal(tx: Tx, animalId: string) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('animal'), hashtext(${animalId}))`;
   }
@@ -1071,7 +1066,6 @@ export class FinanceService {
       if (animal.status !== "ACTIVE") {
         throw new ConflictException("Animal must be ACTIVE for collateral");
       }
-      await this.checkPartnership(tx,animal.id);
       const liveCollateral = await tx.collateralReservation.findFirst({
         where: { animalId: animal.id, status: { in: ["HELD", "ACTIVE"] } },
       });
@@ -1148,7 +1142,6 @@ export class FinanceService {
         throw new NotFoundException();
       }
       await this.lockAnimal(tx, quote.animalId);
-      await this.checkPartnership(tx,quote.animalId);
       const animal = await this.requireActiveFarmerOwner(tx, p, quote.animalId);
       if (animal.status !== "ACTIVE") {
         throw new ConflictException("Animal is no longer ACTIVE");

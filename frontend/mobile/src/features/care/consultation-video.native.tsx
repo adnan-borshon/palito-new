@@ -48,7 +48,7 @@ function CallControls({ leave }: { leave: () => void }) {
         {self && <VideoTrack trackRef={self} mirror style={styles.preview} />}
       </View>
       {notice ? (
-        <AppText accessibilityRole="alert" color="#FECDD3">
+        <AppText accessibilityRole="alert" color="#F5CCD3">
           {notice}
         </AppText>
       ) : null}

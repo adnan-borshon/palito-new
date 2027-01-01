@@ -402,7 +402,7 @@ const styles = StyleSheet.create({
     gap: 10,
     borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: "#D8E9DE",
+    borderColor: "#CCE0DB",
     backgroundColor: colors.background,
   },
   subCardTitle: { fontSize: 13, fontWeight: "700", color: colors.brandDark },

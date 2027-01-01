@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   markWrap: { width: 40, height: 40, borderRadius: radii.md, backgroundColor: colors.surface, padding: 5, alignItems: "center", justifyContent: "center" },
   mark: { width: 30, height: 30 },
   heroTitle: { fontSize: 19, fontWeight: "700", color: colors.surface },
-  heroSub: { fontSize: 12, color: "#D8E9DE", marginTop: 2 },
+  heroSub: { fontSize: 12, color: "#CCE0DB", marginTop: 2 },
   surfaceCard: { backgroundColor: colors.surface, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, gap: 14 },
   title: { fontSize: 22, fontWeight: "700", color: colors.brandDeep },
   copy: { fontSize: 15, color: colors.text },

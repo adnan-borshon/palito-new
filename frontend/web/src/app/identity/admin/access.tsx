@@ -98,15 +98,15 @@ export function AdminAccess({ children }: { children: (readers: AdminReaders) =>
 
   if (denied) return (
     <div className="identity-controls flex items-center justify-center py-10 px-4">
-      <div className="w-full max-w-md rounded-[20px] border border-[#FECDD3] bg-white p-6 space-y-4 shadow-xs">
-        <p role="alert" className="text-sm font-semibold text-[#BE123C]">
+      <div className="w-full max-w-md rounded-[20px] border border-[#F5CCD3] bg-white p-6 space-y-4 shadow-xs">
+        <p role="alert" className="text-sm font-semibold text-[#B42336]">
           {t(
             locale,
             'প্রশাসকের অনুমতি পরিবর্তিত বা মেয়াদোত্তীর্ণ হয়েছে · Administrator access has changed or expired.',
             'Administrator access has changed or expired.',
           )}
         </p>
-        <Link href="/identity/staff" className="rounded-[10px] border border-[#D8E9DE] bg-[#EBF4EE]">
+        <Link href="/identity/staff" className="rounded-[10px] border border-[#CCE0DB] bg-[#EDF5F3]">
           {t(locale, 'এমএফএ দিয়ে পুনরায় সাইন ইন করুন', 'Sign in again with MFA')}
         </Link>
       </div>
@@ -114,7 +114,7 @@ export function AdminAccess({ children }: { children: (readers: AdminReaders) =>
   );
   return <>
     {paused && (
-      <p className="sticky top-0 z-10 border-b border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm font-semibold text-[#92400E]" role="alert">
+      <p className="sticky top-0 z-10 border-b border-[#F2DCA8] bg-[#FEF9EE] p-4 text-sm font-semibold text-[#9A5B13]" role="alert">
         {SYNC_PAUSED}
       </p>
     )}
@@ -123,7 +123,7 @@ export function AdminAccess({ children }: { children: (readers: AdminReaders) =>
         {children(readers)}
       </fieldset>
     ) : !paused && (
-      <p role="status" className="p-6 text-sm font-medium text-[#475569]">
+      <p role="status" className="p-6 text-sm font-medium text-[#465451]">
         {t(locale, 'প্রশাসকের অনুমতি যাচাই করা হচ্ছে…', 'Checking administrator access…')}
       </p>
     )}

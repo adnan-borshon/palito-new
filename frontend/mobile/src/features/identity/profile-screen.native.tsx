@@ -108,13 +108,13 @@ export default function MobileProfileScreen() {
           <AppText variant="heading" color={colors.surface}>
             {t(locale, 'আমার প্রোফাইল ও নিরাপত্তা', 'My Profile & Security')}
           </AppText>
-          <AppText variant="caption" color="#D8E9DE">
+          <AppText variant="caption" color="#CCE0DB">
             {profile
               ? `${profile.displayName} · ${roleLabel}`
               : t(locale, 'সাইন ইন করুন', 'Not signed in')}
           </AppText>
           {profile && (
-            <AppText variant="caption" color="#D8E9DE">
+            <AppText variant="caption" color="#CCE0DB">
               {roleSubtitle}
             </AppText>
           )}
@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     backgroundColor: colors.brandPale,
     borderWidth: 1,
-    borderColor: '#D8E9DE',
+    borderColor: '#CCE0DB',
     color: colors.brandDeep,
     fontWeight: '600',
     fontSize: 14,

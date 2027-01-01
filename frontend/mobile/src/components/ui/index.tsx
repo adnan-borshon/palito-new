@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
   rowIcon: { height: 44, width: 44, borderRadius: 12, backgroundColor: colors.brandPale, alignItems: 'center', justifyContent: 'center' },
   empty: { padding: 24, gap: 14, alignItems: 'center', justifyContent: 'center' }, emptyIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.brandPale, alignItems: 'center', justifyContent: 'center' },
   center: { textAlign: 'center' }, error: { padding: 16, gap: 8, backgroundColor: colors.dangerPale, borderRadius: radii.md },
-  scrim: { flex: 1, backgroundColor: '#0A401E99', justifyContent: 'center', alignItems: 'center', padding: 24 }, dialog: { width: '100%', maxWidth: 420, padding: 24, gap: 16, backgroundColor: colors.surface, borderRadius: radii.xl },
+  scrim: { flex: 1, backgroundColor: '#0C302A99', justifyContent: 'center', alignItems: 'center', padding: 24 }, dialog: { width: '100%', maxWidth: 420, padding: 24, gap: 16, backgroundColor: colors.surface, borderRadius: radii.xl },
   stat: { flex: 1, alignItems: 'center', gap: 4, padding: 12, minWidth: 84, backgroundColor: colors.surface, borderRadius: radii.md },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
 });

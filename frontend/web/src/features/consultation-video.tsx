@@ -105,7 +105,7 @@ export default function ConsultationVideo({
       <main className="w-full max-w-5xl rounded-[20px] border border-white/15 bg-slate-900 p-4 sm:p-6 space-y-4 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#15803D] text-white">
+            <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#1B5E52] text-white">
               <WebIcon name="stethoscope" className="h-5 w-5" />
             </span>
             <h1 className="text-xl sm:text-2xl font-bold !text-white">
@@ -126,7 +126,7 @@ export default function ConsultationVideo({
         {notice && (
           <p
             role="alert"
-            className="rounded-[12px] border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-sm font-medium text-[#BE123C]"
+            className="rounded-[12px] border border-[#F5CCD3] bg-[#FDF2F4] px-4 py-3 text-sm font-medium text-[#B42336]"
           >
             {notice}
           </p>

@@ -319,8 +319,8 @@ export function VoiceSpeakButton({
         onClick={() => speakFarmerText(id, textBn, textEn, locale)}
         className={`inline-flex min-h-11 items-center gap-2 rounded-[10px] border px-3.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
           speaking
-            ? "border-[#BE123C] bg-[#FFF1F2] text-[#BE123C] hover:bg-[#FFE4E6]"
-            : "border-[#D8E9DE] bg-white text-[#0F602D] hover:bg-[#EBF4EE]"
+            ? "border-[#B42336] bg-[#FDF2F4] text-[#B42336] hover:bg-[#FADDE2]"
+            : "border-[#CCE0DB] bg-white text-[#13483F] hover:bg-[#EDF5F3]"
         }`}
       >
         <WebIcon
@@ -352,10 +352,10 @@ export function VoiceSpeakButton({
       }}
       className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer ${
         speaking
-          ? "border-[#BE123C] bg-[#FFF1F2] text-[#BE123C]"
+          ? "border-[#B42336] bg-[#FDF2F4] text-[#B42336]"
           : dark
             ? "border-white/25 bg-white/10 text-white hover:bg-white/20"
-            : "border-[#D8E9DE] bg-[#EBF4EE]/70 text-[#0F602D] hover:bg-[#D8E9DE]"
+            : "border-[#CCE0DB] bg-[#EDF5F3]/70 text-[#13483F] hover:bg-[#CCE0DB]"
       }`}
     >
       <WebIcon
@@ -925,8 +925,8 @@ export function Dictate({
         onClick={listen}
         className={`inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[12px] border transition-colors cursor-pointer disabled:opacity-60 ${
           listening
-            ? "border-[#BE123C] bg-[#FFF1F2] px-2.5 text-xs font-semibold text-[#BE123C]"
-            : "w-11 border-[#CBD5E1] bg-white text-[#0F602D] hover:border-[#15803D] hover:bg-[#EBF4EE]"
+            ? "border-[#B42336] bg-[#FDF2F4] px-2.5 text-xs font-semibold text-[#B42336]"
+            : "w-11 border-[#C5CECB] bg-white text-[#13483F] hover:border-[#1B5E52] hover:bg-[#EDF5F3]"
         }`}
       >
         <WebIcon
@@ -948,8 +948,8 @@ export function Dictate({
         disabled={transcribing}
         className={
           listening
-            ? "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#BE123C] bg-[#FFF1F2] px-3 py-1.5 text-xs font-semibold text-[#BE123C] cursor-pointer"
-            : "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#D8E9DE] bg-[#EBF4EE]/60 px-3 py-1.5 text-xs font-semibold text-[#0F602D] transition-colors hover:bg-[#D8E9DE] cursor-pointer disabled:opacity-60"
+            ? "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#B42336] bg-[#FDF2F4] px-3 py-1.5 text-xs font-semibold text-[#B42336] cursor-pointer"
+            : "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-[#CCE0DB] bg-[#EDF5F3]/60 px-3 py-1.5 text-xs font-semibold text-[#13483F] transition-colors hover:bg-[#CCE0DB] cursor-pointer disabled:opacity-60"
         }
         type="button"
         onClick={listen}
@@ -967,7 +967,7 @@ export function Dictate({
         </span>
       </button>
       {!listening && !!feedback && (
-        <span role="status" className="text-xs text-[#475569]">
+        <span role="status" className="text-xs text-[#465451]">
           {feedback}
         </span>
       )}

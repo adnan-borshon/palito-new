@@ -430,7 +430,7 @@ export function WorkspaceOverview({
             <AppText variant="title" color={colors.surface}>
               {formatLocaleNumber(metric.value, locale)}
             </AppText>
-            <AppText variant="caption" color="#D8E9DE">
+            <AppText variant="caption" color="#CCE0DB">
               {localizeText(metric.label, locale)}
             </AppText>
           </>
@@ -704,7 +704,7 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "#D8E9DE",
+    borderColor: "#CCE0DB",
   },
   emeraldHero: {
     backgroundColor: colors.brandDark,
@@ -820,7 +820,7 @@ const styles = StyleSheet.create({
   metricTile: {
     flexGrow: 1,
     flexBasis: 104,
-    backgroundColor: "#15582E",
+    backgroundColor: "#154E44",
     borderRadius: radii.md,
     padding: spacing.md,
     gap: 4,
@@ -867,7 +867,7 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: "#D8E9DE",
+    borderColor: "#CCE0DB",
   },
   recordIcon: {
     width: 38,

@@ -45,16 +45,11 @@ jest.mock("expo-file-system", () => ({
 }));
 
 jest.mock("@/lib/mobile-session", () => {
-  class FakeMobileApiError extends Error {
-    constructor(
-      readonly status: number,
-      message = "Request failed",
-    ) {
-      super(message);
-    }
-  }
+  const actual = jest.requireActual<typeof import("@/lib/mobile-session")>(
+    "@/lib/mobile-session",
+  );
   return {
-    MobileApiError: FakeMobileApiError,
+    ...actual,
     mobileAuthedRequest: (...args: unknown[]) => mockMobileAuthedRequest(...args),
   };
 });

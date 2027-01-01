@@ -488,7 +488,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     backgroundColor: colors.brandPale,
     borderWidth: 1,
-    borderColor: '#D8E9DE',
+    borderColor: '#CCE0DB',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
   },
   guideBtnActive: {
     backgroundColor: colors.dangerPale,
-    borderColor: '#FECDD3',
+    borderColor: '#F5CCD3',
   },
   guideText: {
     fontSize: 12,
@@ -511,7 +511,7 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#D8E9DE',
+    borderColor: '#CCE0DB',
     backgroundColor: colors.brandPale,
     alignItems: 'center',
     justifyContent: 'center',
@@ -521,7 +521,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.14)',
   },
   iconBtnActive: {
-    borderColor: '#FECDD3',
+    borderColor: '#F5CCD3',
     backgroundColor: colors.dangerPale,
   },
 });

@@ -1,70 +1,59 @@
-# Palito mobile design system
+# Palito Design System
 
-Source: [Figma ALL SCREENS](https://www.figma.com/design/gO7Dw9643GnykZaLhGCidh?node-id=24466-64175). Refreshed 2026-11-14. Existing mobile frames are visual authority; SRS is functional authority.
+Canonical token source of truth: [`frontend/shared/src/colors.ts`](../frontend/shared/src/colors.ts) and [`frontend/shared/src/typography.ts`](../frontend/shared/src/typography.ts), mirrored in [`frontend/web/src/app/globals.css`](../frontend/web/src/app/globals.css) and [`frontend/mobile/src/theme/index.ts`](../frontend/mobile/src/theme/index.ts).
 
-## Color
+## Color System — Deep Riverine Pine-Teal + Mineral Stone
 
-| Semantic purpose | Source value | Notes |
+Palito uses a calm, high-contrast **Deep Riverine Pine-Teal** primary brand paired with crisp **Mineral Stone** neutrals and harmonized clinical/agricultural status colors. Every text/surface pair meets WCAG 2.1 AA (≥ 4.5:1), and primary actions + body ink exceed WCAG AAA (≥ 7.0:1) for bright outdoor sunlight legibility on Android phones.
+
+| Semantic Token | Hex | Contrast / Usage |
 |---|---|---|
-| Screen background | #F8FAFC | Light cool neutral |
-| Card / inverse text | #FFFFFF | No translucent glass panels |
-| Primary text | #1F2937 | Gray 80 |
-| Secondary text | #4B5563 | Gray 60 |
-| Muted / border | #94A3B8 / #E2E8F0 | Gray 40 / 20; muted color cannot be sole status cue |
-| Green primary | #15803D | Brand 60, primary CTA and active icon |
-| Green header / deep | #0A401E / #05200F | Brand 80 / 90; actual home header is very dark green |
-| Green strong | #0F602D | Brand 70 |
-| Green tint | #EBF4EE / #D8E9DE | Brand 5 / 10 |
-| Green mid | #B1D4BE / #8ABF9E / #63AA7D | Brand 20 / 30 / 40 |
-| Warning | #F59E0B / #FEF3C7 | Icon / background, pair with dark text |
-| Critical banner | #D41406 | Visible dashboard emergency alert |
-| Destructive | #F43F5E / #881337 | Status accent / strong text |
-| AI accent | #9333EA / #F3E8FF | Analysis/forecast notice, not a competing brand |
-| Success | #10B981 | Use status label and icon together |
+| `brand` (Primary) | `#1B5E52` | **7.58:1 (AAA)** on `#FFFFFF` — primary CTAs, active tabs, accents |
+| `brandDark` (Hover / Strong) | `#13483F` | **10.36:1 (AAA)** on `#FFFFFF` — button hover, dark brand labels, focus outlines |
+| `brandDeep` (Hero / Deep) | `#0C302A` | **12.88:1 (AAA)** on `#EDF5F3` — sign-in brand panel, deep headers, toasts |
+| `brandSurfaceDark` | `#154E44` | Elevated KPI tiles inside dark mobile brand banners |
+| `brandPale` (Soft Tint) | `#EDF5F3` | Subtle active nav highlight, icon wells, soft banner surfaces |
+| `brandBorder` (Strong Tint) | `#CCE0DB` | Hairline border for tinted brand cards and pills |
+| `brandHoverTint` | `#DCECE8` | Hover fill for secondary brand buttons |
+| `brandOnDarkAccent` | `#7DD3C0` | High-contrast accent icon on `#0C302A` dark surfaces |
+| `background` (Canvas) | `#F6F7F6` | Crisp architectural mineral-stone canvas |
+| `surface` (Card / Sheet) | `#FFFFFF` | Primary card and modal background |
+| `surfaceMuted` | `#EFF2F1` | Table headers and secondary row hover |
+| `text` (Primary Ink) | `#17211F` | **16.49:1 (AAA)** primary headings and body copy |
+| `textSecondary` | `#465451` | **7.93:1 (AAA)** secondary descriptions |
+| `muted` | `#61706D` | **5.19:1** on white / **4.83:1 (AA)** on canvas — captions & metadata |
+| `border` / `borderStrong` | `#DDE3E1` / `#C5CECB` | Card dividers and form input outlines |
+| `disabled` | `#8F9D99` | Disabled icons and subtle chevrons |
+| `danger` / `dangerPale` / `dangerBorder` | `#B42336` / `#FDF2F4` / `#F5CCD3` | **6.49:1 (AA+)** Clinical Crimson — urgent vet visits & destructive confirmations |
+| `warning` / `warningPale` / `warningBorder` | `#9A5B13` / `#FEF9EE` / `#F2DCA8` | **5.15:1 (AA)** Harvest Ochre — pending approvals, awaiting premium, cautions |
+| `info` / `infoPale` / `infoBorder` | `#1E4E8C` / `#EFF5FC` / `#C8DCF4` | **7.58:1 (AAA)** Trust Slate-Blue — informational notices |
 
-Do not adopt unrelated purple/blue generic `Primary` variables from the inherited library. Do not introduce a new dark theme in this phase. Validate actual foreground/background contrast and text-size behavior; a source swatch does not prove accessibility.
+Contrast invariants are verified automatically in [`frontend/web/src/__tests__/web-workflows.test.ts`](../frontend/web/src/__tests__/web-workflows.test.ts).
 
-## Type
+## Typography (Developer-Only Presets)
 
-Anek Bangla is the principal family, with 400, 500, 600 and 700 files bundled. Plus Jakarta Sans 400, 600 and 700 supports Latin labels where the source uses it. Font exports in `frontend/mobile/assets/palito/manifest.ts` are `AnekBanglaRegular`, `AnekBanglaMedium`, `AnekBanglaSemiBold`, `AnekBanglaBold`, `PlusJakartaSansRegular`, `PlusJakartaSansSemiBold`, `PlusJakartaSansBold`.
+Default families are **Anek Bangla** (400/500/600/700) for Bengali and **Plus Jakarta Sans** (400/600/700) for English, configured in [`frontend/shared/src/typography.ts`](../frontend/shared/src/typography.ts).
 
-| Source role | Size / line height | Weight |
+Developers can switch the app-wide font pairing by editing two constants in `frontend/shared/src/typography.ts`:
+- `ACTIVE_BENGALI_FONT` — 9 presets (`anek-bangla`, `noto-sans-bengali`, `noto-serif-bengali`, `hind-siliguri`, `tiro-bangla`, `mina`, `baloo-da-2`, `galada`, `shadhinota`).
+- `ACTIVE_ENGLISH_FONT` — 9 presets (`plus-jakarta-sans`, `inter`, `times-new-roman`, `merriweather`, `lora`, `source-serif-4`, `ibm-plex-sans`, `dm-sans`, `georgia`).
+
+See [`frontend/shared/assets/fonts/README.md`](../frontend/shared/assets/fonts/README.md) for optional self-hosted `.woff2` / `.ttf` setup (e.g. Shadhinota).
+
+| Role | Size / Line Height | Weight |
 |---|---|---|
 | Supporting metadata | 12 / 16 | Regular or medium |
 | Secondary body | 14 / 20 | Regular |
 | Body / button | 16 / 22–26 | Regular / semibold |
 | Section heading | 18 / 24 | Bold |
 | Screen heading | 20 / 28 | Bold |
-| Prominent value | 24 / 32 | Bold |
-| Onboarding headline | 30 / 38 | Bold |
+| Prominent value | 24 / 32 | Bold (use `tabular-nums`) |
+| Sign-in headline | 30 / 38 | Bold |
 
-Use these as hierarchy, not fixed-height text boxes. Allow Bangla ascenders/descenders, dynamic type, wrapping and longer English labels. Never shrink important text to preserve a screenshot crop.
+## Layout, Accessibility & Interaction Standards
 
-Font binaries are downloaded from the official [Expo Google Fonts repository](https://github.com/expo/google-fonts/tree/main/font-packages). Local OFL licenses sit alongside fonts. No font-package dependency was added; no runtime font download is required.
-
-## Layout and components
-
-- Reference canvas is 375px wide. Main horizontal inset is 16; spacing rhythm 8, 12, 16, 24. Do not hardcode the screen width.
-- White cards use 12–16px corners; hero bottom corners and some editorial cards use 24. Buttons usually use 14px corners and a 48px minimum height.
-- Card shadows are subtle: #0F172A at 0.03, offset 0/4, blur 8; and 0.02, offset 0/8, blur 16. Native elevation must remain restrained.
-- Deep green headers use white labels; next action is visually distinct. Tabs have a thin green active underline.
-- Farmer bottom navigation is Home / Animals / Scan / Wallet / Profile, with a green circular center action. Keep route labels, accessibility labels and touch areas.
-- Primary buttons fill available width on forms; destructive decisions require explicit confirmation. Secondary buttons never compete with the primary.
-- Animal cards show original cow image, name, species/breed, age, health and insured/secured status. A colored dot alone is insufficient.
-- Status cards contain a label, date, value and next action. Financial progress is Applied → Verified → Approved → Disbursed.
-- Use 44pt/48dp touch targets, safe-area padding, scrollable forms and keyboard avoidance. Role queues use native list rows/cards, not tiny desktop tables.
-
-## Original imagery
-
-Asset manifest and source provenance are finalized after downloads in `assets/palito`. Original photos remain data-slot images; vectors may be exported as exact assembled illustration nodes to retain Figma geometry. Do not substitute emoji or generated logos. Reference screenshots under `docs/.references` are QA artifacts, not runtime assets.
-
-Before marking visual parity complete, verify local file existence, correct slot, crop/fit and effective geometry at its callsite. Screen screenshots contain status bars and UI; never use them to implement a screen.
-
-## Missing screens
-
-Reuse the established typography, green header, white cards, semantic statuses and illustrated entry points for veterinarian, bank, insurer and admin screens. Give each role relevant summaries, queue filters, detail/evidence pages and clear decisions. Keep lower-literacy farmer flows short, use readable Bangla and explain irreversible demo actions before confirming.
-
-## Interaction states
-
-Every screen needs intentional loading, empty, unavailable/offline, validation, confirmation and success behavior where applicable. Error messages must identify a recovery action. Simulation labels belong near demo-dependent actions, not in every visual heading. Respect reduced motion; native focus and screen-reader order follow reading order.
-
+- **Touch targets:** Minimum `44×44px` on Web and `44–48dp` on Mobile across all buttons, tabs, voice controls, and form fields.
+- **Responsive discipline:** Mobile-first (`320px` / `360px` / `375px` up to `1440px`), zero horizontal overflow, safe-area padding, and keyboard avoidance on mobile modals/forms.
+- **Status clarity:** Never rely on color alone — always pair status badges with localized labels and icons, and keep Bangla/English copy free of internal technical jargon or raw HTTP status codes.
+- **Voice ergonomics:** All farmer forms, Urgent Visit symptoms, and AI Assistant composers include tap-to-start / tap-to-stop Bangla & English dictation with live timer (`শুনছি… ০:০৪`) and `"লেখা হচ্ছে…"` feedback.
+- **Reduced motion & focus:** Respect `prefers-reduced-motion`, preserve visible focus rings (`--brand-hover`), and trap scroll cleanly inside `<dialog>` modals.

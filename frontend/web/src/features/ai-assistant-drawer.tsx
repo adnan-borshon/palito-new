@@ -487,8 +487,8 @@ function AiAssistantDrawerInner({
                   }}
                   className={`min-h-9 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors ${
                     !selectedAnimalId
-                      ? 'border-[#15803D] bg-[#15803D] text-white'
-                      : 'border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]'
+                      ? 'border-[#1B5E52] bg-[#1B5E52] text-white'
+                      : 'border-[#DDE3E1] bg-white text-[#465451] hover:bg-[#F6F7F6]'
                   }`}
                 >
                   {t(locale, 'সাধারণ প্রশ্ন', 'General')}
@@ -506,11 +506,11 @@ function AiAssistantDrawerInner({
                       }}
                       className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors ${
                         selected
-                          ? 'border-[#15803D] bg-[#EBF4EE] text-[#0A401E]'
-                          : 'border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]'
+                          ? 'border-[#1B5E52] bg-[#EDF5F3] text-[#0C302A]'
+                          : 'border-[#DDE3E1] bg-white text-[#465451] hover:bg-[#F6F7F6]'
                       }`}
                     >
-                      <WebIcon name="paw" className="h-3.5 w-3.5 text-[#15803D]" />
+                      <WebIcon name="paw" className="h-3.5 w-3.5 text-[#1B5E52]" />
                       <span>
                         {a.name} · {a.tag} ({localizeText(a.species, locale)})
                       </span>
@@ -548,13 +548,13 @@ function AiAssistantDrawerInner({
 
         {/* Thread History Picker */}
         {showHistory && (
-          <div className="rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2 max-h-44 overflow-y-auto">
+          <div className="rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6] p-3 space-y-2 max-h-44 overflow-y-auto">
             {loadingThreads ? (
-              <p className="text-xs text-[#64748B]">
+              <p className="text-xs text-[#61706D]">
                 {t(locale, 'ইতিহাস লোড হচ্ছে…', 'Loading conversations…')}
               </p>
             ) : threads.length === 0 ? (
-              <p className="text-xs text-[#64748B]">
+              <p className="text-xs text-[#61706D]">
                 {t(
                   locale,
                   'এখনও কোনো আলাপ সংরক্ষিত নেই।',
@@ -569,13 +569,13 @@ function AiAssistantDrawerInner({
                   onClick={() => void openThread(thread.id)}
                   className={`w-full text-left rounded-[10px] border px-3 py-2 text-xs transition-colors cursor-pointer ${
                     activeThreadId === thread.id
-                      ? 'border-[#15803D] bg-[#EBF4EE] text-[#0A401E] font-semibold'
-                      : 'border-[#E2E8F0] bg-white text-[#334155] hover:bg-[#F1F5F9]'
+                      ? 'border-[#1B5E52] bg-[#EDF5F3] text-[#0C302A] font-semibold'
+                      : 'border-[#DDE3E1] bg-white text-[#334155] hover:bg-[#EFF2F1]'
                   }`}
                 >
                   <div className="truncate font-semibold">{thread.title}</div>
                   {thread.animal && (
-                    <div className="text-[11px] text-[#64748B] truncate mt-0.5">
+                    <div className="text-[11px] text-[#61706D] truncate mt-0.5">
                       {thread.animal.name} · {thread.animal.tag}
                     </div>
                   )}
@@ -588,22 +588,22 @@ function AiAssistantDrawerInner({
         {/* Chat Feed */}
         <div
           aria-live="polite"
-          className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3 min-h-[250px] max-h-[380px] overflow-y-auto"
+          className="rounded-[14px] border border-[#DDE3E1] bg-[#F6F7F6] p-4 space-y-3 min-h-[250px] max-h-[380px] overflow-y-auto"
         >
           {messages.length === 0 ? (
             <div className="space-y-3.5 py-5 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#EBF4EE] text-[#15803D]">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#EDF5F3] text-[#1B5E52]">
                 <WebIcon name="sparkles" className="h-5 w-5" />
               </div>
               <div className="space-y-1">
-                <p className="text-sm font-bold text-[#1F2937]">
+                <p className="text-sm font-bold text-[#17211F]">
                   {t(
                     locale,
                     'কীভাবে সাহায্য করতে পারি?',
                     'How can I help your farm today?',
                   )}
                 </p>
-                <p className="text-xs text-[#64748B]">
+                <p className="text-xs text-[#61706D]">
                   {t(
                     locale,
                     'নিচের যেকোনো বিষয়ে চাপ দিন, অথবা বাংলায় / বাংলিশে প্রশ্ন লিখুন বা ছবি যুক্ত করুন',
@@ -618,7 +618,7 @@ function AiAssistantDrawerInner({
                     type="button"
                     disabled={sending}
                     onClick={() => void sendMessage(item.prompt)}
-                    className="rounded-full border border-[#D8E9DE] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F602D] hover:bg-[#EBF4EE] transition-colors cursor-pointer disabled:opacity-50"
+                    className="rounded-full border border-[#CCE0DB] bg-white px-3.5 py-2 text-xs font-semibold text-[#13483F] hover:bg-[#EDF5F3] transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {item.label}
                   </button>
@@ -636,8 +636,8 @@ function AiAssistantDrawerInner({
                   <div
                     className={`max-w-[90%] rounded-[14px] px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words ${
                       isUser
-                        ? 'bg-[#15803D] text-white'
-                        : 'border border-[#E2E8F0] bg-white text-[#1F2937] shadow-2xs'
+                        ? 'bg-[#1B5E52] text-white'
+                        : 'border border-[#DDE3E1] bg-white text-[#17211F] shadow-2xs'
                     }`}
                   >
                     {!isUser && (
@@ -666,7 +666,7 @@ function AiAssistantDrawerInner({
                     {!isUser &&
                       msg.suggestedActions &&
                       msg.suggestedActions.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[#F1F5F9] pt-2.5">
+                        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[#EFF2F1] pt-2.5">
                           {msg.suggestedActions.map((act) => (
                             <button
                               key={act}
@@ -674,8 +674,8 @@ function AiAssistantDrawerInner({
                               onClick={() => handleSuggestedAction(act)}
                               className={`rounded-[8px] border px-2.5 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
                                 act === 'urgent_visit'
-                                  ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C] hover:bg-[#FFE4E6]'
-                                  : 'border-[#D8E9DE] bg-[#EBF4EE] text-[#0F602D] hover:bg-[#DCFCE7]'
+                                  ? 'border-[#F5CCD3] bg-[#FDF2F4] text-[#B42336] hover:bg-[#FADDE2]'
+                                  : 'border-[#CCE0DB] bg-[#EDF5F3] text-[#13483F] hover:bg-[#DCECE8]'
                               }`}
                             >
                               {actionLabel(act)}
@@ -689,10 +689,10 @@ function AiAssistantDrawerInner({
             })
           )}
           {sending && (
-            <div className="flex items-center gap-2 text-xs font-medium text-[#64748B]">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#61706D]">
               <WebIcon
                 name="clock"
-                className="h-3.5 w-3.5 animate-spin text-[#15803D]"
+                className="h-3.5 w-3.5 animate-spin text-[#1B5E52]"
               />
               <span>
                 {t(locale, 'পরামর্শ তৈরি হচ্ছে…', 'Preparing guidance…')}
@@ -704,8 +704,8 @@ function AiAssistantDrawerInner({
 
         {/* Attached Photo Preview Chip */}
         {attachedPhoto && (
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#D8E9DE] bg-[#EBF4EE] px-3 py-1 text-xs font-semibold text-[#0A401E]">
-            <WebIcon name="camera" className="h-3.5 w-3.5 text-[#15803D]" />
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#CCE0DB] bg-[#EDF5F3] px-3 py-1 text-xs font-semibold text-[#0C302A]">
+            <WebIcon name="camera" className="h-3.5 w-3.5 text-[#1B5E52]" />
             <span className="max-w-[200px] truncate">{attachedPhoto.name}</span>
             <button
               type="button"
@@ -721,7 +721,7 @@ function AiAssistantDrawerInner({
         {error && (
           <div
             role="alert"
-            className="rounded-[12px] border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs font-semibold text-[#BE123C]"
+            className="rounded-[12px] border border-[#F5CCD3] bg-[#FDF2F4] px-3.5 py-2.5 text-xs font-semibold text-[#B42336]"
           >
             {error}
           </div>
@@ -731,7 +731,7 @@ function AiAssistantDrawerInner({
           <div
             role="status"
             aria-live="polite"
-            className="text-xs font-medium text-[#475569] px-1"
+            className="text-xs font-medium text-[#465451] px-1"
           >
             {voiceStatus}
           </div>
@@ -759,7 +759,7 @@ function AiAssistantDrawerInner({
               aria-label={t(locale, 'ছবি যুক্ত করুন', 'Attach animal photo')}
               title={t(locale, 'পশুর ছবি দিন (PNG/JPEG)', 'Attach animal photo')}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-[#CBD5E1] bg-white text-[#0F602D] hover:border-[#15803D] hover:bg-[#EBF4EE] cursor-pointer disabled:opacity-50"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-[#C5CECB] bg-white text-[#13483F] hover:border-[#1B5E52] hover:bg-[#EDF5F3] cursor-pointer disabled:opacity-50"
             >
               <WebIcon
                 name={uploadingPhoto ? 'clock' : 'camera'}
@@ -795,7 +795,7 @@ function AiAssistantDrawerInner({
               'লক্ষণ লিখুন (যেমন: গরুর জ্বর হয়েছে)…',
               'Type symptoms or ask a question…',
             )}
-            className="flex-1 min-w-0 min-h-11 rounded-[12px] border border-[#CBD5E1] bg-white px-3.5 text-sm text-[#1F2937] focus:border-[#15803D] focus:outline-none"
+            className="flex-1 min-w-0 min-h-11 rounded-[12px] border border-[#C5CECB] bg-white px-3.5 text-sm text-[#17211F] focus:border-[#1B5E52] focus:outline-none"
           />
           <Button
             type="submit"
@@ -811,7 +811,7 @@ function AiAssistantDrawerInner({
           </Button>
         </form>
 
-        <p className="text-[11px] leading-relaxed text-[#64748B]">
+        <p className="text-[11px] leading-relaxed text-[#61706D]">
           {disclaimer ||
             t(
               locale,

@@ -741,7 +741,7 @@ export default function IdentityScreen() {
                 {profile.locale === 'en' ? 'Welcome' : 'স্বাগতম'} · {profile.displayName}
               </Text>
               <View style={styles.linksGroup}>
-                {(!roles.length || roles.includes('VET') || profile.features?.alerts || profile.features?.partnerships) && (
+                {(!roles.length || roles.includes('VET') || profile.features?.alerts) && (
                   <Link style={styles.link} href="/care">
                     {t(uiLocale, 'খামার ও চিকিৎসা', 'Farm & Herd Care')}
                   </Link>
@@ -1195,9 +1195,9 @@ const styles = StyleSheet.create({
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   markWrap: { width: 44, height: 44, borderRadius: radii.md, backgroundColor: colors.surface, padding: 6, alignItems: 'center', justifyContent: 'center' },
   mark: { width: 32, height: 32 },
-  avatar: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: '#D8E9DE' },
+  avatar: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: '#CCE0DB' },
   heroTitle: { fontSize: 20, color: colors.surface, fontWeight: '700' },
-  heroSub: { fontSize: 13, color: '#D8E9DE', marginTop: 2 },
+  heroSub: { fontSize: 13, color: '#CCE0DB', marginTop: 2 },
   heroLangBtn: { minHeight: 36, paddingHorizontal: 12, borderRadius: radii.pill, backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.32)', alignItems: 'center', justifyContent: 'center' },
   heroLangText: { fontSize: 12, fontWeight: '700', color: colors.surface },
   surfaceCard: { backgroundColor: colors.surface, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: 12 },
@@ -1208,8 +1208,8 @@ const styles = StyleSheet.create({
   group: { gap: 6 },
   copy: { fontSize: 15, color: colors.text },
   hint: { fontSize: 12, color: colors.muted },
-  statusBox: { fontSize: 14, color: colors.brandDeep, backgroundColor: colors.brandPale, borderRadius: radii.md, padding: 12, borderWidth: 1, borderColor: '#D8E9DE' },
-  secretBox: { gap: 6, backgroundColor: colors.brandPale, borderRadius: radii.md, padding: 12, borderWidth: 1, borderColor: '#D8E9DE' },
+  statusBox: { fontSize: 14, color: colors.brandDeep, backgroundColor: colors.brandPale, borderRadius: radii.md, padding: 12, borderWidth: 1, borderColor: '#CCE0DB' },
+  secretBox: { gap: 6, backgroundColor: colors.brandPale, borderRadius: radii.md, padding: 12, borderWidth: 1, borderColor: '#CCE0DB' },
   secretCode: { fontSize: 13, fontWeight: '700', color: colors.brandDeep },
   input: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, padding: 12, color: colors.text, fontSize: 16, backgroundColor: colors.background },
   consent: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
@@ -1219,5 +1219,5 @@ const styles = StyleSheet.create({
   textLinkPrimary: { fontSize: 13, fontWeight: '700', color: colors.brandDark },
   textLinkMuted: { fontSize: 13, fontWeight: '600', color: colors.muted },
   flex: { flex: 1 },
-  link: { minHeight: 48, padding: 14, borderRadius: radii.md, backgroundColor: colors.brandPale, borderWidth: 1, borderColor: '#D8E9DE', fontSize: 15, color: colors.brandDeep, fontWeight: '600' },
+  link: { minHeight: 48, padding: 14, borderRadius: radii.md, backgroundColor: colors.brandPale, borderWidth: 1, borderColor: '#CCE0DB', fontSize: 15, color: colors.brandDeep, fontWeight: '600' },
 });

@@ -23,6 +23,7 @@ import {
   ENGLISH_FONT_PRESETS,
   resolveWebFontVariables,
 } from '@palito/shared/typography';
+import { PALITO_COLORS } from '@palito/shared/colors';
 
 test('live workspace links gate care, finance, operations, and inbox strictly by server profile and role', () => {
   const farmerLinks = workspaceLinks({
@@ -34,7 +35,6 @@ test('live workspace links gate care, finance, operations, and inbox strictly by
       calves: true,
       vaccines: true,
       alerts: true,
-      partnerships: false,
       voice: true,
       financeSandbox: false,
     },
@@ -65,7 +65,6 @@ test('live workspace links gate care, finance, operations, and inbox strictly by
       calves: false,
       vaccines: false,
       alerts: false,
-      partnerships: false,
       voice: false,
       financeSandbox: true,
     },
@@ -95,7 +94,6 @@ test('live workspace links gate care, finance, operations, and inbox strictly by
       calves: false,
       vaccines: false,
       alerts: false,
-      partnerships: false,
       voice: false,
       financeSandbox: false,
     },
@@ -283,4 +281,30 @@ test('user-facing localizeText removes sandbox, maker/checker, debt-first, and i
     const out = localizeText(raw, locale);
     assert.doesNotMatch(out, /sandbox|maker\/checker|debt-first|ins-sandbox-v1|non-authoritative|স্যান্ডবক্স|ঋণ-প্রথম/i);
   }
+});
+
+test('Palito Deep Riverine Pine-Teal color system passes WCAG AA/AAA contrast across primary, neutral, and status pairs', () => {
+  const lum = (hex: string) => {
+    const parts = hex
+      .slice(1)
+      .match(/../g)!
+      .map((x) => parseInt(x, 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * parts[0]! + 0.7152 * parts[1]! + 0.0722 * parts[2]!;
+  };
+  const ratio = (a: string, b: string) => {
+    const l1 = lum(a);
+    const l2 = lum(b);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  };
+
+  assert.notEqual(PALITO_COLORS.brand.toUpperCase(), '#15803D');
+  assert.ok(ratio(PALITO_COLORS.brand, PALITO_COLORS.surface) >= 7.0);
+  assert.ok(ratio(PALITO_COLORS.brandDark, PALITO_COLORS.surface) >= 7.0);
+  assert.ok(ratio(PALITO_COLORS.brandDeep, PALITO_COLORS.brandPale) >= 7.0);
+  assert.ok(ratio(PALITO_COLORS.text, PALITO_COLORS.surface) >= 12.0);
+  assert.ok(ratio(PALITO_COLORS.muted, PALITO_COLORS.background) >= 4.5);
+  assert.ok(ratio(PALITO_COLORS.danger, PALITO_COLORS.dangerPale) >= 4.5);
+  assert.ok(ratio(PALITO_COLORS.warning, PALITO_COLORS.warningPale) >= 4.5);
+  assert.ok(ratio(PALITO_COLORS.info, PALITO_COLORS.infoPale) >= 7.0);
 });

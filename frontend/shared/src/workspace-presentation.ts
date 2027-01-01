@@ -249,7 +249,7 @@ export function classifyCardPresentation(
     icon = "shopping-bag";
   } else if (/content|article|education|শিক্ষা/.test(lower)) {
     icon = "book-open";
-  } else if (/partnership|investor|organization|staff|activation|user|বিনিয়োগ/.test(lower)) {
+  } else if (/organization|staff|activation|user/.test(lower)) {
     icon = "users";
   } else if (/audit|report|export|অডিট|প্রতিবেদন/.test(lower)) {
     icon = "bar-chart-3";
@@ -412,7 +412,7 @@ export function classifyActionPresentation(
   else if (/video/.test(lower)) icon = "phone";
   else if (/vaccine|policy|claim|insur|approve|verify|টিকা|বীমা/.test(lower)) icon = "shield-check";
   else if (/loan|valuation|collateral|quote|wallet|bank|ঋণ|জামানত/.test(lower)) icon = "landmark";
-  else if (/partnership|staff|user|organization|activation|বিনিয়োগ/.test(lower)) icon = "users";
+  else if (/staff|user|organization|activation/.test(lower)) icon = "users";
   else if (/pharmacy|product|cart|order|বাজার/.test(lower)) icon = "shopping-bag";
   else if (/content|article|education|publish|শিক্ষা/.test(lower)) icon = "book-open";
   else if (/report|audit|export|অডিট|প্রতিবেদন/.test(lower)) icon = "bar-chart-3";

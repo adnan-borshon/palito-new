@@ -366,7 +366,7 @@ export default function StaffIdentity() {
           <Link
             href="/identity"
             prefetch={false}
-            className="rounded-[10px] border border-[#E2E8F0] bg-white shadow-2xs"
+            className="rounded-[10px] border border-[#DDE3E1] bg-white shadow-2xs"
           >
             <WebIcon name="user" className="h-4 w-4 shrink-0" />
             পালিতো · Back to account
@@ -376,7 +376,7 @@ export default function StaffIdentity() {
     >
       {freeMfaEnabled && (
         <div
-          className="grid grid-cols-2 gap-1.5 rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/60 p-1.5"
+          className="grid grid-cols-2 gap-1.5 rounded-[12px] border border-[#CCE0DB] bg-[#EDF5F3]/60 p-1.5"
           role="group"
           aria-label="Staff MFA method"
         >
@@ -402,10 +402,10 @@ export default function StaffIdentity() {
       {mfaMode === "free" ? (
         <div className="space-y-4">
           <div className="space-y-1">
-            <h1 className="text-2xl font-bold text-[#0A401E]">
+            <h1 className="text-2xl font-bold text-[#0C302A]">
               Staff Sign In
             </h1>
-            <p className="text-sm text-[#475569]">
+            <p className="text-sm text-[#465451]">
               Sign in with your organization email and password, then verify using an email code or Authenticator app (Google Authenticator / Authy).
             </p>
           </div>
@@ -414,7 +414,7 @@ export default function StaffIdentity() {
             <p
               role="status"
               aria-live="polite"
-              className="rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/50 px-4 py-3 text-sm font-medium text-[#1F2937]"
+              className="rounded-[12px] border border-[#CCE0DB] bg-[#EDF5F3]/50 px-4 py-3 text-sm font-medium text-[#17211F]"
             >
               {freeBusy ? "অপেক্ষা করুন · Please wait…" : freeMessage}
             </p>
@@ -509,11 +509,11 @@ export default function StaffIdentity() {
               )}
 
               {freeMethod === "totp" && freeTotpSetup && !freeTotpSetup.enrolled && freeTotpSetup.secret && (
-                <div className="rounded-[12px] border border-[#D8E9DE] bg-[#F8FAFC] p-3.5 space-y-2 text-xs">
-                  <div className="font-semibold text-[#0F602D]">
+                <div className="rounded-[12px] border border-[#CCE0DB] bg-[#F6F7F6] p-3.5 space-y-2 text-xs">
+                  <div className="font-semibold text-[#13483F]">
                     Manual Setup Key (Google Authenticator / Authy)
                   </div>
-                  <div className="font-mono text-sm font-bold break-all text-[#1F2937] select-all">
+                  <div className="font-mono text-sm font-bold break-all text-[#17211F] select-all">
                     {freeTotpSetup.secret}
                   </div>
                   {freeTotpSetup.otpauthUri && (
@@ -543,7 +543,7 @@ export default function StaffIdentity() {
                     <label htmlFor="staff-free-mfa-code" className="block">
                       {freeMethod === "email" ? "Email verification code" : "Authenticator 6-digit code"}
                     </label>
-                    <p id="staff-free-mfa-hint" className="text-xs text-[#64748B]">
+                    <p id="staff-free-mfa-hint" className="text-xs text-[#61706D]">
                       Enter the 6-digit verification code.
                     </p>
                     <input
@@ -592,7 +592,7 @@ export default function StaffIdentity() {
         <>
       <div
         aria-label="Staff verification progress"
-        className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-1.5"
+        className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-[12px] border border-[#DDE3E1] bg-[#F6F7F6] p-1.5"
       >
         {[
           "1. Credentials",
@@ -604,10 +604,10 @@ export default function StaffIdentity() {
             key={label}
             className={`rounded-[8px] px-2.5 py-1.5 text-center text-xs font-semibold ${
               index === stageIndex
-                ? "bg-[#15803D] text-white"
+                ? "bg-[#1B5E52] text-white"
                 : index < stageIndex
-                  ? "bg-[#EBF4EE] text-[#0F602D]"
-                  : "text-[#64748B]"
+                  ? "bg-[#EDF5F3] text-[#13483F]"
+                  : "text-[#61706D]"
             }`}
           >
             {label}
@@ -619,23 +619,23 @@ export default function StaffIdentity() {
         <h1
           ref={heading}
           tabIndex={-1}
-          className="text-2xl font-bold text-[#0A401E]"
+          className="text-2xl font-bold text-[#0C302A]"
         >
           {staffSteps[step]}
         </h1>
         {!credential && step !== "recover" && (
-          <p className="break-words text-sm font-semibold text-[#0F602D]">
+          <p className="break-words text-sm font-semibold text-[#13483F]">
             {form.email}
           </p>
         )}
-        <p className="text-sm text-[#475569]">{help}</p>
+        <p className="text-sm text-[#465451]">{help}</p>
       </div>
 
       {(busy || message) && (
         <p
           role="status"
           aria-live="polite"
-          className="rounded-[12px] border border-[#D8E9DE] bg-[#EBF4EE]/50 px-4 py-3 text-sm font-medium text-[#1F2937]"
+          className="rounded-[12px] border border-[#CCE0DB] bg-[#EDF5F3]/50 px-4 py-3 text-sm font-medium text-[#17211F]"
         >
           {busy ? "অপেক্ষা করুন · Please wait…" : message}
         </p>
@@ -701,7 +701,7 @@ export default function StaffIdentity() {
       </form>
 
       {choices.length > 0 && (
-        <div className="flex flex-wrap gap-2.5 border-t border-[#E2E8F0] pt-4">
+        <div className="flex flex-wrap gap-2.5 border-t border-[#DDE3E1] pt-4">
           {choices.map((choice) => (
             <button
               key={choice.label}

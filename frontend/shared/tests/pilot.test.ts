@@ -16,7 +16,6 @@ function fixture(vet = false) {
             alerts: true,
             voice: true,
             vaccines: true,
-            partnerships: true,
           },
         } as T;
       if (request?.method) {
@@ -46,8 +45,6 @@ function fixture(vet = false) {
           items: [{ code: "savar.dhaka", district: "ঢাকা", upazila: "সাভার" }],
           current: { area: "savar.dhaka", version: 1 },
         } as T;
-      if (path === "/partnerships")
-        return { me: { district: "ঢাকা" }, pending: [], items: [] } as T;
       const items = path.startsWith("/farms")
         ? [{ name: "Farm", id: "farm" }]
         : path.startsWith("/appointments") && vet
@@ -118,23 +115,6 @@ test("voice opens an unsaved calf draft and cannot submit", async () => {
   assert.match(workspace.view.form!.title, /Add calf/);
   await workspace.spokenNavigation("save");
   assert.equal(writes.length, 0);
-});
-test("proposal amounts convert to integer poisha with no floating point drift", async () => {
-  const { workspace, writes, press } = fixture();
-  await workspace.home();
-  await workspace.partnerships();
-  await press("New proposal");
-  await workspace.submit({
-    title: "Test",
-    farmId: "farm",
-    months: "12",
-    requested: "80000.01",
-    contribution: "20000",
-    terms: "test",
-    photoId: "none",
-    confirm: "true",
-  });
-  assert.equal((writes[0]!.body as { requested: string }).requested, "8000001");
 });
 test("spoken inbox reads newest unread notices and pages without marking them read", async () => {
   const { workspace, press, writes } = fixture();

@@ -94,14 +94,12 @@ test('M10 DEPLOYMENT_TIER separates development, test, staging pilot, and produc
 
   for (const tier of ['production', undefined]) {
     assert.throws(() => loadConfig({ ...validProductionEnv, DEPLOYMENT_TIER: tier, PUSH_PILOT_ENABLED: 'true', EXPO_ACCESS_TOKEN: 'synthetic-only' }), /Push pilot/);
-    assert.throws(() => loadConfig({ ...validProductionEnv, DEPLOYMENT_TIER: tier, PARTNERSHIPS_ENABLED: 'true' }), /Production forbids/);
   }
   const prodCfg = loadConfig(validProductionEnv);
   assert.equal(prodCfg.DEPLOYMENT_TIER, 'production');
   assert.equal(prodCfg.FINANCE_SANDBOX_ENABLED, false);
   assert.equal(prodCfg.EXTENSIONS_SANDBOX_ENABLED, false);
   assert.equal(prodCfg.CALVES_ENABLED, false);
-  assert.equal(prodCfg.PARTNERSHIPS_ENABLED, false);
   assert.equal(prodCfg.VACCINES_ENABLED, false);
   assert.equal(prodCfg.AREA_ALERTS_ENABLED, false);
   assert.equal(prodCfg.BANGLA_VOICE_ENABLED, false);

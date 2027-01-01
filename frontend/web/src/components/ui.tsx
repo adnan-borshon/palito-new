@@ -160,12 +160,12 @@ export function WebIcon({
 export type Tone = 'brand' | 'neutral' | 'success' | 'warning' | 'danger' | 'info';
 
 const badgeStyles: Record<Tone, string> = {
-  brand: 'bg-[#EBF4EE] text-[#0F602D] border-[#D8E9DE]',
-  success: 'bg-[#EBF4EE] text-[#15803D] border-[#D8E9DE]',
-  neutral: 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]',
-  warning: 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]',
-  danger: 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]',
-  info: 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]',
+  brand: 'bg-[#EDF5F3] text-[#13483F] border-[#CCE0DB]',
+  success: 'bg-[#EDF5F3] text-[#1B5E52] border-[#CCE0DB]',
+  neutral: 'bg-[#F6F7F6] text-[#465451] border-[#DDE3E1]',
+  warning: 'bg-[#FEF9EE] text-[#9A5B13] border-[#F2DCA8]',
+  danger: 'bg-[#FDF2F4] text-[#B42336] border-[#F5CCD3]',
+  info: 'bg-[#EFF5FC] text-[#1E4E8C] border-[#C8DCF4]',
 };
 
 export function Badge({
@@ -259,15 +259,15 @@ export function Button({
 }) {
   const variants = {
     primary:
-      'bg-[#15803D] text-white hover:bg-[#0F602D] active:bg-[#0A401E] border border-transparent shadow-xs',
+      'bg-[#1B5E52] text-white hover:bg-[#13483F] active:bg-[#0C302A] border border-transparent shadow-xs',
     secondary:
-      'bg-[#EBF4EE] text-[#0F602D] hover:bg-[#D8E9DE] border border-[#D8E9DE]',
+      'bg-[#EDF5F3] text-[#13483F] hover:bg-[#CCE0DB] border border-[#CCE0DB]',
     outline:
-      'bg-white text-[#1F2937] hover:bg-[#F8FAFC] border border-[#E2E8F0]',
+      'bg-white text-[#17211F] hover:bg-[#F6F7F6] border border-[#DDE3E1]',
     danger:
-      'bg-[#BE123C] text-white hover:bg-[#9F1239] border border-transparent',
+      'bg-[#B42336] text-white hover:bg-[#911B2B] border border-transparent',
     ghost:
-      'bg-transparent text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1F2937] border border-transparent',
+      'bg-transparent text-[#465451] hover:bg-[#F6F7F6] hover:text-[#17211F] border border-transparent',
   };
   const sizes = {
     sm: 'px-3 py-1.5 text-sm rounded-[8px]',
@@ -301,8 +301,8 @@ export function Card({
     <div
       className={`rounded-[16px] border p-5 ${
         tinted
-          ? 'bg-[#EBF4EE]/65 border-[#D8E9DE]'
-          : 'bg-white border-[#E2E8F0]'
+          ? 'bg-[#EDF5F3]/65 border-[#CCE0DB]'
+          : 'bg-white border-[#DDE3E1]'
       } ${className}`}
     >
       {children}
@@ -324,25 +324,25 @@ export function KpiCard({
   icon?: IconName;
 }) {
   const iconColors: Record<Tone, string> = {
-    brand: 'bg-[#EBF4EE] text-[#15803D]',
-    success: 'bg-[#EBF4EE] text-[#15803D]',
-    neutral: 'bg-[#F8FAFC] text-[#475569]',
-    warning: 'bg-[#FFFBEB] text-[#92400E]',
-    danger: 'bg-[#FFF1F2] text-[#BE123C]',
-    info: 'bg-[#EFF6FF] text-[#1D4ED8]',
+    brand: 'bg-[#EDF5F3] text-[#1B5E52]',
+    success: 'bg-[#EDF5F3] text-[#1B5E52]',
+    neutral: 'bg-[#F6F7F6] text-[#465451]',
+    warning: 'bg-[#FEF9EE] text-[#9A5B13]',
+    danger: 'bg-[#FDF2F4] text-[#B42336]',
+    info: 'bg-[#EFF5FC] text-[#1E4E8C]',
   };
   return (
-    <div className="rounded-[16px] border border-[#E2E8F0] bg-white p-4 flex flex-col justify-between gap-2">
+    <div className="rounded-[16px] border border-[#DDE3E1] bg-white p-4 flex flex-col justify-between gap-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-[#64748B]">{label}</span>
+        <span className="text-sm font-medium text-[#61706D]">{label}</span>
         {icon ? (
           <span className={`p-2 rounded-[10px] ${iconColors[tone]}`}>
             <WebIcon name={icon} className="w-4 h-4" />
           </span>
         ) : null}
       </div>
-      <div className="text-2xl font-bold text-[#1F2937] tabular-nums">{value}</div>
-      {hint ? <div className="text-xs text-[#64748B]">{hint}</div> : null}
+      <div className="text-2xl font-bold text-[#17211F] tabular-nums">{value}</div>
+      {hint ? <div className="text-xs text-[#61706D]">{hint}</div> : null}
     </div>
   );
 }
@@ -365,11 +365,11 @@ export function Field({
   const descId = error || hint ? `${inputId}-desc` : undefined;
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
-      <label htmlFor={inputId} className="text-sm font-semibold text-[#1F2937]">
+      <label htmlFor={inputId} className="text-sm font-semibold text-[#17211F]">
         {label}
       </label>
       {hintAbove && hint && !error ? (
-        <p id={descId} className="text-xs text-[#64748B]">
+        <p id={descId} className="text-xs text-[#61706D]">
           {hint}
         </p>
       ) : null}
@@ -377,15 +377,15 @@ export function Field({
         id={inputId}
         aria-describedby={props['aria-describedby'] ?? descId}
         aria-invalid={error ? true : props['aria-invalid']}
-        className="w-full rounded-[10px] border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm text-[#1F2937] placeholder:text-[#94A3B8] focus:border-[#15803D]"
+        className="w-full rounded-[10px] border border-[#DDE3E1] bg-white px-3.5 py-2 text-sm text-[#17211F] placeholder:text-[#8F9D99] focus:border-[#1B5E52]"
         {...props}
       />
       {error ? (
-        <span id={descId} role="alert" className="text-xs font-medium text-[#BE123C]">
+        <span id={descId} role="alert" className="text-xs font-medium text-[#B42336]">
           {error}
         </span>
       ) : !hintAbove && hint ? (
-        <span id={descId} className="text-xs text-[#64748B]">
+        <span id={descId} className="text-xs text-[#61706D]">
           {hint}
         </span>
       ) : null}
@@ -408,12 +408,12 @@ export function SelectField({
   const selectId = props.id ?? id;
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
-      <label htmlFor={selectId} className="text-sm font-semibold text-[#1F2937]">
+      <label htmlFor={selectId} className="text-sm font-semibold text-[#17211F]">
         {label}
       </label>
       <select
         id={selectId}
-        className="w-full rounded-[10px] border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm text-[#1F2937] focus:border-[#15803D]"
+        className="w-full rounded-[10px] border border-[#DDE3E1] bg-white px-3.5 py-2 text-sm text-[#17211F] focus:border-[#1B5E52]"
         {...props}
       >
         {options.map((opt) => (
@@ -422,7 +422,7 @@ export function SelectField({
           </option>
         ))}
       </select>
-      {hint ? <span className="text-xs text-[#64748B]">{hint}</span> : null}
+      {hint ? <span className="text-xs text-[#61706D]">{hint}</span> : null}
     </div>
   );
 }
@@ -440,16 +440,16 @@ export function TextareaField({
   const areaId = props.id ?? id;
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
-      <label htmlFor={areaId} className="text-sm font-semibold text-[#1F2937]">
+      <label htmlFor={areaId} className="text-sm font-semibold text-[#17211F]">
         {label}
       </label>
       <textarea
         id={areaId}
         rows={props.rows ?? 3}
-        className="w-full rounded-[10px] border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm text-[#1F2937] placeholder:text-[#94A3B8] focus:border-[#15803D]"
+        className="w-full rounded-[10px] border border-[#DDE3E1] bg-white px-3.5 py-2 text-sm text-[#17211F] placeholder:text-[#8F9D99] focus:border-[#1B5E52]"
         {...props}
       />
-      {hint ? <span className="text-xs text-[#64748B]">{hint}</span> : null}
+      {hint ? <span className="text-xs text-[#61706D]">{hint}</span> : null}
     </div>
   );
 }
@@ -501,8 +501,8 @@ export function TabsBar<T extends string>({
               <span
                 className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${
                   selected
-                    ? 'bg-[#EBF4EE] text-[#15803D]'
-                    : 'bg-[#F8FAFC] text-[#64748B]'
+                    ? 'bg-[#EDF5F3] text-[#1B5E52]'
+                    : 'bg-[#F6F7F6] text-[#61706D]'
                 }`}
               >
                 {tab.count}
@@ -571,20 +571,20 @@ export function ModalDialog({
           e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
         if (outside) dialog.close();
       }}
-      className={`m-auto w-[calc(100%-2rem)] ${maxWidth} rounded-[20px] border border-[#E2E8F0] bg-white p-0 text-[#1F2937] shadow-xl open:flex open:flex-col`}
+      className={`m-auto w-[calc(100%-2rem)] ${maxWidth} rounded-[20px] border border-[#DDE3E1] bg-white p-0 text-[#17211F] shadow-xl open:flex open:flex-col`}
     >
-      <div className="flex items-start justify-between gap-4 border-b border-[#E2E8F0] px-6 py-4">
+      <div className="flex items-start justify-between gap-4 border-b border-[#DDE3E1] px-6 py-4">
         <div>
-          <h2 id={titleId} className="text-lg font-bold text-[#1F2937]">
+          <h2 id={titleId} className="text-lg font-bold text-[#17211F]">
             {title}
           </h2>
-          {subtitle ? <p className="text-sm text-[#64748B] mt-0.5">{subtitle}</p> : null}
+          {subtitle ? <p className="text-sm text-[#61706D] mt-0.5">{subtitle}</p> : null}
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close dialog"
-          className="rounded-[8px] p-1.5 text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#1F2937] cursor-pointer"
+          className="rounded-[8px] p-1.5 text-[#61706D] hover:bg-[#F6F7F6] hover:text-[#17211F] cursor-pointer"
         >
           <WebIcon name="close" className="w-5 h-5" />
         </button>
@@ -603,14 +603,14 @@ export function HealthScoreBar({
 }) {
   const clamped = Math.max(0, Math.min(100, score));
   const barColor =
-    clamped >= 80 ? 'bg-[#15803D]' : clamped >= 60 ? 'bg-[#D97706]' : 'bg-[#BE123C]';
+    clamped >= 80 ? 'bg-[#1B5E52]' : clamped >= 60 ? 'bg-[#D97706]' : 'bg-[#B42336]';
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between text-xs font-semibold">
-        <span className="text-[#475569]">{label ?? 'Health Score'}</span>
-        <span className="tabular-nums text-[#1F2937]">{clamped}/100</span>
+        <span className="text-[#465451]">{label ?? 'Health Score'}</span>
+        <span className="tabular-nums text-[#17211F]">{clamped}/100</span>
       </div>
-      <div className="h-2 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+      <div className="h-2 w-full rounded-full bg-[#DDE3E1] overflow-hidden">
         <div className={`h-full rounded-full ${barColor}`} style={{ width: `${clamped}%` }} />
       </div>
     </div>
@@ -627,12 +627,12 @@ export function EmptyWorkspaceState({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-[16px] border border-dashed border-[#CBD5E1] bg-white p-8 text-center flex flex-col items-center justify-center gap-2">
-      <div className="p-3 rounded-full bg-[#EBF4EE] text-[#15803D]">
+    <div className="rounded-[16px] border border-dashed border-[#C5CECB] bg-white p-8 text-center flex flex-col items-center justify-center gap-2">
+      <div className="p-3 rounded-full bg-[#EDF5F3] text-[#1B5E52]">
         <WebIcon name="file-check" className="w-6 h-6" />
       </div>
-      <h3 className="text-base font-bold text-[#1F2937]">{title}</h3>
-      <p className="text-sm text-[#64748B] max-w-md">{description}</p>
+      <h3 className="text-base font-bold text-[#17211F]">{title}</h3>
+      <p className="text-sm text-[#61706D] max-w-md">{description}</p>
       {action ? <div className="mt-2">{action}</div> : null}
     </div>
   );
@@ -653,9 +653,9 @@ export function SplitWorkbench({
 }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <section className="lg:col-span-5 flex flex-col gap-3 rounded-[16px] border border-[#E2E8F0] bg-white p-4">
-        <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
-          <h2 className="text-base font-bold text-[#1F2937]">{masterTitle}</h2>
+      <section className="lg:col-span-5 flex flex-col gap-3 rounded-[16px] border border-[#DDE3E1] bg-white p-4">
+        <div className="flex items-center justify-between gap-2 border-b border-[#DDE3E1] pb-3">
+          <h2 className="text-base font-bold text-[#17211F]">{masterTitle}</h2>
           {masterCount !== undefined ? (
             <Badge tone="brand" className="tabular-nums">
               {masterCount}
