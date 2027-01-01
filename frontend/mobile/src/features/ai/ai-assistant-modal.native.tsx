@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -28,6 +28,12 @@ import { AppText, Badge, Button, Icon } from '@/components/ui';
 import { NativeVoiceSpeakButton } from '@/features/care/voice-speak.native';
 import { mobileAuthedRequest, mobileCareTransport } from '@/lib/mobile-session';
 import { colors, radii, spacing } from '@/theme';
+
+const DictationButton = lazy(() =>
+  import('@/features/care/voice.native').then((m) => ({
+    default: m.DictationButton,
+  })),
+);
 
 interface ChatThreadSummary {
   id: string;
@@ -641,7 +647,18 @@ export function AiAssistantModal({
           </Text>
         )}
 
-        {/* Composer with Direct Photo Picker */}
+        {/* Composer with Direct Photo Picker & Bangla Voice Dictation */}
+        {voiceEnabled && !sending && remainingToday > 0 && (
+          <Suspense fallback={null}>
+            <DictationButton
+              label={t(locale, 'কণ্ঠে প্রশ্ন বলুন', 'Speak your question')}
+              numeric={false}
+              onText={(text) =>
+                setDraft((prev) => (prev ? `${prev} ${text}` : text))
+              }
+            />
+          </Suspense>
+        )}
         <View style={styles.composer}>
           {animals.length > 0 && (
             <Pressable

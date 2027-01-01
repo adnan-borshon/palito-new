@@ -37,6 +37,7 @@ const originalFetch = globalThis.fetch;
 const profile = {
   userId: "farmer",
   displayName: "Farmer",
+  locale: "en" as "bn" | "en",
   features: { financeSandbox: true },
   memberships: [] as { role: string }[],
 };
@@ -46,6 +47,7 @@ beforeEach(() => {
   process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED = "true";
   process.env.EXPO_PUBLIC_PALITO_API_ORIGIN = "https://api.palito.test";
   profile.userId = "farmer";
+  profile.locale = "en";
   profile.memberships = [];
   writes.length = 0;
   mockAuth.currentUser = {
@@ -130,25 +132,20 @@ afterEach(() => {
   delete process.env.EXPO_PUBLIC_PALITO_API_ORIGIN;
 });
 
-test("native finance sandbox displays non-withdrawable ledger balance, submits wallet repayment, and clears on sign-out", async () => {
+test("native finance sandbox separates wallet & loans, converts BDT to poisha on repayment, and clears on sign-out", async () => {
   await render(<FinanceScreen />);
-  await fireEvent.press(
-    screen.getByText("তথ্য আনুন · Refresh financial services"),
-  );
-  await waitFor(() => expect(screen.getByText("Farmer")).toBeTruthy());
-  expect(
-    screen.getByText(/Sandbox ledger balance: BDT 35000\.00/i),
-  ).toBeTruthy();
-  await fireEvent.press(screen.getByText("Repay from sandbox wallet"));
+  await fireEvent.press(screen.getByText("Refresh financial services"));
+  await waitFor(() => expect(screen.getAllByText("Farmer").length).toBeGreaterThan(0));
+  expect(screen.getAllByText("BDT 35,000.00").length).toBeGreaterThan(0);
+  await fireEvent.press(screen.getByRole("button", { name: "Loans" }));
+  await fireEvent.press(await screen.findByText("Repay from sandbox wallet"));
   await waitFor(() =>
-    expect(
-      screen.getByLabelText("Amount in poisha (<= 3500000)"),
-    ).toBeTruthy(),
+    expect(screen.getByLabelText("Amount (BDT) (<= 3500000)")).toBeTruthy(),
   );
-  await fireEvent.press(screen.getByText("সংরক্ষণ · Submit"));
+  await fireEvent.press(screen.getByText("Submit"));
   expect(writes.length).toBe(0);
   await fireEvent.press(screen.getByRole("checkbox", { name: /Confirm repayment/ }));
-  await fireEvent.press(screen.getByText("সংরক্ষণ · Submit"));
+  await fireEvent.press(screen.getByText("Submit"));
   await waitFor(() => expect(writes.length).toBe(1));
   expect(writes[0]).toEqual({
     path: "/loans/loan-1/repayment-intents",
@@ -161,20 +158,20 @@ test("native finance sandbox displays non-withdrawable ledger balance, submits w
   await waitFor(() => expect(screen.queryByText("Farmer")).toBeNull());
 });
 
-test("native policy enrollment selects the animal, insurer and private attachment before consent", async () => {
+test("native policy enrollment converts whole BDT entry into exact integer poisha before consent", async () => {
   await render(<FinanceScreen />);
-  await fireEvent.press(await screen.findByText(/Insurance & claims/));
+  await fireEvent.press(await screen.findByRole("button", { name: "Insurance & Claims" }));
   await fireEvent.press(await screen.findByText(/Apply for policy/));
   await fireEvent.press(await screen.findByText("Choose this animal"));
   expect(await screen.findByRole("header", { name: /Apply for insurance · Maya · PAL-04/ })).toBeTruthy();
   await fireEvent.press(screen.getByRole("radio", { name: /Insurer A/ }));
-  await fireEvent.changeText(screen.getByLabelText("Coverage amount in poisha"), "6000000");
-  await fireEvent.changeText(screen.getByLabelText("Premium amount in poisha"), "200000");
+  await fireEvent.changeText(screen.getByLabelText("Coverage amount (BDT)"), "60000");
+  await fireEvent.changeText(screen.getByLabelText("Premium amount (BDT)"), "2000");
   await fireEvent.press(screen.getByRole("radio", { name: /Clinical evidence/ }));
-  await fireEvent.press(screen.getByText("সংরক্ষণ · Submit"));
+  await fireEvent.press(screen.getByText("Submit"));
   expect(writes).toEqual([]);
   await fireEvent.press(screen.getByRole("checkbox", { name: /I agree/ }));
-  await fireEvent.press(screen.getByText("সংরক্ষণ · Submit"));
+  await fireEvent.press(screen.getByText("Submit"));
   await waitFor(() => expect(writes).toEqual([{
     path: "/policies",
     body: { animalId: "animal-1", insurerOrganizationId: "insurer-1", evidenceFileId: "evidence-1",
@@ -194,7 +191,7 @@ test("native insurer has a named claims control after verified sign-in", async (
   profile.memberships = [{ role: "INSURER_STAFF" }];
   await render(<FinanceScreen />);
   await waitFor(() => expect(screen.getByRole("header", { name: /Insurer dashboard/ })).toBeTruthy());
-  await fireEvent.press(screen.getByRole("button", { name: "দাবি · Claims" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Claims" }));
   await waitFor(() => expect(screen.getByRole("header", { name: /Insurer dashboard.*claims/ })).toBeTruthy());
   expect(globalThis.fetch).toHaveBeenCalledWith(
     "https://api.palito.test/api/v1/claims?limit=25",

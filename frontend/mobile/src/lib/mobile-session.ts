@@ -269,8 +269,9 @@ export const mobileCareTransport: CareTransport = async <T,>(
 };
 
 /**
- * Signs in with Firebase Email+Password via official Identity Toolkit REST API
- * (works in Expo Go without native Firebase binaries, as well as local Emulator).
+ * Signs in with Firebase Email+Password via backend emulator bridge (when in local
+ * emulator mode so physical phones on LAN don't need direct port 9099 access) or
+ * official Identity Toolkit REST API.
  */
 export async function firebaseRestEmailPasswordSignIn(
   email: string,
@@ -279,6 +280,27 @@ export async function firebaseRestEmailPasswordSignIn(
   const apiKey = process.env.EXPO_PUBLIC_FIREBASE_API_KEY?.trim();
   const emulatorHost = process.env.EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST?.trim();
   const isDev = typeof __DEV__ !== 'undefined' && __DEV__;
+
+  if (emulatorHost && isDev) {
+    try {
+      return await mobilePublicRequest<{
+        idToken: string;
+        email: string;
+        localId: string;
+      }>('/auth/staff-mfa/password-login', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      });
+    } catch (error) {
+      if (
+        error instanceof MobileApiError &&
+        [401, 403, 400].includes(error.status)
+      ) {
+        throw new Error(error.message);
+      }
+      // Fall through to direct emulator REST if bridge is unavailable
+    }
+  }
 
   let endpoint: string;
   if (emulatorHost && isDev) {
@@ -328,6 +350,92 @@ export async function firebaseRestEmailPasswordSignIn(
     email: data.email ?? email.trim(),
     localId: data.localId ?? '',
   };
+}
+
+export async function firebaseRestEmailPasswordSignUp(
+  email: string,
+  password: string,
+): Promise<{ idToken: string; email: string; localId: string }> {
+  const apiKey = process.env.EXPO_PUBLIC_FIREBASE_API_KEY?.trim();
+  const emulatorHost = process.env.EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST?.trim();
+  const isDev = typeof __DEV__ !== 'undefined' && __DEV__;
+
+  if (emulatorHost && isDev) {
+    try {
+      return await mobilePublicRequest<{
+        idToken: string;
+        email: string;
+        localId: string;
+      }>('/auth/staff-mfa/password-create', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      });
+    } catch (error) {
+      if (error instanceof MobileApiError && error.status === 400) {
+        throw new Error(error.message);
+      }
+    }
+  }
+
+  const endpoint =
+    emulatorHost && isDev
+      ? `${(emulatorHost.startsWith('http') ? emulatorHost : `http://${emulatorHost}`).replace(/\/+$/, '')}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(apiKey || 'synthetic-emulator-key')}`
+      : `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(apiKey ?? '')}`;
+  if (!emulatorHost && !apiKey) {
+    throw new Error('Firebase API key is not configured.');
+  }
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: email.trim().toLowerCase(),
+      password,
+      returnSecureToken: true,
+    }),
+  });
+  const data = (await res.json().catch(() => null)) as {
+    idToken?: string;
+    email?: string;
+    localId?: string;
+    error?: { message?: string };
+  } | null;
+  if (!res.ok || !data?.idToken) {
+    throw new Error(data?.error?.message ?? 'Could not create staff account.');
+  }
+  return {
+    idToken: data.idToken,
+    email: data.email ?? email.trim().toLowerCase(),
+    localId: data.localId ?? '',
+  };
+}
+
+export async function requestMobilePhoneOtp(
+  phoneNumber: string,
+): Promise<{ sessionInfo: string; cooldownSeconds: number }> {
+  return mobilePublicRequest<{ sessionInfo: string; cooldownSeconds: number }>(
+    '/auth/phone-otp/request',
+    {
+      method: 'POST',
+      body: JSON.stringify({ phoneNumber }),
+    },
+  );
+}
+
+export async function verifyMobilePhoneOtp<T = unknown>(input: {
+  sessionInfo: string;
+  code: string;
+  mode: 'login' | 'signup' | 'activate';
+  displayName?: string;
+  activationCode?: string;
+  locale: 'bn' | 'en';
+}): Promise<T & { sessionToken?: string }> {
+  return mobilePublicRequest<T & { sessionToken?: string }>(
+    '/auth/phone-otp/verify',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
 }
 
 export async function signOutMobileCompletely(): Promise<void> {

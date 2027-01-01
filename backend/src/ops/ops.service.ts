@@ -209,7 +209,7 @@ export class OpsService {
       if (user.status !== "ACTIVE" || user.firebaseUid !== p.firebaseUid) throw new ForbiddenException();
       if (profileTag(user) !== tag) throw new ConflictException();
       // Staff with expired MFA or a suspended membership must never inherit farmer editing rights.
-      if (displayName !== undefined && (!user.phoneE164 || user.emailNormalized || user.vetCredential || user._count.memberships)) {
+      if (displayName !== undefined && ((!user.phoneE164 && !user.emailNormalized) || user.vetCredential || user._count.memberships)) {
         throw new ForbiddenException();
       }
       await tx.user.update({

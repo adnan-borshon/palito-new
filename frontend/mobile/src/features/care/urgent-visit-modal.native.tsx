@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -11,10 +11,15 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import type { CareAnimal } from '@palito/shared/care';
-import { localizeText, t, type UiLocale } from '@palito/shared/i18n';
+import { careTime, type CareAnimal } from '@palito/shared/care';
+import {
+  formatLocaleNumber,
+  localizeText,
+  t,
+  type UiLocale,
+} from '@palito/shared/i18n';
 import { AppText, Badge, Button, Icon } from '@/components/ui';
-import { mobileAuthedRequest } from '@/lib/mobile-session';
+import { MobileApiError, mobileAuthedRequest } from '@/lib/mobile-session';
 import { colors, radii, spacing } from '@/theme';
 
 interface UrgentSlot {
@@ -24,28 +29,68 @@ interface UrgentSlot {
   startsAt: string;
 }
 
+const CONSENT_EN =
+  'I allow this assigned vet to read this animal’s passport, history, visit address and current-owner files until 72 hours after the appointment ends. I can withdraw access at any time.';
+const CONSENT_BN =
+  'আমি এই নির্ধারিত পশুচিকিৎসককে ভিজিট শেষ হওয়ার ৭২ ঘণ্টা পর্যন্ত এই পশুর পাসপোর্ট, ইতিহাস, ঠিকানা ও সংযুক্ত ফাইল দেখার অনুমতি দিচ্ছি। আমি যেকোনো সময় অনুমতি প্রত্যাহার করতে পারি।';
+
 export function UrgentVisitModal({
   visible,
   locale,
+  hasAdvisory = false,
   onClose,
   onBooked,
   onBrowseVets,
+  onOpenAdvisory,
 }: {
   visible: boolean;
   locale: UiLocale;
+  hasAdvisory?: boolean;
   onClose: () => void;
   onBooked: () => void;
   onBrowseVets: () => void;
+  onOpenAdvisory?: () => void;
 }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [animals, setAnimals] = useState<CareAnimal[]>([]);
   const [selectedAnimal, setSelectedAnimal] = useState<CareAnimal | null>(null);
   const [slots, setSlots] = useState<UrgentSlot[]>([]);
+  const [windowMinutes, setWindowMinutes] = useState(15);
   const [selectedSlot, setSelectedSlot] = useState<UrgentSlot | null>(null);
   const [reason, setReason] = useState('');
   const [consent, setConsent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const chooseAnimal = useCallback(
+    async (animal: CareAnimal) => {
+      setSelectedAnimal(animal);
+      setSelectedSlot(null);
+      setError('');
+      setLoading(true);
+      setStep(2);
+      try {
+        const res = await mobileAuthedRequest<{
+          items?: UrgentSlot[];
+          windowMinutes?: number;
+        }>(`/animals/${animal.id}/urgent-slots`);
+        setSlots(res.items ?? []);
+        setWindowMinutes(res.windowMinutes ?? 15);
+      } catch {
+        setSlots([]);
+        setError(
+          t(
+            locale,
+            'জরুরি সময়সূচী যাচাই করা যায়নি।',
+            'Could not check urgent vet availability.',
+          ),
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [locale],
+  );
 
   useEffect(() => {
     if (!visible) return;
@@ -60,43 +105,36 @@ export function UrgentVisitModal({
       setError('');
       setLoading(true);
       try {
-        const page = await mobileAuthedRequest<{ items?: CareAnimal[] }>('/animals?limit=50');
+        const page = await mobileAuthedRequest<{ items?: CareAnimal[] }>(
+          '/animals?limit=100',
+        );
         if (!active) return;
-        setAnimals((page.items ?? []).filter((a) => a.status === 'ACTIVE'));
+        const activeAnimals = (page.items ?? []).filter(
+          (a) => a.status === 'ACTIVE',
+        );
+        setAnimals(activeAnimals);
+        setLoading(false);
+        if (activeAnimals.length === 1) {
+          await chooseAnimal(activeAnimals[0]!);
+        }
       } catch {
         if (active) {
+          setLoading(false);
           setError(
-            t(locale, 'সক্রিয় পশুর তালিকা লোড করা যায়নি।', 'Could not load active animals.'),
+            t(
+              locale,
+              'সক্রিয় পশুর তালিকা লোড করা যায়নি।',
+              'Could not load active animals.',
+            ),
           );
         }
-      } finally {
-        if (active) setLoading(false);
       }
     };
     void Promise.resolve().then(load);
     return () => {
       active = false;
     };
-  }, [visible, locale]);
-
-  async function chooseAnimal(animal: CareAnimal) {
-    setSelectedAnimal(animal);
-    setError('');
-    setLoading(true);
-    try {
-      const res = await mobileAuthedRequest<{ items?: UrgentSlot[] }>(
-        `/animals/${animal.id}/urgent-slots`,
-      );
-      setSlots(res.items ?? []);
-      setStep(2);
-    } catch {
-      setError(
-        t(locale, 'জরুরি সময়সূচী যাচাই করা যায়নি।', 'Could not check urgent vet availability.'),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
+  }, [visible, locale, chooseAnimal]);
 
   async function submitUrgentVisit() {
     if (!selectedAnimal || !selectedSlot || !reason.trim() || !consent) return;
@@ -122,10 +160,25 @@ export function UrgentVisitModal({
       onClose();
       onBooked();
     } catch (err) {
+      if (err instanceof MobileApiError && err.status === 409) {
+        setError(
+          t(
+            locale,
+            'এই সময়টি আর খালি নেই। নতুন সময় পরীক্ষা করুন অথবা সরাসরি স্থানীয় চিকিৎসকের সাথে যোগাযোগ করুন।',
+            'This time is no longer available. Check updated times or contact a local veterinarian directly.',
+          ),
+        );
+        await chooseAnimal(selectedAnimal);
+        return;
+      }
       setError(
         err instanceof Error
           ? err.message
-          : t(locale, 'জরুরি ভিজিট জমা দেওয়া যায়নি।', 'Could not submit urgent visit.'),
+          : t(
+              locale,
+              'জরুরি ভিজিট জমা দেওয়া যায়নি।',
+              'Could not submit urgent visit.',
+            ),
       );
     } finally {
       setLoading(false);
@@ -151,11 +204,24 @@ export function UrgentVisitModal({
               {step === 1
                 ? t(locale, 'ধাপ ১/৩: পশু নির্বাচন করুন', 'Step 1/3: Select an animal')
                 : step === 2
-                  ? t(locale, 'ধাপ ২/৩: জরুরি পশুচিকিৎসক ও সময় বেছে নিন', 'Step 2/3: Choose urgent vet slot')
-                  : t(locale, 'ধাপ ৩/৩: লক্ষণ লিখুন ও নিশ্চিত করুন', 'Step 3/3: Describe symptoms & confirm')}
+                  ? t(
+                      locale,
+                      'ধাপ ২/৩: জরুরি পশুচিকিৎসক ও সময় বেছে নিন',
+                      'Step 2/3: Choose urgent vet slot',
+                    )
+                  : t(
+                      locale,
+                      'ধাপ ৩/৩: লক্ষণ লিখুন ও নিশ্চিত করুন',
+                      'Step 3/3: Describe symptoms & confirm',
+                    )}
             </AppText>
           </View>
-          <Pressable accessibilityRole="button" onPress={onClose} style={styles.closeBtn}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t(locale, 'বন্ধ করুন', 'Close')}
+            onPress={onClose}
+            style={styles.closeBtn}
+          >
             <Icon name="close-circle-outline" size={24} color={colors.muted} />
           </Pressable>
         </View>
@@ -164,8 +230,8 @@ export function UrgentVisitModal({
           <AppText variant="small" color={colors.danger}>
             {t(
               locale,
-              'পশুর অবস্থা অত্যন্ত গুরুতর হলে সরাসরি নিকটস্থ পশুচিকিৎসকের সাথে যোগাযোগ করুন।',
-              'If your animal needs immediate life-saving care, contact a local veterinarian directly.',
+              'পশুর তাৎক্ষণিক প্রাণরক্ষাকারী সহায়তার প্রয়োজন হলে সরাসরি স্থানীয় পশুচিকিৎসকের সাথে যোগাযোগ করুন। অনলাইন অনুরোধে তাৎক্ষণিক সাড়া নিশ্চিত নয়।',
+              'If your animal needs immediate life-saving help, contact a local veterinarian directly. An online request does not guarantee immediate arrival.',
             )}
           </AppText>
         </View>
@@ -176,13 +242,24 @@ export function UrgentVisitModal({
           </Text>
         )}
 
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+        >
           {loading ? (
-            <ActivityIndicator size="large" color={colors.brand} style={{ marginVertical: 24 }} />
+            <ActivityIndicator
+              size="large"
+              color={colors.brand}
+              style={{ marginVertical: 24 }}
+            />
           ) : step === 1 ? (
             animals.length === 0 ? (
               <AppText variant="body" color={colors.muted}>
-                {t(locale, 'কোনো সক্রিয় পশু পাওয়া যায়নি। আগে পশু নিবন্ধন করুন।', 'No active animals found. Register an animal first.')}
+                {t(
+                  locale,
+                  'কোনো সক্রিয় পশু পাওয়া যায়নি। আগে পশু নিবন্ধন করুন।',
+                  'No active animals found. Register an animal first.',
+                )}
               </AppText>
             ) : (
               animals.map((animal) => (
@@ -209,23 +286,42 @@ export function UrgentVisitModal({
                 <AppText variant="body" color={colors.text}>
                   {t(
                     locale,
-                    'এই মুহূর্তে কোনো জরুরি স্লট খালি নেই। আপনি পশুচিকিৎসকদের তালিকা দেখে সাধারণ ভিজিট বুক করতে পারেন।',
-                    'No urgent slots are open right now. Browse verified veterinarians for the next available appointment.',
+                    `আগামী ${formatLocaleNumber(windowMinutes, locale)} মিনিটে কোনো জরুরি স্লট খালি নেই। আপনি নিকটতম সাধারণ ভিজিট বুক করতে বা এআই পরামর্শ নিতে পারেন।`,
+                    `No immediate urgent slot open in the next ${windowMinutes} minutes. Book the earliest regular verified vet slot or open AI veterinary advisory.`,
                   )}
                 </AppText>
                 <Button
-                  title={t(locale, 'পশুচিকিৎসক খুঁজুন', 'Browse Verified Vets')}
+                  title={t(locale, 'নিকটতম সাধারণ ভিজিট খুঁজুন', 'Find Earliest Vet Slot')}
                   variant="primary"
                   onPress={() => {
                     onClose();
                     onBrowseVets();
                   }}
                 />
-                <Button
-                  title={t(locale, 'অন্য পশু বেছে নিন', 'Choose another animal')}
-                  variant="secondary"
-                  onPress={() => setStep(1)}
-                />
+                {hasAdvisory && onOpenAdvisory && (
+                  <Button
+                    title={t(locale, 'এআই পশু পরামর্শ নিন', 'Open AI Vet Advisory')}
+                    variant="secondary"
+                    onPress={() => {
+                      onClose();
+                      onOpenAdvisory();
+                    }}
+                  />
+                )}
+                {selectedAnimal && (
+                  <Button
+                    title={t(locale, 'আবার যাচাই করুন', 'Recheck urgent slots')}
+                    variant="secondary"
+                    onPress={() => void chooseAnimal(selectedAnimal)}
+                  />
+                )}
+                {animals.length > 1 && (
+                  <Button
+                    title={t(locale, 'অন্য পশু বেছে নিন', 'Choose another animal')}
+                    variant="ghost"
+                    onPress={() => setStep(1)}
+                  />
+                )}
               </View>
             ) : (
               <>
@@ -243,41 +339,62 @@ export function UrgentVisitModal({
                         {slot.vetName}
                       </AppText>
                       <AppText variant="caption" color={colors.muted}>
-                        {slot.district} · {new Date(slot.startsAt).toLocaleString()}
+                        {slot.district} ·{' '}
+                        {localizeText(careTime(slot.startsAt), locale)}
                       </AppText>
                     </View>
-                    <Badge tone="success">{t(locale, 'বুক করুন', 'Pick')}</Badge>
+                    <Badge tone="success">{t(locale, 'বুক করুন', 'Select')}</Badge>
                   </Pressable>
                 ))}
-                <Button
-                  title={t(locale, 'পেছনে যান', 'Back')}
-                  variant="secondary"
-                  onPress={() => setStep(1)}
-                />
+                {animals.length > 1 && (
+                  <Button
+                    title={t(locale, 'পেছনে যান', 'Back')}
+                    variant="secondary"
+                    onPress={() => setStep(1)}
+                  />
+                )}
               </>
             )
           ) : (
             <View style={styles.formBox}>
               <AppText variant="label" color={colors.brandDeep}>
-                {selectedAnimal?.name} · {selectedSlot?.vetName}
+                {selectedAnimal?.name} · {selectedAnimal?.tag} ·{' '}
+                {selectedSlot?.vetName}
               </AppText>
+              {selectedSlot && (
+                <AppText variant="caption" color={colors.muted}>
+                  {localizeText(careTime(selectedSlot.startsAt), locale)} ·{' '}
+                  {t(locale, 'খামার ভিজিট · ৳০', 'Farm visit · BDT 0')}
+                </AppText>
+              )}
               <TextInput
-                style={[styles.input, { minHeight: 96, textAlignVertical: 'top' }]}
+                accessibilityLabel={t(locale, 'জরুরি লক্ষণ', 'Urgent symptoms')}
+                style={[
+                  styles.input,
+                  { minHeight: 96, textAlignVertical: 'top' },
+                ]}
                 multiline
-                maxLength={500}
-                placeholder={t(locale, 'পশুর জরুরি লক্ষণগুলো লিখুন…', 'Describe the urgent symptoms…')}
+                maxLength={1000}
+                placeholder={t(
+                  locale,
+                  'পশুর জরুরি লক্ষণগুলো লিখুন…',
+                  'Describe the urgent symptoms…',
+                )}
+                placeholderTextColor={colors.muted}
                 value={reason}
                 onChangeText={setReason}
               />
               <View style={styles.switchRow}>
-                <Text style={[styles.flex, { color: colors.text, fontSize: 14 }]}>
-                  {t(
-                    locale,
-                    'চিকিৎসার জন্য পশুচিকিৎসককে পশুর স্বাস্থ্য তথ্য দেখার অনুমতি দিচ্ছি।',
-                    'I grant the veterinarian temporary access to this animal’s health record.',
-                  )}
+                <Text style={[styles.flex, { color: colors.text, fontSize: 13 }]}>
+                  {locale === 'bn' ? CONSENT_BN : CONSENT_EN}
                 </Text>
-                <Switch value={consent} onValueChange={setConsent} />
+                <Switch
+                  accessibilityLabel={
+                    locale === 'bn' ? CONSENT_BN : CONSENT_EN
+                  }
+                  value={consent}
+                  onValueChange={setConsent}
+                />
               </View>
               <Button
                 title={t(locale, 'জরুরি ভিজিট নিশ্চিত করুন', 'Confirm Urgent Visit')}
@@ -299,10 +416,24 @@ export function UrgentVisitModal({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: 12 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  root: {
+    flex: 1,
+    backgroundColor: colors.background,
+    padding: spacing.md,
+    gap: 12,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   flex: { flex: 1 },
-  closeBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  closeBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   warningBanner: {
     padding: 12,
     borderRadius: radii.md,

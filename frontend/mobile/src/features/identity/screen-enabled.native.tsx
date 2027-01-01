@@ -1,10 +1,11 @@
 import { pushHandle, pushRegistrationStorage } from '../care/push-registration.native';
 import { randomUUID } from 'expo-crypto';
-import { Link } from 'expo-router';
+import { Link, router, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Image, ScrollView, StyleSheet, Text, TextInput, Switch, View } from 'react-native';
+import { AppState, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, Switch, View } from 'react-native';
 import { asciiDigits, CODE_RESEND_WAIT_MS, farmerPhone, invalidFarmerCode, invalidFarmerPhone, phoneVerificationMessage } from '@palito/shared/farmer-auth';
 import { t } from '@palito/shared/i18n';
+import { resolveDefaultWorkspaceHref } from '@palito/shared/workspace-navigation';
 import {
   formatLiveRoleLabel,
   resolveLiveRoleMeta,
@@ -20,9 +21,11 @@ import {
   mobileAuthedRequest,
   mobilePublicRequest,
   readMobileSessionToken,
+  requestMobilePhoneOtp,
   saveMobileSessionToken,
   signOutMobileCompletely,
   subscribeMobileToken,
+  verifyMobilePhoneOtp,
 } from '@/lib/mobile-session';
 import { useMobileSession } from '@/features/mobile-session-provider';
 import { IdentityAction } from './identity-action';
@@ -63,10 +66,13 @@ export default function IdentityScreen() {
   const [authChannel, setAuthChannel] = useState<'phone' | 'email'>(
     nativeFirebase ? 'phone' : 'email',
   );
+  const [phoneBridgeAvailable, setPhoneBridgeAvailable] = useState(false);
   const [emailOtpAvailable, setEmailOtpAvailable] = useState(!nativeFirebase);
   const [email, setEmail] = useState('');
   const [emailChallengeId, setEmailChallengeId] = useState('');
   const [emailNeedsName, setEmailNeedsName] = useState(false);
+  const [emulatorSessionInfo, setEmulatorSessionInfo] = useState('');
+  const userTouchedChannel = useRef(false);
 
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
@@ -165,16 +171,25 @@ export default function IdentityScreen() {
   useEffect(() => {
     if (!enabled || checking || profile || connectionError) return;
     let active = true;
-    void mobilePublicRequest<{ emailOtp?: boolean }>('/auth/methods')
+    void mobilePublicRequest<{
+      emailOtp?: boolean;
+      phoneOtpEmulatorBridge?: boolean;
+    }>('/auth/methods')
       .then((data) => {
         if (!active) return;
         if (data.emailOtp === true) setEmailOtpAvailable(true);
+        if (data.phoneOtpEmulatorBridge === true) {
+          setPhoneBridgeAvailable(true);
+          if (!userTouchedChannel.current && !email.trim() && !emailChallengeId) {
+            setAuthChannel('phone');
+          }
+        }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [enabled, checking, profile, connectionError]);
+  }, [enabled, checking, profile, connectionError, email, emailChallengeId]);
 
   async function disconnectPush() {
     const controller = new AbortController();
@@ -277,6 +292,9 @@ export default function IdentityScreen() {
       setEmailChallengeId('');
       setCode('');
       setResendAt(0);
+      if (typeof router?.replace === 'function') {
+        router.replace(resolveDefaultWorkspaceHref(current) as Href);
+      }
     } finally {
       verifying.current = false;
     }
@@ -287,26 +305,44 @@ export default function IdentityScreen() {
     const number = sentPhone || farmerPhone(phone);
     if (!number) { setMessage(invalidFarmerPhone); return; }
     const fb = getNativeFirebase();
-    if (!fb) {
+    if (fb) {
+      setConfirmation(await fb.signInWithPhoneNumber(fb.getAuth(), number));
+      setEmulatorSessionInfo('');
+      setSentPhone(number);
+      setResendAt(Date.now() + CODE_RESEND_WAIT_MS);
+      setCode('');
+      return;
+    }
+    if (phoneBridgeAvailable) {
+      const res = await requestMobilePhoneOtp(number);
+      setEmulatorSessionInfo(res.sessionInfo);
+      setConfirmation(null);
+      setSentPhone(number);
+      setResendAt(Date.now() + (res.cooldownSeconds || 60) * 1000);
+      setCode('');
       setMessage(
         t(
           session.locale,
-          'মোবাইল ওটিপির জন্য নেটিভ বিল্ড প্রয়োজন। বিনামূল্যে ইমেইল ওটিপি ব্যবহার করুন।',
-          'Phone SMS OTP requires a native Firebase build. Use Free Email OTP instead.',
+          `${number} নম্বরে ৬-অঙ্কের কোড পাঠানো হয়েছে।`,
+          `6-digit verification code sent to ${number}.`,
         ),
       );
       return;
     }
-    setConfirmation(await fb.signInWithPhoneNumber(fb.getAuth(), number));
-    setSentPhone(number);
-    setResendAt(Date.now() + CODE_RESEND_WAIT_MS);
-    setCode('');
+    setMessage(
+      t(
+        session.locale,
+        'লাইভ এসএমএস ওটিপির জন্য ইনস্টলকৃত মোবাইল বিল্ড প্রয়োজন। বিনামূল্যে ইমেইল ওটিপি ব্যবহার করুন।',
+        'Live SMS OTP requires the installed Palito mobile build. Use Free Email OTP instead.',
+      ),
+    );
   }
 
   function selectMode(next: typeof mode) {
     if (next !== mode) setActivationCode('');
     setMode(next);
     setConfirmation(null);
+    setEmulatorSessionInfo('');
     setSentPhone('');
     setEmailChallengeId('');
     setCode('');
@@ -314,8 +350,10 @@ export default function IdentityScreen() {
   }
 
   function selectChannel(next: 'phone' | 'email') {
+    userTouchedChannel.current = true;
     setAuthChannel(next);
     setConfirmation(null);
+    setEmulatorSessionInfo('');
     setSentPhone('');
     setEmailChallengeId('');
     setEmailNeedsName(false);
@@ -324,13 +362,42 @@ export default function IdentityScreen() {
   }
 
   async function verifyPhoneOtp() {
-    if (!confirmation || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)) return;
+    if ((!confirmation && !emulatorSessionInfo) || (mode === 'signup' && !name.trim()) || (mode === 'activate' && !canActivate)) return;
     if (!/^\d{6}$/.test(code)) { setMessage(invalidFarmerCode); return; }
     verifying.current = true;
+    if (!confirmation && emulatorSessionInfo) {
+      try {
+        const result = await verifyMobilePhoneOtp<Profile>({
+          sessionInfo: emulatorSessionInfo,
+          code,
+          mode,
+          ...(mode === 'signup' ? { displayName: name.trim() } : {}),
+          ...(mode === 'activate' ? { activationCode: activationCode.trim().toLowerCase() } : {}),
+          locale: session.locale,
+        });
+        if (!result.sessionToken) throw new Error('Missing mobile session token');
+        await saveMobileSessionToken(result.sessionToken);
+        const current = await api('/me');
+        if (AppState.currentState !== 'background') updateProfile(current);
+        setConnectionError(false);
+        setChecking(false);
+        setActivationCode('');
+        setCode('');
+        setEmulatorSessionInfo('');
+        setSentPhone('');
+        setResendAt(0);
+        if (typeof router?.replace === 'function') {
+          router.replace(resolveDefaultWorkspaceHref(current) as Href);
+        }
+        return;
+      } finally {
+        verifying.current = false;
+      }
+    }
     let verified = false;
     const fb = getNativeFirebase();
     try {
-      const user = (await confirmation.confirm(code))?.user;
+      const user = (await confirmation!.confirm(code))?.user;
       if (!user) throw new Error('Sign in failed');
       verified = true;
       await clearMobileSessionToken();
@@ -338,7 +405,7 @@ export default function IdentityScreen() {
         await api('/onboarding', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ idToken: await user.getIdToken(true), displayName: name.trim(), locale: 'bn' }),
+          body: JSON.stringify({ idToken: await user.getIdToken(true), displayName: name.trim(), locale: session.locale }),
         });
       }
       if (mode === 'activate') {
@@ -357,6 +424,9 @@ export default function IdentityScreen() {
       setConfirmation(null);
       setSentPhone('');
       setResendAt(0);
+      if (typeof router?.replace === 'function') {
+        router.replace(resolveDefaultWorkspaceHref(current) as Href);
+      }
     } catch (error) {
       if (verified && fb) {
         setCode('');
@@ -414,7 +484,20 @@ export default function IdentityScreen() {
                 {profile ? roleLabel : 'প্রাণী স্বাস্থ্য, চিকিৎসা ও কৃষি আর্থিক প্ল্যাটফর্ম'}
               </Text>
             </View>
-            {profile && avatar && <Image source={avatar} style={styles.avatar} resizeMode="cover" accessible={false} />}
+            {profile && avatar ? (
+              <Image source={avatar} style={styles.avatar} resizeMode="cover" accessible={false} />
+            ) : !profile ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t(uiLocale, 'ভাষা পরিবর্তন', 'Switch language')}
+                onPress={() => void session.switchLocale(uiLocale === 'bn' ? 'en' : 'bn')}
+                style={styles.heroLangBtn}
+              >
+                <Text style={styles.heroLangText}>
+                  {uiLocale === 'bn' ? 'EN' : 'বাংলা'}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
 
@@ -466,8 +549,8 @@ export default function IdentityScreen() {
             </>
           ) : (
             <>
-              {/* Channel switcher: Free Email OTP (shared with Web) vs Native Phone OTP */}
-              {nativeFirebase && emailOtpAvailable && !sentPhone && !emailChallengeId && (
+              {/* Channel switcher: Phone OTP (+880) vs Free Email OTP (shared with Web) */}
+              {(nativeFirebase || phoneBridgeAvailable) && emailOtpAvailable && !sentPhone && !emailChallengeId && (
                 <View style={styles.channelRow}>
                   <View style={styles.flex}>
                     <IdentityAction
@@ -587,7 +670,7 @@ export default function IdentityScreen() {
                     value={code}
                     onChangeText={value => setCode(asciiDigits(value))}
                   />
-                  <IdentityAction primary title="যাচাই করুন · Verify" disabled={busy || !confirmation} onPress={() => void act(verifyPhoneOtp)} />
+                  <IdentityAction primary title="যাচাই করুন · Verify" disabled={busy || (!confirmation && !emulatorSessionInfo)} onPress={() => void act(verifyPhoneOtp)} />
                   <IdentityAction title="আবার কোড পাঠান · Resend code" disabled={busy || waitForCode} onPress={() => void act(sendPhoneOtp)} />
                   <IdentityAction title="নম্বর বদলান · Change phone number" disabled={busy} onPress={() => selectMode(mode)} />
                 </>
@@ -669,6 +752,8 @@ const styles = StyleSheet.create({
   avatar: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: '#D8E9DE' },
   heroTitle: { fontSize: 20, color: colors.surface, fontWeight: '700' },
   heroSub: { fontSize: 13, color: '#D8E9DE', marginTop: 2 },
+  heroLangBtn: { minHeight: 36, paddingHorizontal: 12, borderRadius: radii.pill, backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.32)', alignItems: 'center', justifyContent: 'center' },
+  heroLangText: { fontSize: 12, fontWeight: '700', color: colors.surface },
   surfaceCard: { backgroundColor: colors.surface, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: 12 },
   channelRow: { flexDirection: 'row', gap: 8 },
   welcome: { fontSize: 18, fontWeight: '700', color: colors.brandDeep },

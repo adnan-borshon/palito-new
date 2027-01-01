@@ -18,6 +18,30 @@ export class IdentityController {
   constructor(private readonly firebase: FirebaseIdentity, private readonly accounts: Accounts, private readonly sessions: Sessions, private readonly db: DatabaseService, @Inject(APP_CONFIG) private readonly config: AppConfig) {}
   @Public() @Get('sessions/csrf') csrf(@Req() request: Request, @Res({ passthrough: true }) response: Response) { return this.sessions.csrf(request, response); }
   @Public() @Post('sessions') async exchange(@Body() body: TokenDto, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    if (this.sessions.isNativeMobileRequest(request)) {
+      const identity = await this.firebase.verify(body.idToken); recent(identity);
+      const principal = await this.accounts.principal(identity);
+      const isStaff = principal.memberships.length > 0;
+      if (!isStaff) {
+        const account = await this.db.prisma.user.findUnique({
+          where: { id: principal.userId },
+          include: {
+            _count: { select: { memberships: true } },
+            vetCredential: { select: { status: true } },
+          },
+        });
+        if (!account || account._count.memberships > 0 || account.vetCredential) {
+          throw new ForbiddenException();
+        }
+      }
+      const sessionToken = await this.sessions.issueMobileToken(
+        identity.uid,
+        isStaff ? 'MOBILE_STAFF_MFA' : 'SERVER_OTP',
+        isStaff ? { mfaVerifiedAt: new Date() } : undefined,
+      );
+      const { firebaseUid: _uid, ...safe } = principal; void _uid;
+      return { ...safe, sessionToken };
+    }
     this.sessions.checkCsrf(request);
     const identity = await this.firebase.verify(body.idToken); recent(identity);
     const principal = await this.accounts.principal(identity);

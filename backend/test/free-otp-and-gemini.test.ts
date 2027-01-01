@@ -414,6 +414,19 @@ test('Phase 1-3 HTTP harness: /auth/methods works, OTP requires CSRF, batch coll
     const methods = await request(server).get('/api/v1/auth/methods').expect(200);
     assert.equal(methods.body.emailOtp, true);
     assert.equal(methods.body.staffFreeMfa, true);
+    assert.equal(methods.body.phoneOtpEmulatorBridge, false);
+
+    // Mobile emulator phone bridge fails closed (503) when AUTH_MODE is not emulator
+    await request(server)
+      .post('/api/v1/auth/phone-otp/request')
+      .set('X-Palito-Client', 'mobile')
+      .send({ phoneNumber: '+8801714829310' })
+      .expect(503);
+    await request(server)
+      .post('/api/v1/auth/staff-mfa/password-login')
+      .set('X-Palito-Client', 'mobile')
+      .send({ email: 'vet@palito.example', password: 'PalitoLocalStaff#2026' })
+      .expect(503);
 
     // Email OTP request without CSRF must be blocked (403)
     await request(server)

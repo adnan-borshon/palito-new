@@ -14,6 +14,7 @@ import type { Request, Response } from 'express';
 import { APP_CONFIG, type AppConfig } from '../platform/config.js';
 import { DatabaseService } from '../platform/database.js';
 import { Accounts } from './accounts.js';
+import { FarmerActivation } from './farmer-activation.js';
 import { FirebaseIdentity, recent } from './firebase.js';
 import {
   OtpDeliveryService,
@@ -42,13 +43,19 @@ export class FreeOtpService {
     private readonly delivery: OtpDeliveryService,
     private readonly firebase: FirebaseIdentity,
     private readonly accounts: Accounts,
+    private readonly activations: FarmerActivation,
     private readonly sessions: Sessions,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   authMethods() {
+    const phoneOtpEmulatorBridge =
+      this.config.NODE_ENV !== 'production' &&
+      this.config.AUTH_MODE === 'emulator' &&
+      !!process.env.FIREBASE_AUTH_EMULATOR_HOST?.trim();
     return {
       phoneOtp: this.config.AUTH_MODE !== 'disabled',
+      phoneOtpEmulatorBridge,
       emailOtp: this.config.OTP_EMAIL_PROVIDER !== 'disabled',
       emailOtpConsoleDev:
         this.config.NODE_ENV !== 'production' &&
@@ -59,6 +66,203 @@ export class FreeOtpService {
         this.config.STAFF_FREE_MFA_ENABLED &&
         this.config.OTP_EMAIL_PROVIDER !== 'disabled',
       staffTotpMfa: this.config.STAFF_FREE_MFA_ENABLED,
+    };
+  }
+
+  private emulatorOrigin(): string {
+    const emulatorHost = process.env.FIREBASE_AUTH_EMULATOR_HOST?.trim();
+    if (
+      this.config.NODE_ENV === 'production' ||
+      this.config.AUTH_MODE !== 'emulator' ||
+      !emulatorHost
+    ) {
+      throw new ServiceUnavailableException(
+        'Phone SMS emulator bridge is only available in local development emulator mode.',
+      );
+    }
+    return emulatorHost.startsWith('http://') || emulatorHost.startsWith('https://')
+      ? emulatorHost.replace(/\/+$/, '')
+      : `http://${emulatorHost}`;
+  }
+
+  async requestEmulatorPhoneOtp(input: { phoneNumber: string }) {
+    const origin = this.emulatorOrigin();
+    const phoneNumber = input.phoneNumber.trim();
+    if (!/^\+8801[3-9]\d{8}$/.test(phoneNumber)) {
+      throw new BadRequestException(
+        'Enter a valid Bangladesh mobile number (+8801XXXXXXXXX).',
+      );
+    }
+    const response = await fetch(
+      `${origin}/identitytoolkit.googleapis.com/v1/accounts:sendVerificationCode?key=synthetic-emulator-key`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phoneNumber, recaptchaToken: 'emulator' }),
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    const data = (await response.json().catch(() => null)) as {
+      sessionInfo?: string;
+      error?: { message?: string };
+    } | null;
+    if (!response.ok || !data?.sessionInfo) {
+      throw new BadRequestException(
+        data?.error?.message ?? 'Could not request phone verification code.',
+      );
+    }
+    return {
+      sessionInfo: data.sessionInfo,
+      cooldownSeconds: Math.floor(OTP_COOLDOWN_MS / 1000),
+    };
+  }
+
+  async verifyEmulatorPhoneOtp(
+    input: {
+      sessionInfo: string;
+      code: string;
+      mode?: 'login' | 'signup' | 'activate';
+      displayName?: string;
+      activationCode?: string;
+      locale?: 'bn' | 'en';
+    },
+    request: Request,
+    response: Response,
+    mobile = false,
+  ) {
+    const origin = this.emulatorOrigin();
+    const code = normalizeDigits(input.code);
+    if (!/^\d{6}$/.test(code)) {
+      throw new BadRequestException('Enter the 6-digit verification code.');
+    }
+    const mode = input.mode ?? 'login';
+    if (mode === 'signup' && !input.displayName?.trim()) {
+      throw new BadRequestException('Enter your display name.');
+    }
+    if (
+      mode === 'activate' &&
+      !/^[a-f0-9]{64}$/.test((input.activationCode ?? '').trim().toLowerCase())
+    ) {
+      throw new BadRequestException('Enter a valid 64-character activation code.');
+    }
+
+    const fbRes = await fetch(
+      `${origin}/identitytoolkit.googleapis.com/v1/accounts:signInWithPhoneNumber?key=synthetic-emulator-key`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionInfo: input.sessionInfo, code }),
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    const fbData = (await fbRes.json().catch(() => null)) as {
+      idToken?: string;
+      error?: { message?: string };
+    } | null;
+    if (!fbRes.ok || !fbData?.idToken) {
+      throw new UnauthorizedException('Invalid or expired verification code.');
+    }
+
+    const identity = await this.firebase.verify(fbData.idToken);
+    recent(identity);
+    if (mode === 'signup') {
+      await this.accounts.onboard(
+        identity,
+        input.displayName!.trim(),
+        input.locale === 'en' ? 'en' : 'bn',
+      );
+    } else if (mode === 'activate') {
+      await this.activations.redeem(
+        identity,
+        input.activationCode!.trim().toLowerCase(),
+      );
+    }
+    const principal = await this.accounts.principal(identity);
+    const { firebaseUid: _uid, ...safe } = principal;
+    void _uid;
+    if (mobile) {
+      const sessionToken = await this.sessions.issueMobileToken(
+        identity.uid,
+        'SERVER_OTP',
+      );
+      return { ...safe, sessionToken };
+    }
+    await this.sessions.clear(request, response);
+    await this.sessions.save(
+      await this.firebase.cookie(fbData.idToken),
+      identity.uid,
+      response,
+    );
+    return safe;
+  }
+
+  async emulatorStaffPasswordSignIn(input: { email: string; password: string }) {
+    const origin = this.emulatorOrigin();
+    const res = await fetch(
+      `${origin}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=synthetic-emulator-key`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: input.email.trim().toLowerCase(),
+          password: input.password,
+          returnSecureToken: true,
+        }),
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    const data = (await res.json().catch(() => null)) as {
+      idToken?: string;
+      email?: string;
+      localId?: string;
+      error?: { message?: string };
+    } | null;
+    if (!res.ok || !data?.idToken) {
+      const code = data?.error?.message ?? '';
+      if (code.includes('MFA') || code.includes('MULTI_FACTOR')) {
+        throw new ForbiddenException(
+          'This account has Firebase SMS MFA enrolled. Use the SMS MFA flow in a native Dev Build.',
+        );
+      }
+      throw new UnauthorizedException('Invalid staff email or password.');
+    }
+    return {
+      idToken: data.idToken,
+      email: data.email ?? input.email.trim().toLowerCase(),
+      localId: data.localId ?? '',
+    };
+  }
+
+  async emulatorStaffPasswordCreate(input: { email: string; password: string }) {
+    const origin = this.emulatorOrigin();
+    const res = await fetch(
+      `${origin}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=synthetic-emulator-key`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: input.email.trim().toLowerCase(),
+          password: input.password,
+          returnSecureToken: true,
+        }),
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    const data = (await res.json().catch(() => null)) as {
+      idToken?: string;
+      email?: string;
+      localId?: string;
+      error?: { message?: string };
+    } | null;
+    if (!res.ok || !data?.idToken) {
+      throw new BadRequestException(
+        data?.error?.message ?? 'Could not create staff account.',
+      );
+    }
+    return {
+      idToken: data.idToken,
+      email: data.email ?? input.email.trim().toLowerCase(),
+      localId: data.localId ?? '',
     };
   }
 

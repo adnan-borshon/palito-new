@@ -1,10 +1,12 @@
 import { Link, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { getFarmerPageVoiceGuide } from '@palito/shared/bangla-voice';
-import { t } from '@palito/shared/i18n';
+import { formatLocaleNumber, t } from '@palito/shared/i18n';
+import { workspaceLinks } from '@palito/shared/workspace-navigation';
 import {
   formatLiveRoleLabel,
+  formatLiveRoleSubtitle,
   resolveLiveRoleMeta,
 } from '@palito/shared/workspace-presentation';
 import { AppText, Badge, Button, Card } from '@/components/ui';
@@ -21,10 +23,39 @@ export default function MobileProfileScreen() {
   const { profile, locale } = session;
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [farmerStats, setFarmerStats] = useState<{
+    farms: number;
+    animals: number;
+  } | null>(null);
 
   const roleMeta = resolveLiveRoleMeta(profile);
   const roleLabel = formatLiveRoleLabel(roleMeta, locale);
+  const roleSubtitle = formatLiveRoleSubtitle(roleMeta, locale);
   const isFarmer = !profile?.memberships.length;
+  const links = workspaceLinks(profile);
+
+  useEffect(() => {
+    if (!profile || !isFarmer) return;
+    let active = true;
+    void Promise.all([
+      mobileAuthedRequest<{ items?: unknown[] }>('/farms?limit=100').catch(
+        () => null,
+      ),
+      mobileAuthedRequest<{ items?: { status?: string }[] }>(
+        '/animals?limit=100',
+      ).catch(() => null),
+    ]).then(([farmsData, animalsData]) => {
+      if (!active) return;
+      const farms = Array.isArray(farmsData?.items) ? farmsData.items.length : 0;
+      const animals = Array.isArray(animalsData?.items)
+        ? animalsData.items.filter((a) => a.status === 'ACTIVE').length
+        : 0;
+      setFarmerStats({ farms, animals });
+    });
+    return () => {
+      active = false;
+    };
+  }, [profile, isFarmer]);
 
   async function handleSignOut() {
     setBusy(true);
@@ -78,8 +109,15 @@ export default function MobileProfileScreen() {
             {t(locale, 'আমার প্রোফাইল ও নিরাপত্তা', 'My Profile & Security')}
           </AppText>
           <AppText variant="caption" color="#D8E9DE">
-            {profile ? `${profile.displayName} · ${roleLabel}` : t(locale, 'সাইন ইন করুন', 'Not signed in')}
+            {profile
+              ? `${profile.displayName} · ${roleLabel}`
+              : t(locale, 'সাইন ইন করুন', 'Not signed in')}
           </AppText>
+          {profile && (
+            <AppText variant="caption" color="#D8E9DE">
+              {roleSubtitle}
+            </AppText>
+          )}
           {profile && isFarmer && !!profile.features?.voice && (
             <NativeVoiceSpeakButton
               id="mobile-guide-profile"
@@ -94,7 +132,11 @@ export default function MobileProfileScreen() {
         {!profile ? (
           <Card style={styles.card}>
             <AppText variant="body" color={colors.text}>
-              {t(locale, 'প্রোফাইল দেখতে আগে সাইন ইন করুন।', 'Sign in to view your profile.')}
+              {t(
+                locale,
+                'প্রোফাইল দেখতে আগে সাইন ইন করুন।',
+                'Sign in to view your profile.',
+              )}
             </AppText>
             <Button
               title={t(locale, 'সাইন ইন পাতায় যান', 'Go to Sign In')}
@@ -104,6 +146,49 @@ export default function MobileProfileScreen() {
           </Card>
         ) : (
           <>
+            {/* Role-Specific Account Summary KPIs (matches Web ProfilePage) */}
+            <View style={styles.kpiRow}>
+              {isFarmer ? (
+                <>
+                  <View style={styles.kpiTile}>
+                    <AppText variant="caption" color={colors.muted}>
+                      {t(locale, 'নিবন্ধিত খামার', 'Registered Farms')}
+                    </AppText>
+                    <AppText variant="title" color={colors.brandDeep}>
+                      {formatLocaleNumber(farmerStats?.farms ?? 0, locale)}
+                    </AppText>
+                  </View>
+                  <View style={styles.kpiTile}>
+                    <AppText variant="caption" color={colors.muted}>
+                      {t(locale, 'সক্রিয় পশু', 'Active Animals')}
+                    </AppText>
+                    <AppText variant="title" color={colors.brandDeep}>
+                      {formatLocaleNumber(farmerStats?.animals ?? 0, locale)}
+                    </AppText>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <View style={styles.kpiTile}>
+                    <AppText variant="caption" color={colors.muted}>
+                      {t(locale, 'সক্রিয় সদস্যপদ', 'Active Memberships')}
+                    </AppText>
+                    <AppText variant="title" color={colors.brandDeep}>
+                      {formatLocaleNumber(profile.memberships.length, locale)}
+                    </AppText>
+                  </View>
+                  <View style={styles.kpiTile}>
+                    <AppText variant="caption" color={colors.muted}>
+                      {t(locale, 'নিরাপত্তা স্তর', 'Security Level')}
+                    </AppText>
+                    <AppText variant="label" color={colors.brandDeep}>
+                      {t(locale, 'এমএফএ যাচাইকৃত', 'MFA Verified')}
+                    </AppText>
+                  </View>
+                </>
+              )}
+            </View>
+
             <Card style={styles.card}>
               <View style={styles.rowBetween}>
                 <AppText variant="label" color={colors.brandDeep}>
@@ -113,6 +198,12 @@ export default function MobileProfileScreen() {
               </View>
               <AppText variant="title" color={colors.text}>
                 {profile.displayName}
+              </AppText>
+              <AppText variant="caption" color={colors.muted}>
+                {t(locale, 'ব্যবহারকারী আইডি:', 'Account ID:')} #
+                {profile.userId.slice(-8)} ·{' '}
+                {t(locale, 'চালু কর্মক্ষেত্র:', 'Workspaces:')}{' '}
+                {formatLocaleNumber(links.length, locale)}
               </AppText>
               <View style={styles.langRow}>
                 <Button
@@ -130,6 +221,15 @@ export default function MobileProfileScreen() {
                   onPress={() => void session.switchLocale('en')}
                 />
               </View>
+              {links.length > 0 && (
+                <View style={styles.quickLinks}>
+                  {links.map((link) => (
+                    <Link key={link.area} href={link.href} style={styles.linkBtn}>
+                      {link.label}
+                    </Link>
+                  ))}
+                </View>
+              )}
             </Card>
 
             <Card style={styles.card}>
@@ -153,19 +253,39 @@ export default function MobileProfileScreen() {
                   'Your mobile app and web portal share the same identity. Signing out all devices revokes both web and mobile sessions immediately.',
                 )}
               </AppText>
-              {isFarmer && (
+              {isFarmer ? (
                 <Link href="/account-security" style={styles.linkBtn}>
-                  {t(locale, 'অ্যাকাউন্ট নিরাপত্তা ও ফোন পরিবর্তন', 'Account Security & Phone Change')}
+                  {t(
+                    locale,
+                    'অ্যাকাউন্ট নিরাপত্তা ও ফোন পরিবর্তন',
+                    'Account Security & Phone Change',
+                  )}
+                </Link>
+              ) : (
+                <Link href="/staff-identity" style={styles.linkBtn}>
+                  {t(
+                    locale,
+                    'স্টাফ এমএফএ ও পুনরুদ্ধার',
+                    'Staff MFA & Account Recovery',
+                  )}
                 </Link>
               )}
               <Button
-                title={t(locale, 'সব ডিভাইস থেকে সাইন আউট (ওয়েব + মোবাইল)', 'Sign Out All Devices (Web + Mobile)')}
+                title={t(
+                  locale,
+                  'সব ডিভাইস থেকে সাইন আউট (ওয়েব + মোবাইল)',
+                  'Sign Out All Devices (Web + Mobile)',
+                )}
                 variant="danger"
                 disabled={busy || session.busy}
                 onPress={confirmRevokeAll}
               />
               <Button
-                title={t(locale, 'এই ডিভাইস থেকে সাইন আউট', 'Sign Out This Device')}
+                title={t(
+                  locale,
+                  'এই ডিভাইস থেকে সাইন আউট',
+                  'Sign Out This Device',
+                )}
                 variant="secondary"
                 disabled={busy || session.busy}
                 onPress={() => void handleSignOut()}
@@ -195,10 +315,25 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     gap: 4,
   },
+  kpiRow: { flexDirection: 'row', gap: 10 },
+  kpiTile: {
+    flex: 1,
+    padding: 12,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    gap: 4,
+  },
   card: { gap: 12 },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   langRow: { flexDirection: 'row', gap: 8 },
   langBtn: { flex: 1, minHeight: 44 },
+  quickLinks: { gap: 8 },
   linkBtn: {
     padding: 12,
     borderRadius: radii.md,

@@ -3,10 +3,6 @@ import { Alert, Pressable, Switch, Text, View, StyleSheet } from "react-native";
 import * as Speech from "expo-speech";
 import { useAudioPlayer } from "expo-audio";
 import {
-  ExpoSpeechRecognitionModule as microphone,
-  useSpeechRecognitionEvent,
-} from "expo-speech-recognition";
-import {
   dictatedNumber,
   narrate,
   narrateEnglish,
@@ -16,6 +12,42 @@ import {
 import type { SpokenView } from "@palito/shared/bangla-voice";
 import type { CareWorkspace } from "@palito/shared/care";
 import { colors, radii, spacing } from "@/theme";
+
+interface SpeechRecognitionModuleLite {
+  abort: () => void;
+  stop: () => void;
+  requestPermissionsAsync: () => Promise<{ granted: boolean }>;
+  start: (opts: {
+    lang: string;
+    requiresOnDeviceRecognition: boolean;
+    interimResults: boolean;
+    continuous: boolean;
+  }) => void;
+}
+
+type SpeechEventHook = (
+  event: "result" | "end" | "error",
+  cb: (ev: { isFinal?: boolean; results?: { transcript?: string }[] }) => void,
+) => void;
+
+const speechRecognitionPackage: {
+  ExpoSpeechRecognitionModule?: SpeechRecognitionModuleLite;
+  useSpeechRecognitionEvent?: SpeechEventHook;
+} | null = (() => {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require("expo-speech-recognition") as {
+      ExpoSpeechRecognitionModule?: SpeechRecognitionModuleLite;
+      useSpeechRecognitionEvent?: SpeechEventHook;
+    };
+  } catch {
+    return null;
+  }
+})();
+
+const microphone = speechRecognitionPackage?.ExpoSpeechRecognitionModule ?? null;
+const useSpeechEvent: SpeechEventHook =
+  speechRecognitionPackage?.useSpeechRecognitionEvent ?? (() => {});
 
 type Props = {
   workspace?: CareWorkspace;
@@ -37,21 +69,21 @@ function useListen(onText: (text: string) => void) {
     return () => {
       if (current === id) {
         current = null;
-        microphone.abort();
+        microphone?.abort();
       }
     };
   }, []);
 
-  useSpeechRecognitionEvent("result", (event) => {
+  useSpeechEvent("result", (event) => {
     if (current !== owner.current || !event.isFinal) return;
-    const transcript = event.results[0]?.transcript?.trim();
+    const transcript = event.results?.[0]?.transcript?.trim();
     if (transcript) {
       setStatus(transcript);
       onText(transcript);
     }
   });
 
-  useSpeechRecognitionEvent("end", () => {
+  useSpeechEvent("end", () => {
     if (current === owner.current) {
       current = null;
       setListening(false);
@@ -59,7 +91,7 @@ function useListen(onText: (text: string) => void) {
     }
   });
 
-  useSpeechRecognitionEvent("error", () => {
+  useSpeechEvent("error", () => {
     if (current === owner.current) {
       setListening(false);
       setStatus("শোনা যায়নি। বাংলা ভাষা ও অনুমতি যাচাই করুন।");
@@ -67,6 +99,10 @@ function useListen(onText: (text: string) => void) {
   });
 
   async function begin(online: boolean) {
+    if (!microphone) {
+      setStatus("ভয়েস টাইপিংয়ের জন্য ইনস্টলকৃত মোবাইল বিল্ড প্রয়োজন।");
+      return;
+    }
     if (current) return;
     current = owner.current;
     rememberedOnlineMode = online;
@@ -95,6 +131,10 @@ function useListen(onText: (text: string) => void) {
   }
 
   function listen() {
+    if (!microphone) {
+      setStatus("ভয়েস টাইপিংয়ের জন্য ইনস্টলকৃত মোবাইল বিল্ড প্রয়োজন।");
+      return;
+    }
     if (current === owner.current) {
       microphone.stop();
       setListening(false);

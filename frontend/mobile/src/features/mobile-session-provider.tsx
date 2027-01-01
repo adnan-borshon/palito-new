@@ -89,11 +89,13 @@ export function MobileSessionProvider({ children }: { children: ReactNode }) {
       if (!profile) return;
       setBusy(true);
       try {
-        await mobileAuthedRequest('/me', {
+        const fresh = await mobileAuthedRequest<Profile>('/me');
+        if (!fresh?.profileTag) return;
+        await mobileAuthedRequest('/me/preferences', {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
-            'If-Match': profile.profileTag,
+            'If-Match': String(fresh.profileTag),
             'Idempotency-Key': randomUUID(),
           },
           body: JSON.stringify({ locale: next }),

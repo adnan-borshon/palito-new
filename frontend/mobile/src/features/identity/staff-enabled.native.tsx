@@ -9,10 +9,12 @@ import { resolveDefaultWorkspaceHref } from "@palito/shared/workspace-navigation
 import type { Profile } from "@palito/shared/profile";
 import {
   firebaseRestEmailPasswordSignIn,
+  firebaseRestEmailPasswordSignUp,
   isMobileAuthEnabled,
   isNativeFirebaseEnabled,
   mobileAuthedRequest,
   mobilePublicRequest,
+  resolveMobileApiOrigin,
   saveMobileSessionToken,
 } from "@/lib/mobile-session";
 import { useMobileSession } from "@/features/mobile-session-provider";
@@ -130,9 +132,7 @@ function staffProvider(opened: () => void): StaffProvider {
 }
 
 async function request(path: string, init: RequestInit = {}) {
-  const origin = process.env.EXPO_PUBLIC_PALITO_API_ORIGIN;
-  if (!origin || !origin.startsWith("https://") || new URL(origin).origin !== origin)
-    throw new Error("Configure HTTPS API");
+  const origin = resolveMobileApiOrigin();
   const mod = getNativeStaffFirebase();
   const user = mod?.getAuth()?.currentUser;
   const response = await fetch(`${origin}/api/v1${path}`, {
@@ -165,6 +165,11 @@ export default function StaffScreen() {
     otpauthUri?: string;
   } | null>(null);
   const [freeCode, setFreeCode] = useState("");
+  const [freeSubFlow, setFreeSubFlow] = useState<"signin" | "invite" | "recover">("signin");
+  const [inviteToken, setInviteToken] = useState("");
+  const [inviteName, setInviteName] = useState("");
+  const [inviteRegNo, setInviteRegNo] = useState("");
+  const [recoverEmail, setRecoverEmail] = useState("");
   const [freeBusy, setFreeBusy] = useState(false);
   const [freeMessage, setFreeMessage] = useState("");
 
@@ -297,6 +302,47 @@ export default function StaffScreen() {
     router.replace(resolveDefaultWorkspaceHref(me) as "/care" | "/finance" | "/operations" | "/inbox");
   }
 
+  async function acceptFreeStaffInvitation() {
+    const cleanEmail = freeEmail.trim().toLowerCase();
+    if (!cleanEmail || !freePassword || !inviteToken.trim() || !inviteName.trim()) {
+      throw new Error("Fill in email, password, display name, and invitation token.");
+    }
+    let authResult: { idToken: string };
+    try {
+      authResult = await firebaseRestEmailPasswordSignIn(cleanEmail, freePassword);
+    } catch {
+      authResult = await firebaseRestEmailPasswordSignUp(cleanEmail, freePassword);
+    }
+    await mobilePublicRequest("/staff/invitations/accept", {
+      method: "POST",
+      body: JSON.stringify({
+        idToken: authResult.idToken,
+        invitationToken: inviteToken.trim(),
+        displayName: inviteName.trim(),
+        ...(inviteRegNo.trim() ? { registrationNumber: inviteRegNo.trim() } : {}),
+      }),
+    });
+    setInviteToken("");
+    setInviteName("");
+    setInviteRegNo("");
+    setFreeSubFlow("signin");
+    setFreeMessage("Invitation accepted! Sign in with your email, password, and MFA below.");
+  }
+
+  async function requestFreeStaffRecovery() {
+    const cleanEmail = recoverEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error("Enter a valid staff email address.");
+    }
+    await mobilePublicRequest("/recovery-requests", {
+      method: "POST",
+      body: JSON.stringify({ email: cleanEmail }),
+    });
+    setRecoverEmail("");
+    setFreeSubFlow("signin");
+    setFreeMessage("Recovery request submitted for administrator review.");
+  }
+
   const { step, busy, form, message } = view;
   const { fields, primary, choices, help } = staffLayout[step];
   if (!enabled) return <Text>Native sign-in is not configured for this build.</Text>;
@@ -373,38 +419,152 @@ export default function StaffScreen() {
               </Text>
             )}
             {!freeIdToken ? (
-              <>
-                <View style={styles.group}>
-                  <Text style={styles.copy}>Staff Email</Text>
-                  <TextInput
-                    style={styles.input}
-                    accessibilityLabel="Staff Email"
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!freeBusy}
-                    value={freeEmail}
-                    onChangeText={setFreeEmail}
+              freeSubFlow === "invite" ? (
+                <>
+                  <View style={styles.group}>
+                    <Text style={styles.copy}>Invited Staff Email</Text>
+                    <TextInput
+                      style={styles.input}
+                      accessibilityLabel="Invited Staff Email"
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!freeBusy}
+                      value={freeEmail}
+                      onChangeText={setFreeEmail}
+                    />
+                  </View>
+                  <View style={styles.group}>
+                    <Text style={styles.copy}>Account Password</Text>
+                    <TextInput
+                      style={styles.input}
+                      accessibilityLabel="Account Password"
+                      secureTextEntry
+                      editable={!freeBusy}
+                      value={freePassword}
+                      onChangeText={setFreePassword}
+                    />
+                  </View>
+                  <View style={styles.group}>
+                    <Text style={styles.copy}>Full Name</Text>
+                    <TextInput
+                      style={styles.input}
+                      accessibilityLabel="Staff Display Name"
+                      editable={!freeBusy}
+                      maxLength={120}
+                      value={inviteName}
+                      onChangeText={setInviteName}
+                    />
+                  </View>
+                  <View style={styles.group}>
+                    <Text style={styles.copy}>Invitation Token</Text>
+                    <TextInput
+                      style={styles.input}
+                      accessibilityLabel="Invitation Token"
+                      secureTextEntry
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!freeBusy}
+                      value={inviteToken}
+                      onChangeText={setInviteToken}
+                    />
+                  </View>
+                  <View style={styles.group}>
+                    <Text style={styles.copy}>Vet Registration Number (Vets only)</Text>
+                    <TextInput
+                      style={styles.input}
+                      accessibilityLabel="Vet Registration Number"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      maxLength={80}
+                      editable={!freeBusy}
+                      value={inviteRegNo}
+                      onChangeText={setInviteRegNo}
+                    />
+                  </View>
+                  <IdentityAction
+                    primary
+                    title="Accept Staff Invitation"
+                    disabled={freeBusy || !freeEmail.trim() || !freePassword || !inviteName.trim() || !inviteToken.trim()}
+                    onPress={() => void freeAct(acceptFreeStaffInvitation)}
                   />
-                </View>
-                <View style={styles.group}>
-                  <Text style={styles.copy}>Password</Text>
-                  <TextInput
-                    style={styles.input}
-                    accessibilityLabel="Staff Password"
-                    secureTextEntry
-                    editable={!freeBusy}
-                    value={freePassword}
-                    onChangeText={setFreePassword}
+                  <IdentityAction
+                    title="Back to Staff Sign In"
+                    disabled={freeBusy}
+                    onPress={() => { setFreeSubFlow("signin"); setFreeMessage(""); }}
                   />
-                </View>
-                <IdentityAction
-                  primary
-                  title="Continue to Free MFA"
-                  disabled={freeBusy || !freeEmail.trim() || !freePassword}
-                  onPress={() => void freeAct(startFreeStaffLogin)}
-                />
-              </>
+                </>
+              ) : freeSubFlow === "recover" ? (
+                <>
+                  <View style={styles.group}>
+                    <Text style={styles.copy}>Staff Email for Recovery</Text>
+                    <TextInput
+                      style={styles.input}
+                      accessibilityLabel="Recovery Email"
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!freeBusy}
+                      value={recoverEmail}
+                      onChangeText={setRecoverEmail}
+                    />
+                  </View>
+                  <IdentityAction
+                    primary
+                    title="Submit MFA Recovery Request"
+                    disabled={freeBusy || !recoverEmail.trim()}
+                    onPress={() => void freeAct(requestFreeStaffRecovery)}
+                  />
+                  <IdentityAction
+                    title="Back to Staff Sign In"
+                    disabled={freeBusy}
+                    onPress={() => { setFreeSubFlow("signin"); setFreeMessage(""); }}
+                  />
+                </>
+              ) : (
+                <>
+                  <View style={styles.group}>
+                    <Text style={styles.copy}>Staff Email</Text>
+                    <TextInput
+                      style={styles.input}
+                      accessibilityLabel="Staff Email"
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!freeBusy}
+                      value={freeEmail}
+                      onChangeText={setFreeEmail}
+                    />
+                  </View>
+                  <View style={styles.group}>
+                    <Text style={styles.copy}>Password</Text>
+                    <TextInput
+                      style={styles.input}
+                      accessibilityLabel="Staff Password"
+                      secureTextEntry
+                      editable={!freeBusy}
+                      value={freePassword}
+                      onChangeText={setFreePassword}
+                    />
+                  </View>
+                  <IdentityAction
+                    primary
+                    title="Continue to Free MFA"
+                    disabled={freeBusy || !freeEmail.trim() || !freePassword}
+                    onPress={() => void freeAct(startFreeStaffLogin)}
+                  />
+                  <IdentityAction
+                    title="Accept Staff Invitation"
+                    disabled={freeBusy}
+                    onPress={() => { setFreeSubFlow("invite"); setFreeMessage(""); }}
+                  />
+                  <IdentityAction
+                    title="Lost MFA / Account Recovery"
+                    disabled={freeBusy}
+                    onPress={() => { setFreeSubFlow("recover"); setFreeMessage(""); }}
+                  />
+                </>
+              )
             ) : (
               <>
                 <View style={styles.toggleRow}>

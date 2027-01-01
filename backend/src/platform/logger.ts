@@ -29,6 +29,8 @@ const REDACTED_FIELDS = [
   'phone',
   'databaseUrl',
   'idToken',
+  'sessionToken',
+  'sessionInfo',
   'accessToken',
   'refreshToken',
   'invitationToken',

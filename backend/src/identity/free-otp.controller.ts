@@ -113,12 +113,57 @@ class StaffEmailMfaVerifyDto {
 
 class StaffTotpVerifyDto {
   @IsString()
+  @Length(6, 12)
+  code!: string;
+
+  @IsString()
   @Length(1, 12000)
   idToken!: string;
+}
+
+class EmulatorPhoneOtpRequestDto {
+  @IsString()
+  @Matches(/^\+8801[3-9]\d{8}$/)
+  phoneNumber!: string;
+}
+
+class EmulatorPhoneOtpVerifyDto {
+  @IsString()
+  @Length(1, 4096)
+  sessionInfo!: string;
 
   @IsString()
   @Length(6, 12)
   code!: string;
+
+  @IsOptional()
+  @IsIn(['login', 'signup', 'activate'])
+  mode?: 'login' | 'signup' | 'activate';
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 120)
+  @Matches(/\S/)
+  displayName?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-fA-F0-9]{64}$/)
+  activationCode?: string;
+
+  @IsOptional()
+  @IsIn(['bn', 'en'])
+  locale?: 'bn' | 'en';
+}
+
+class EmulatorStaffPasswordDto {
+  @IsEmail()
+  @MaxLength(254)
+  email!: string;
+
+  @IsString()
+  @Length(6, 128)
+  password!: string;
 }
 
 @Controller()
@@ -217,6 +262,51 @@ export class FreeOtpController {
   setupStaffTotp(@Req() request: Request, @Body() body: StaffIdTokenDto) {
     this.assertWebCsrfOrMobile(request);
     return this.otp.setupStaffTotp(body.idToken);
+  }
+
+  @Public()
+  @Post('auth/phone-otp/request')
+  @HttpCode(200)
+  requestPhoneOtp(
+    @Req() request: Request,
+    @Body() body: EmulatorPhoneOtpRequestDto,
+  ) {
+    this.assertWebCsrfOrMobile(request);
+    return this.otp.requestEmulatorPhoneOtp(body);
+  }
+
+  @Public()
+  @Post('auth/phone-otp/verify')
+  @HttpCode(200)
+  verifyPhoneOtp(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+    @Body() body: EmulatorPhoneOtpVerifyDto,
+  ) {
+    const mobile = this.assertWebCsrfOrMobile(request);
+    return this.otp.verifyEmulatorPhoneOtp(body, request, response, mobile);
+  }
+
+  @Public()
+  @Post('auth/staff-mfa/password-login')
+  @HttpCode(200)
+  emulatorStaffPasswordLogin(
+    @Req() request: Request,
+    @Body() body: EmulatorStaffPasswordDto,
+  ) {
+    this.assertWebCsrfOrMobile(request);
+    return this.otp.emulatorStaffPasswordSignIn(body);
+  }
+
+  @Public()
+  @Post('auth/staff-mfa/password-create')
+  @HttpCode(200)
+  emulatorStaffPasswordCreate(
+    @Req() request: Request,
+    @Body() body: EmulatorStaffPasswordDto,
+  ) {
+    this.assertWebCsrfOrMobile(request);
+    return this.otp.emulatorStaffPasswordCreate(body);
   }
 
   @Public()

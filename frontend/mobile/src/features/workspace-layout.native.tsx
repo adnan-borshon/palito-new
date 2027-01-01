@@ -13,7 +13,13 @@ import type {
   CareCard,
   CareMetric,
 } from "@palito/shared/care";
-import { normalizeLocale, t } from "@palito/shared/i18n";
+import {
+  formatLocaleNumber,
+  localizeText,
+  normalizeLocale,
+  t,
+  type UiLocale,
+} from "@palito/shared/i18n";
 import {
   workspaceLinks,
   type WorkspaceArea,
@@ -296,7 +302,7 @@ export function WorkspaceHeader({
             accessibilityRole="header"
             color={colors.surface}
           >
-            {title}
+            {localizeText(title, locale)}
           </AppText>
         </View>
         <View style={styles.heroActionsRow}>
@@ -310,7 +316,7 @@ export function WorkspaceHeader({
             />
           )}
           <Button
-            title={refresh.label}
+            title={localizeText(refresh.label, locale)}
             variant="secondary"
             icon="refresh-outline"
             style={styles.compactRefresh}
@@ -327,51 +333,66 @@ export function WorkspaceTabs({
   label,
   items,
   busy,
+  locale: localeProp,
 }: {
   label: string;
   items: readonly {
     key: string;
     label: string;
     icon?: PresentationIcon;
+    count?: number;
     active?: boolean;
     onSelect: () => void;
   }[];
   busy: boolean;
+  locale?: UiLocale;
 }) {
+  const session = useMobileSession();
+  const locale =
+    localeProp ??
+    (session.profile?.locale
+      ? normalizeLocale(session.profile.locale)
+      : session.locale);
   if (!items.length) return null;
   return (
     <View style={styles.tabStrip} accessibilityLabel={label}>
-      {items.map((item) => (
-        <Pressable
-          key={item.key}
-          accessibilityRole="button"
-          accessibilityLabel={item.label}
-          accessibilityState={{ selected: !!item.active, disabled: busy }}
-          disabled={busy}
-          onPress={item.onSelect}
-          style={({ pressed }) => [
-            styles.tabPill,
-            item.active && styles.tabPillActive,
-            busy && styles.tabDisabled,
-            pressed && styles.tabPressed,
-          ]}
-        >
-          {item.icon && (
-            <Icon
-              name={iconMap[item.icon]}
-              size={15}
-              color={item.active ? colors.surface : colors.brandDark}
-            />
-          )}
-          <AppText
-            variant="caption"
-            color={item.active ? colors.surface : colors.brandDark}
-            style={styles.tabLabel}
+      {items.map((item) => {
+        const displayLabel = localizeText(item.label, locale);
+        return (
+          <Pressable
+            key={item.key}
+            accessibilityRole="button"
+            accessibilityLabel={displayLabel}
+            accessibilityState={{ selected: !!item.active, disabled: busy }}
+            disabled={busy}
+            onPress={item.onSelect}
+            style={({ pressed }) => [
+              styles.tabPill,
+              item.active && styles.tabPillActive,
+              busy && styles.tabDisabled,
+              pressed && styles.tabPressed,
+            ]}
           >
-            {item.label}
-          </AppText>
-        </Pressable>
-      ))}
+            {item.icon && (
+              <Icon
+                name={iconMap[item.icon]}
+                size={15}
+                color={item.active ? colors.surface : colors.brandDark}
+              />
+            )}
+            <AppText
+              variant="caption"
+              color={item.active ? colors.surface : colors.brandDark}
+              style={styles.tabLabel}
+            >
+              {displayLabel}
+              {item.count !== undefined
+                ? ` (${formatLocaleNumber(item.count, locale)})`
+                : ""}
+            </AppText>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -385,24 +406,50 @@ const metricIcons: Record<CareMetric["kind"], IconName> = {
 
 export function WorkspaceOverview({
   metrics,
+  onSelectKind,
+  locale: localeProp,
 }: {
   metrics: readonly CareMetric[];
+  onSelectKind?: (kind: CareMetric["kind"]) => void;
+  locale?: UiLocale;
 }) {
+  const session = useMobileSession();
+  const locale =
+    localeProp ??
+    (session.profile?.locale
+      ? normalizeLocale(session.profile.locale)
+      : session.locale);
   return (
     <View style={styles.kpiGrid} accessibilityLabel="Care overview">
-      {metrics.map((metric) => (
-        <View key={metric.kind} style={styles.metricTile}>
-          <View style={styles.metricIcon}>
-            <Icon name={metricIcons[metric.kind]} size={18} color={colors.surface} />
+      {metrics.map((metric) => {
+        const content = (
+          <>
+            <View style={styles.metricIcon}>
+              <Icon name={metricIcons[metric.kind]} size={18} color={colors.surface} />
+            </View>
+            <AppText variant="title" color={colors.surface}>
+              {formatLocaleNumber(metric.value, locale)}
+            </AppText>
+            <AppText variant="caption" color="#D8E9DE">
+              {localizeText(metric.label, locale)}
+            </AppText>
+          </>
+        );
+        return onSelectKind ? (
+          <Pressable
+            key={metric.kind}
+            accessibilityRole="button"
+            onPress={() => onSelectKind(metric.kind)}
+            style={({ pressed }) => [styles.metricTile, pressed && styles.tabPressed]}
+          >
+            {content}
+          </Pressable>
+        ) : (
+          <View key={metric.kind} style={styles.metricTile}>
+            {content}
           </View>
-          <AppText variant="title" color={colors.surface}>
-            {metric.value}
-          </AppText>
-          <AppText variant="caption" color="#D8E9DE">
-            {metric.label}
-          </AppText>
-        </View>
-      ))}
+        );
+      })}
     </View>
   );
 }
@@ -410,10 +457,18 @@ export function WorkspaceOverview({
 export function WorkspaceActions({
   actions,
   busy,
+  locale: localeProp,
 }: {
   actions: readonly CareAction[];
   busy: boolean;
+  locale?: UiLocale;
 }) {
+  const session = useMobileSession();
+  const locale =
+    localeProp ??
+    (session.profile?.locale
+      ? normalizeLocale(session.profile.locale)
+      : session.locale);
   const grouped = actions.length > 3;
   return actions.length ? (
     <View style={grouped ? styles.quickGrid : styles.actions}>
@@ -425,10 +480,11 @@ export function WorkspaceActions({
             : variant === "primary"
               ? "primary"
               : "secondary";
+        const displayLabel = localizeText(action.label, locale);
         return (
           <Button
             key={action.label}
-            title={action.label}
+            title={displayLabel}
             variant={buttonVariant}
             icon={iconMap[icon]}
             style={grouped ? styles.quickTile : undefined}
@@ -444,15 +500,19 @@ export function WorkspaceActions({
 export function WorkspaceRecords({
   cards,
   busy,
+  locale: localeProp,
 }: {
   cards: readonly CareCard[];
   busy: boolean;
+  locale?: UiLocale;
 }) {
   const session = useMobileSession();
   const activeProfile = session.profile;
-  const locale = activeProfile?.locale
-    ? normalizeLocale(activeProfile.locale)
-    : session.locale;
+  const locale =
+    localeProp ??
+    (activeProfile?.locale
+      ? normalizeLocale(activeProfile.locale)
+      : session.locale);
   const isFarmerVoice =
     !!activeProfile &&
     activeProfile.memberships.length === 0 &&
@@ -479,14 +539,16 @@ export function WorkspaceRecords({
           {showGroupHeadings && section.label && (
             <View style={styles.groupHeader}>
               <AppText variant="label" color={colors.muted}>
-                {section.label}
+                {localizeText(section.label, locale)}
               </AppText>
-              <Badge tone="neutral">{section.items.length}</Badge>
+              <Badge tone="neutral">
+                {formatLocaleNumber(section.items.length, locale)}
+              </Badge>
             </View>
           )}
           {section.items.map((record) => {
             const { icon, tone, statusBadge, thumbnail } =
-              classifyCardPresentation(record);
+              classifyCardPresentation(record, locale);
             const thumbAsset = thumbnail ? thumbnailAssets[thumbnail] : undefined;
             const hasOverflow = record.lines.length > 4;
             const isExpanded = !!expanded[record.id];
@@ -529,7 +591,7 @@ export function WorkspaceRecords({
                       accessibilityRole="header"
                       style={styles.recordTitle}
                     >
-                      {record.title}
+                      {localizeText(record.title, locale)}
                     </AppText>
                   </View>
                   <View style={styles.recordTrailing}>
@@ -557,7 +619,7 @@ export function WorkspaceRecords({
                         variant={index === 0 ? "body" : "small"}
                         color={index === 0 ? colors.text : colors.muted}
                       >
-                        {line}
+                        {record.privateLines ? line : localizeText(line, locale)}
                       </AppText>
                     ))}
                     {hasOverflow && (
@@ -573,14 +635,18 @@ export function WorkspaceRecords({
                       >
                         <AppText variant="caption" color={colors.brandDark}>
                           {isExpanded
-                            ? "কম দেখুন · Show less"
-                            : `আরও দেখুন · Show more (+${record.lines.length - 4})`}
+                            ? t(locale, "কম দেখুন", "Show less")
+                            : t(
+                                locale,
+                                `আরও দেখুন (+${formatLocaleNumber(record.lines.length - 4, locale)})`,
+                                `Show more (+${record.lines.length - 4})`,
+                              )}
                         </AppText>
                       </Pressable>
                     )}
                   </View>
                 )}
-                <WorkspaceActions actions={record.actions} busy={busy} />
+                <WorkspaceActions actions={record.actions} busy={busy} locale={locale} />
               </Card>
             );
           })}

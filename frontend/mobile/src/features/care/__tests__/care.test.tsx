@@ -37,6 +37,7 @@ const originalFetch = globalThis.fetch;
 const profile = {
   userId: "farmer",
   displayName: "Farmer",
+  locale: "en" as "bn" | "en",
   features: { appointmentBooking: false },
   memberships: [] as { role: string }[],
 };
@@ -48,6 +49,7 @@ beforeEach(() => {
   process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED = "true";
   process.env.EXPO_PUBLIC_PALITO_API_ORIGIN = "https://api.palito.test";
   profile.userId = "farmer";
+  profile.locale = "en";
   profile.features.appointmentBooking = false;
   profile.memberships = [];
   appointments.length = 0;
@@ -145,22 +147,24 @@ test("native support request needs consent before sending the message", async ()
   await fireEvent.press(await screen.findByText(/Help & support/));
   await fireEvent.press(await screen.findByText(/Request help/));
   await fireEvent.changeText(screen.getByLabelText(/Describe the issue/), "Help with settings");
-  await fireEvent.press(screen.getByText("সংরক্ষণ · Save"));
+  await fireEvent.press(screen.getByText("Save"));
   expect(writes).toEqual([]);
   await fireEvent(screen.getByLabelText(/Share with Palito administrators/), "valueChange", true);
-  await fireEvent.press(screen.getByText("সংরক্ষণ · Save"));
+  await fireEvent.press(screen.getByText("Save"));
   await waitFor(() => expect(writes).toEqual([{
     path: "/me/support-requests", body: { message: "Help with settings" },
   }]));
 });
 
-test("native vet can add Bangladesh visit times without replacing booked appointments", async () => {
+test("native vet sees Clinical Desk tabs (without Farmer Herd tab) and adds Bangladesh visit times", async () => {
   profile.userId = "vet";
   profile.memberships = [{ role: "VET" }];
   mockAuth.currentUser = { uid: "vet", getIdToken: async () => "synthetic-sdk-token" };
   await render(<CareScreen />);
-  await fireEvent.press(await screen.findByText(/My availability/));
-  expect(await screen.findByText(/· Booked/)).toBeTruthy();
+  expect(await screen.findByText("Triage & Requests")).toBeTruthy();
+  expect(screen.queryByText(/Farms & Herd|Farms & animals/)).toBeNull();
+  await fireEvent.press(screen.getByText("My Schedule"));
+  expect((await screen.findAllByText("Booked")).length).toBeGreaterThan(0);
   expect(screen.queryByText(/Withdraw time/)).toBeNull();
   await fireEvent.press(screen.getByText(/Add visit times/));
   const day = new Date(Date.now() + 48 * 3600000).toISOString().slice(0, 10);
@@ -168,24 +172,23 @@ test("native vet can add Bangladesh visit times without replacing booked appoint
   await fireEvent.changeText(screen.getByLabelText(/Bangladesh time/), "১৪:০০");
   await fireEvent.press(screen.getByLabelText(/Consecutive visits: 2 · 60 min/));
   await fireEvent(screen.getByLabelText(/Publish these times/), "valueChange", true);
-  await fireEvent.press(screen.getByText("সংরক্ষণ · Save"));
+  await fireEvent.press(screen.getByText("Save"));
   await waitFor(() => expect(writes).toEqual([{
     path: "/vets/me/availability",
     body: { action: "add", startsAt: [day + "T08:00:00.000Z", day + "T08:30:00.000Z"] },
   }]));
 });
 
-test("native urgent visit confirms the selected animal, clinician and consent", async () => {
+test("native urgent visit modal auto-selects single animal and confirms clinician and consent", async () => {
   profile.features.appointmentBooking = true;
   await render(<CareScreen />);
-  await fireEvent.press(await screen.findByText(/Urgent visit/));
-  await fireEvent.press(await screen.findByText(/Check urgent times/));
-  await fireEvent.press(await screen.findByText(/Request urgent visit/));
+  await fireEvent.press(await screen.findByText("Urgent Visit"));
+  await fireEvent.press(await screen.findByText("Local vet"));
   expect(await screen.findByText(/Shapla · C-01 · Local vet/)).toBeTruthy();
-  await fireEvent.changeText(screen.getByLabelText("কারণ · Reason"), "Needs a visit");
+  await fireEvent.changeText(screen.getByLabelText("Urgent symptoms"), "Needs a visit");
   expect(writes).toEqual([]);
   await fireEvent(screen.getByLabelText(/I allow this assigned vet/), "valueChange", true);
-  await fireEvent.press(screen.getByText("সংরক্ষণ · Save"));
+  await fireEvent.press(screen.getByText("Confirm Urgent Visit"));
   await waitFor(() => expect(writes).toEqual([{
     path: "/appointments", body: { urgent: true, mode: "visit", animalId: "cow", slotId: "time",
       reason: "Needs a visit", consent: true, consentVersion: "care-v1" },
@@ -194,20 +197,20 @@ test("native urgent visit confirms the selected animal, clinician and consent", 
 
 test("native farmer form writes the real API and SDK sign-out discards private state", async () => {
   await render(<CareScreen />);
-  await fireEvent.press(screen.getByText("তথ্য আনুন · Load / refresh care"));
-  await waitFor(() => expect(screen.getByText("Farmer")).toBeTruthy());
-  await fireEvent.press(screen.getByText("খামার যোগ · Add farm"));
+  await fireEvent.press(screen.getByText("Load / refresh care"));
+  await waitFor(() => expect(screen.getAllByText("Farmer").length).toBeGreaterThan(0));
+  await fireEvent.press(screen.getByText("Add farm"));
   await waitFor(() =>
-    expect(screen.getByLabelText("খামারের নাম · Farm name")).toBeTruthy(),
+    expect(screen.getByLabelText("Farm name")).toBeTruthy(),
   );
   for (const [label, value] of [
-    ["খামারের নাম · Farm name", "Test farm"],
-    ["জেলা · District", "Dhaka"],
-    ["ঠিকানা · Address", "Private address"],
-    ["জমি · Area (acres)", "1.25"],
+    ["Farm name", "Test farm"],
+    ["District", "Dhaka"],
+    ["Address", "Private address"],
+    ["Area (acres)", "1.25"],
   ])
     await fireEvent.changeText(screen.getByLabelText(label!), value);
-  await fireEvent.press(screen.getByText("সংরক্ষণ · Save"));
+  await fireEvent.press(screen.getByText("Save"));
   await waitFor(() => expect(writes[0]?.path).toBe("/farms"));
   expect(writes[0]!.body).toEqual({
     name: "Test farm",
@@ -241,7 +244,7 @@ test("native verified-vet consultation form sends structured medicines and rende
     version: 3,
   });
   await render(<CareScreen />);
-  await fireEvent.press(screen.getByText("তথ্য আনুন · Load / refresh care"));
+  await fireEvent.press(screen.getByText("Load / refresh care"));
   await waitFor(() =>
     expect(screen.getByText("Sign consultation & prescription")).toBeTruthy(),
   );
@@ -258,7 +261,7 @@ test("native verified-vet consultation form sends structured medicines and rende
     ["Medicine 1 days", "1"],
   ])
     await fireEvent.changeText(screen.getByLabelText(label!), value);
-  await fireEvent.press(screen.getByText("সংরক্ষণ · Save"));
+  await fireEvent.press(screen.getByText("Save"));
   await waitFor(() =>
     expect(screen.getByText("Signed synthetic advice")).toBeTruthy(),
   );
@@ -276,8 +279,8 @@ test("native verified-vet consultation form sends structured medicines and rende
 });
 test("native dashboard reads the signed prescription list through the authenticated API", async () => {
   await render(<CareScreen />);
-  await waitFor(() => expect(screen.getByText("খামারি ড্যাশবোর্ড · Farmer dashboard")).toBeTruthy());
-  await fireEvent.press(screen.getByRole("tab", { name: "প্রেসক্রিপশন · Prescriptions" }));
+  await waitFor(() => expect(screen.getByText("Farmer dashboard")).toBeTruthy());
+  await fireEvent.press(screen.getByRole("tab", { name: "Prescriptions" }));
   await waitFor(() => expect(screen.getByText("Synced cow · SYNC-01")).toBeTruthy());
   expect(globalThis.fetch).toHaveBeenCalledWith(
     "https://api.palito.test/api/v1/prescriptions?limit=100",
@@ -285,7 +288,7 @@ test("native dashboard reads the signed prescription list through the authentica
       headers: { Authorization: "Bearer synthetic-sdk-token" },
     }),
   );
-  await fireEvent.press(screen.getByText("প্রেসক্রিপশন দেখুন · View signed prescription"));
+  await fireEvent.press(screen.getByText("View signed prescription"));
   await waitFor(() => expect(screen.getByText("Signed synthetic advice")).toBeTruthy());
 });
 test("disabled native care never initializes provider transport", async () => {
@@ -299,7 +302,7 @@ test("disabled native care never initializes provider transport", async () => {
 
 test("native administration hides operational actions without an administrator session", async () => {
   await render(<CareScreen operations />);
-  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/Check sign-in and access/));
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/সেশন বা অনুমতি যাচাই করুন|Check sign-in and access/));
   expect(screen.queryByRole("button", { name: /Users & access/ })).toBeNull();
   expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   expect(globalThis.fetch).toHaveBeenCalledWith(
@@ -317,7 +320,7 @@ test("mobile activation requires a named support review and hides the returned c
   await screen.findByText(/Approve · Farmer · Phone ending 4321 · SUP-123/);
   expect(writes).toHaveLength(0);
   await fireEvent(screen.getByLabelText(/I checked the support case/), "valueChange", true);
-  await fireEvent.press(screen.getByText("সংরক্ষণ · Save"));
+  await fireEvent.press(screen.getByText("Save"));
   await screen.findByText("private-activation");
   expect(writes).toEqual([{ path: "/staff/farmer-activations/activation/approve", body: {} }]);
   await fireEvent.press(screen.getByText("Hide code"));
@@ -328,9 +331,9 @@ test("a failed sync locks native edits until the same account reconnects", async
   jest.useFakeTimers();
   try {
     const view = await render(<CareScreen />);
-    await screen.findByText("Farmer");
-    await fireEvent.press(screen.getByText("খামার যোগ · Add farm"));
-    const label = "খামারের নাম · Farm name";
+    await screen.findAllByText("Farmer");
+    await fireEvent.press(screen.getByText("Add farm"));
+    const label = "Farm name";
     await fireEvent.changeText(screen.getByLabelText(label), "Unsubmitted name");
     jest.mocked(globalThis.fetch).mockRejectedValueOnce(new Error("Network unavailable"));
     await act(() => jest.advanceTimersByTimeAsync(3_000));
@@ -351,7 +354,7 @@ test("native foreground polling refreshes a remotely created farm", async () => 
   jest.useFakeTimers();
   try {
     const view = await render(<CareScreen />);
-    await screen.findByText("Farmer");
+    await screen.findAllByText("Farmer");
     await act(() => jest.advanceTimersByTimeAsync(3_000));
     farms.push({ id: "remote", name: "Farm added on the web", district: "Dhaka", address: "Remote farm", areaAcres: "1", version: 1 });
     revision = "changed";

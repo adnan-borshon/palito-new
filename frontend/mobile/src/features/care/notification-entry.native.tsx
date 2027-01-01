@@ -1,10 +1,11 @@
 import { useEffect } from "react";
 import { router } from "expo-router";
+import { isMobileAuthEnabled } from "@/lib/mobile-session";
 import { loadNotifications } from "./load-notifications.native";
 
 export default function NotificationEntry() {
   useEffect(() => {
-    if (process.env.EXPO_PUBLIC_FIREBASE_NATIVE_ENABLED !== "true" ||
+    if (!isMobileAuthEnabled() ||
       (process.env.EXPO_PUBLIC_PUSH_ENABLED !== "true" && process.env.EXPO_PUBLIC_PUSH_PILOT !== "true")) return;
     let live=true;
     let unsubscribe:(()=>void)|undefined;

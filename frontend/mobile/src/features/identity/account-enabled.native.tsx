@@ -2,22 +2,48 @@ import { useState } from "react";
 import { Link } from "expo-router";
 import { Image, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { IdentityAction } from "./identity-action";
-import { getAuth, verifyPhoneNumber, PhoneAuthProvider, updatePhoneNumber, signOut } from "@react-native-firebase/auth";
 import { AccountJourney, accountControls, accountLabels, accountView, type AccountProvider } from "@palito/shared/account-security";
+import {
+  isNativeFirebaseEnabled,
+  mobileAuthedRequest,
+  resolveMobileApiOrigin,
+  signOutMobileCompletely,
+} from "@/lib/mobile-session";
 import { colors, radii, spacing } from "@/theme";
 
 const mark = require("@/assets/palito/images/palito-mark.png");
 
+interface NativeAccountFirebase {
+  getAuth: () => {
+    currentUser: { uid: string; getIdToken: (force?: boolean) => Promise<string> } | null;
+  };
+  verifyPhoneNumber: (auth: unknown, phone: string) => Promise<{ verificationId: string }>;
+  PhoneAuthProvider: { credential: (id: string, code: string) => unknown };
+  updatePhoneNumber: (user: unknown, credential: unknown) => Promise<void>;
+  signOut: (auth: unknown) => Promise<void>;
+}
+
+function getNativeAccountFirebase(): NativeAccountFirebase | null {
+  if (!isNativeFirebaseEnabled() && !process.env.JEST_WORKER_ID) return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require("@react-native-firebase/auth") as NativeAccountFirebase;
+  } catch {
+    return null;
+  }
+}
+
 function accountProvider(): AccountProvider {
-  const uid = getAuth().currentUser?.uid;
+  const fb = getNativeAccountFirebase();
+  const uid = fb?.getAuth().currentUser?.uid;
   function current() {
-    const user = getAuth().currentUser;
+    const mod = getNativeAccountFirebase();
+    const user = mod?.getAuth().currentUser;
     if (!user || user.uid !== uid) throw new Error("Sign in");
     return user;
   }
   async function post(path: string, body: object = {}, proof = true) {
-    const origin = process.env.EXPO_PUBLIC_PALITO_API_ORIGIN;
-    if (!origin || !origin.startsWith("https://") || new URL(origin).origin !== origin) throw new Error("Configure HTTPS API");
+    const origin = resolveMobileApiOrigin();
     const idToken = await current().getIdToken(true);
     const response = await fetch(`${origin}/api/v1${path}`, {
       method: "POST",
@@ -27,21 +53,55 @@ function accountProvider(): AccountProvider {
     if (!response.ok) throw Object.assign(new Error("Request failed"), { status: response.status });
     current();
   }
+  if (!fb || !uid) {
+    return {
+      async check() {
+        throw new Error(
+          "Direct SMS phone change requires the installed native Palito build or the Palito website. You can request assisted phone recovery or sign out all devices here.",
+        );
+      },
+      async begin() {
+        throw new Error(
+          "Direct SMS phone change requires the installed native Palito build or the Palito website.",
+        );
+      },
+      async sync() {
+        throw new Error("Native Firebase session required.");
+      },
+      async revoke() {
+        await mobileAuthedRequest("/sessions/revoke-all", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+      },
+      async recover() {
+        await mobileAuthedRequest("/me/recovery-requests", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: "PHONE_CHANGE" }),
+        });
+      },
+      async clear() {
+        await signOutMobileCompletely();
+      },
+    };
+  }
   return {
     check: newPhone => post("/me/contact-check", { newPhone }),
     async begin(phone) {
       current();
-      const snapshot = await verifyPhoneNumber(getAuth(), phone);
+      const snapshot = await fb.verifyPhoneNumber(fb.getAuth(), phone);
       current();
       return async code => {
-        await updatePhoneNumber(current(), PhoneAuthProvider.credential(snapshot.verificationId, code));
+        await fb.updatePhoneNumber(current(), fb.PhoneAuthProvider.credential(snapshot.verificationId, code));
       };
     },
     sync: () => post("/me/verified-contact"),
     revoke: () => post("/sessions/revoke-all"),
     recover: () => post("/me/recovery-requests", { kind: "PHONE_CHANGE" }, false),
     async clear() {
-      if (getAuth().currentUser?.uid === uid) await signOut(getAuth());
+      if (fb.getAuth().currentUser?.uid === uid) await fb.signOut(fb.getAuth());
     },
   };
 }

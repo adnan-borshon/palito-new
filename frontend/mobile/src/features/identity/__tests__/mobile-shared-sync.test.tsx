@@ -379,7 +379,7 @@ test('AiAssistantModal is hidden for non-farmer roles (Vet/Bank/Insurer/Admin)',
         userId: 'vet-1',
         displayName: 'Dr. Raisa',
         locale: 'en',
-        memberships: [{ id: 'm1', organizationId: 'o1', role: 'VET' }],
+        memberships: [{ organizationId: 'o1', role: 'VET' }],
         capabilities: [],
         profileTag: 't-vet',
         features: { aiChat: false },
@@ -387,4 +387,130 @@ test('AiAssistantModal is hidden for non-farmer roles (Vet/Bank/Insurer/Admin)',
     />,
   );
   expect(queryByText('Palito Farm Assistant')).toBeNull();
+});
+
+test('mobile farmer Phone OTP works in Expo Go when emulator bridge is enabled and redirects to /care', async () => {
+  const farmerProfile = {
+    userId: 'farmer-phone-1',
+    displayName: 'Karim Uddin',
+    locale: 'bn',
+    memberships: [],
+    capabilities: ['profile:rename'],
+    profileTag: 'tag-phone-1',
+    features: { aiChat: true, financeSandbox: true },
+  };
+
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(async (url: unknown, init?: RequestInit) => {
+      const u = String(url);
+      if (u.endsWith('/api/v1/auth/methods')) {
+        return {
+          ok: true,
+          json: async () => ({
+            phoneOtp: true,
+            phoneOtpEmulatorBridge: true,
+            emailOtp: true,
+            staffFreeMfa: true,
+          }),
+        };
+      }
+      if (u.endsWith('/api/v1/auth/phone-otp/request')) {
+        expect(init?.headers).toMatchObject({ 'X-Palito-Client': 'mobile' });
+        expect(JSON.parse(String(init?.body))).toEqual({
+          phoneNumber: '+8801714829310',
+        });
+        return {
+          ok: true,
+          json: async () => ({
+            sessionInfo: 'emu-session-info-1',
+            cooldownSeconds: 60,
+          }),
+        };
+      }
+      if (u.endsWith('/api/v1/auth/phone-otp/verify')) {
+        expect(JSON.parse(String(init?.body))).toMatchObject({
+          sessionInfo: 'emu-session-info-1',
+          code: '123456',
+          mode: 'login',
+        });
+        return {
+          ok: true,
+          json: async () => ({
+            sessionToken: 'palito_otp.mobile-phone-token-888',
+            ...farmerProfile,
+          }),
+        };
+      }
+      if (u.endsWith('/api/v1/me')) {
+        expect(init?.headers).toMatchObject({
+          Authorization: 'Bearer palito_otp.mobile-phone-token-888',
+        });
+        return { ok: true, json: async () => farmerProfile };
+      }
+      return { ok: false, status: 404, json: async () => ({ message: 'Not found' }) };
+    }),
+  });
+
+  await render(<Identity />);
+
+  // Phone OTP channel is automatically selected when phoneOtpEmulatorBridge is enabled
+  await fireEvent.changeText(
+    await screen.findByLabelText('Phone'),
+    '০১৭১৪-৮২৯৩১০',
+  );
+  await fireEvent(screen.getByLabelText('SMS consent'), 'valueChange', true);
+  await fireEvent.press(screen.getByText(/Send code/));
+
+  await fireEvent.changeText(await screen.findByLabelText('Code'), '১২৩৪৫৬');
+  await fireEvent.press(screen.getByText(/Verify$/));
+
+  await screen.findByText('স্বাগতম · Karim Uddin');
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+    'palito_mobile_session_token_v1',
+    'palito_otp.mobile-phone-token-888',
+  );
+  expect(mockRouterReplace).toHaveBeenCalledWith('/care');
+});
+
+test('mobile staff can accept a staff invitation in Expo Go without native Firebase', async () => {
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(async (url: unknown, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes('accounts:signInWithPassword')) {
+        return {
+          ok: true,
+          json: async () => ({
+            idToken: 'staff-invite-id-token',
+            email: 'newvet@palito.example',
+            localId: 'vet-uid-new',
+          }),
+        };
+      }
+      if (u.endsWith('/api/v1/staff/invitations/accept')) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          idToken: 'staff-invite-id-token',
+          invitationToken: 'invite-secret-token',
+          displayName: 'Dr. Nabila',
+          registrationNumber: 'BVC-9901',
+        });
+        return { ok: true, json: async () => ({ accepted: true }) };
+      }
+      return { ok: false, status: 404, json: async () => ({ message: 'Not found' }) };
+    }),
+  });
+
+  await render(<StaffIdentity />);
+  await fireEvent.press(screen.getByText('Accept Staff Invitation'));
+  await fireEvent.changeText(screen.getByLabelText('Invited Staff Email'), 'newvet@palito.example');
+  await fireEvent.changeText(screen.getByLabelText('Account Password'), 'PalitoLocalStaff#2026');
+  await fireEvent.changeText(screen.getByLabelText('Staff Display Name'), 'Dr. Nabila');
+  await fireEvent.changeText(screen.getByLabelText('Invitation Token'), 'invite-secret-token');
+  await fireEvent.changeText(screen.getByLabelText('Vet Registration Number'), 'BVC-9901');
+  await fireEvent.press(screen.getByText('Accept Staff Invitation'));
+
+  await screen.findByText(/Invitation accepted!/);
 });
