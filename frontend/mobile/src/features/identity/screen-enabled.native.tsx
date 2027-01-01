@@ -297,6 +297,14 @@ export default function IdentityScreen() {
             'Contact support to verify your existing account.',
           ),
         );
+      } else if (error instanceof MobileApiError && error.status === 404 && isPhoneInput) {
+        setMessage(
+          t(
+            loc,
+            'মোবাইল ফোন ওটিপি এন্ডপয়েন্ট পাওয়া যায়নি (HTTP 404)। ব্যাকএন্ড রিবিল্ড করে রিস্টার্ট করুন (start-palito.ps1) অথবা ইমেইল ওটিপি ব্যবহার করুন।',
+            'Mobile phone OTP endpoint not found (HTTP 404). Rebuild and restart the backend server (start-palito.ps1) or use Email OTP.',
+          ),
+        );
       } else if (error instanceof MobileApiError && error.message) {
         setMessage(error.message);
       } else {

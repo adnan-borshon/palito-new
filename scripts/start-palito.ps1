@@ -319,8 +319,18 @@ if ($LASTEXITCODE -ne 0) { throw 'npm run db:bootstrap failed.' }
 & npm run db:migrate
 if ($LASTEXITCODE -ne 0) { throw 'npm run db:migrate failed.' }
 
-# 6. Ensure backend is compiled
-if (-not (Test-Path (Join-Path $RepoRoot 'backend\dist\main.js')) -or -not (Test-Path (Join-Path $RepoRoot 'backend\dist\worker.js'))) {
+# 6. Ensure backend is compiled (rebuild automatically if any source file is newer than dist/main.js)
+$mainJsPath = Join-Path $RepoRoot 'backend\dist\main.js'
+$workerJsPath = Join-Path $RepoRoot 'backend\dist\worker.js'
+$needsBackendBuild = $Rebuild -or (-not (Test-Path $mainJsPath)) -or (-not (Test-Path $workerJsPath))
+if (-not $needsBackendBuild) {
+  $distTime = (Get-Item $mainJsPath).LastWriteTimeUtc
+  $newerSrc = Get-ChildItem -Path (Join-Path $RepoRoot 'backend\src') -Recurse -File -Filter '*.ts' -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTimeUtc -gt $distTime } |
+    Select-Object -First 1
+  if ($newerSrc) { $needsBackendBuild = $true }
+}
+if ($needsBackendBuild) {
   Write-Step 'Building backend (dist/main.js & dist/worker.js)'
   & npm run build:backend
   if ($LASTEXITCODE -ne 0) { throw 'npm run build:backend failed.' }
