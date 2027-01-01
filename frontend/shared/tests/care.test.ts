@@ -117,11 +117,11 @@ test("a stale edit form cannot submit its values to another farm", async () => {
   };
   const workspace = new CareWorkspace(transport, () => "farm-update", () => {});
   await workspace.home();
-  workspace.view.cards[0]!.actions[0]!.run();
+  workspace.view.cards[0]!.actions.find(a => a.label.includes("Edit farm"))!.run();
   await new Promise(resolve => setImmediate(resolve));
   const first = workspace.view.form!;
   workspace.dismiss();
-  workspace.view.cards[1]!.actions[0]!.run();
+  workspace.view.cards[1]!.actions.find(a => a.label.includes("Edit farm"))!.run();
   await new Promise(resolve => setImmediate(resolve));
   const second = workspace.view.form!;
   assert.notEqual(first.id, second.id);

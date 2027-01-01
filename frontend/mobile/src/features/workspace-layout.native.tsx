@@ -77,16 +77,12 @@ function CardRemoteThumb({
   fallbackAsset?: ImageSourcePropType;
 }) {
   const cacheKey = `${userId ?? "anon"}:${photoPath}`;
-  const [uri, setUri] = useState<string | null>(
-    () => photoUriCache.get(cacheKey) ?? null,
-  );
+  const cached = photoUriCache.get(cacheKey) ?? null;
+  const [loaded, setLoaded] = useState<{ key: string; uri: string } | null>(null);
+  const uri = cached ?? (loaded?.key === cacheKey ? loaded.uri : null);
 
   useEffect(() => {
-    const cached = photoUriCache.get(cacheKey);
-    if (cached) {
-      setUri(cached);
-      return;
-    }
+    if (cached) return;
     let cancelled = false;
     void mobileCareTransport<ArrayBuffer>(photoPath, { binary: true })
       .then((buf) => {
@@ -98,15 +94,15 @@ function CardRemoteThumb({
           if (oldest) photoUriCache.delete(oldest);
         }
         photoUriCache.set(cacheKey, dataUri);
-        setUri(dataUri);
+        setLoaded({ key: cacheKey, uri: dataUri });
       })
       .catch(() => {
-        if (!cancelled) setUri(null);
+        // Fallback thumbnail/icon stays visible if image fetch fails
       });
     return () => {
       cancelled = true;
     };
-  }, [cacheKey, photoPath]);
+  }, [cacheKey, cached, photoPath]);
 
   if (uri) {
     return (
