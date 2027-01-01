@@ -16,68 +16,41 @@
 \usepackage{titlesec}
 \usepackage{fancyhdr}
 \usepackage{enumitem}
-\usepackage[most]{tcolorbox}
-\usepackage[hidelinks,colorlinks=true,linkcolor=BrandDeep,urlcolor=BrandBlue,citecolor=BrandTeal]{hyperref}
+\usepackage[hidelinks]{hyperref}
 
-% Palito Brand Color Palette (Deep Riverine Pine-Teal & Mineral Stone)
-\definecolor{BrandTeal}{HTML}{1B5E52}
-\definecolor{BrandDark}{HTML}{13483F}
-\definecolor{BrandDeep}{HTML}{0C302A}
-\definecolor{BrandTint}{HTML}{EDF5F3}
-\definecolor{BrandBorder}{HTML}{CCE0DB}
-\definecolor{BrandBlue}{HTML}{1E4E8C}
-\definecolor{InkColor}{HTML}{17211F}
-\definecolor{MutedColor}{HTML}{465451}
-\definecolor{RuleGray}{HTML}{DDE3E1}
-
-\color{InkColor}
+\color{black}
 \setstretch{1.14}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5.5pt}
 \setlength{\emergencystretch}{1.5em}
 
-% Section Title Styling
+% Section Title Styling (Black Text Only)
 \titleformat{\section}
-  {\Large\bfseries\color{BrandDeep}}
+  {\Large\bfseries\color{black}}
   {\thesection.}{0.5em}{}
-  [\vspace{-0.4em}\textcolor{BrandBorder}{\rule{\textwidth}{1pt}}]
+  [\vspace{-0.4em}\textcolor{black}{\rule{\textwidth}{0.6pt}}]
 
 \titleformat{\subsection}
-  {\large\bfseries\color{BrandDark}}
+  {\large\bfseries\color{black}}
   {\thesubsection}{0.5em}{}
 
 \titleformat{\subsubsection}
-  {\normalsize\bfseries\color{InkColor}}
+  {\normalsize\bfseries\color{black}}
   {\thesubsubsection}{0.5em}{}
 
-% Header & Footer
+% Header & Footer (Black Text Only)
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\color{MutedColor}CSE 3422: Software Engineering Laboratory}
-\fancyhead[R]{\small\color{BrandTeal}\textbf{Palito Project Report}}
-\fancyfoot[C]{\small\color{MutedColor}\thepage}
+\fancyhead[L]{\small\color{black}CSE 3422: Software Engineering Laboratory}
+\fancyhead[R]{\small\color{black}\textbf{Palito Project Report}}
+\fancyfoot[C]{\small\color{black}\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
-\renewcommand{\headrule}{\hbox to\headwidth{\color{RuleGray}\leaders\hrule height \headrulewidth\hfill}}
-
-% Custom Callout Box
-\newtcolorbox{summarybox}[1]{
-  colback=BrandTint,
-  colframe=BrandTeal,
-  coltitle=white,
-  fonttitle=\bfseries,
-  title=#1,
-  arc=3mm,
-  boxrule=0.8pt,
-  left=10pt,
-  right=10pt,
-  top=8pt,
-  bottom=8pt
-}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{black}\leaders\hrule height \headrulewidth\hfill}}
 
 \captionsetup{
   font=small,
-  labelfont={bf,color=BrandDeep},
-  textfont={color=MutedColor}
+  labelfont={bf,color=black},
+  textfont={color=black}
 }
 
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
@@ -91,27 +64,19 @@
 \begin{titlepage}
   \thispagestyle{empty}
   \vspace*{-0.6cm}
-  \noindent\textcolor{BrandTeal}{\rule{\textwidth}{4pt}}
+  \noindent\rule{\textwidth}{2pt}
 
-  \vspace{0.8cm}
+  \vspace{1.2cm}
   \begin{center}
-    {\large\bfseries\color{BrandTeal} CSE 3422: SOFTWARE ENGINEERING LABORATORY}\\[0.3cm]
-    {\Large\bfseries\color{MutedColor} FINAL PROJECT REPORT}\\[1.0cm]
+    {\large\bfseries CSE 3422: SOFTWARE ENGINEERING LABORATORY}\\[0.35cm]
+    {\Large\bfseries FINAL PROJECT REPORT}\\[1.4cm]
 
-    {\Huge\bfseries\color{BrandDeep} Palito}\\[0.35cm]
-    {\Large\color{InkColor} A Bilingual Livestock Healthcare, Digital Health Passport,\\and Agricultural Finance Platform for Bangladesh}\\[1.1cm]
+    {\Huge\bfseries Palito}\\[0.4cm]
+    {\Large A Bilingual Livestock Healthcare, Digital Health Passport,\\and Agricultural Finance Platform for Bangladesh}\\[1.8cm]
   \end{center}
 
-  \begin{summarybox}{Project Snapshot}
-    \textbf{System Name:} Palito (Web \& Cross-Platform Mobile Application)\\
-    \textbf{Deployment Status:} Completed, Verified, and Deployed in Production\\
-    \textbf{Target Users:} Livestock Farmers, Veterinarians, Bank Staff, Insurers, and Platform Administrators\\
-    \textbf{Primary Languages:} Bangla (Default) and English, with Voice Typing and Audio Guidance
-  \end{summarybox}
-
-  \vspace{0.85cm}
   \begin{center}
-    {\large\bfseries\color{BrandDeep} Submitted By}\\[0.35cm]
+    {\large\bfseries Submitted By}\\[0.45cm]
     \renewcommand{\arraystretch}{1.28}
     \begin{tabularx}{\textwidth}{L{4.5cm} L{2.4cm} L{2.2cm} Y}
       \toprule
@@ -127,11 +92,11 @@
 
   \vfill
   \begin{center}
-    {\normalsize\color{MutedColor} Department of Computer Science and Engineering}\\[0.15cm]
-    {\normalsize\color{MutedColor} Submission Date: \today}
+    {\normalsize Department of Computer Science and Engineering}\\[0.15cm]
+    {\normalsize Submission Date: \today}
   \end{center}
   \vspace{0.2cm}
-  \noindent\textcolor{BrandTeal}{\rule{\textwidth}{2pt}}
+  \noindent\rule{\textwidth}{1.5pt}
 \end{titlepage}
 
 % =========================================================

@@ -2295,7 +2295,11 @@ export class CareWorkspace {
     return this.professionalForm();
   }
   async openVetDirectory() {
-    const animals = await this.all<CareAnimal>("/animals");
+    const { profile, animals } = await this.authenticated(async (read, profile) => {
+      const animals = await this.all<CareAnimal>("/animals", read);
+      return { profile, animals };
+    });
+    this.emit({ profile });
     return this.directory(animals);
   }
   async openVetAdvisories() {
@@ -2314,21 +2318,25 @@ export class CareWorkspace {
     if (viewName === "home" || viewName === "animals" || viewName === "visits" || viewName === "prescriptions") {
       return this.home(viewName);
     }
+    switch (viewName) {
+      case "vets":
+        return this.openVetDirectory();
+      case "advisory":
+        return this.openVetAdvisories();
+      case "pharmacy":
+        return this.openPharmacyCatalog();
+      default:
+        break;
+    }
     if (!this.view.profile) {
       const profile = await this.authenticated(async (_read, p) => p);
       this.emit({ profile });
     }
     switch (viewName) {
-      case "vets":
-        return this.openVetDirectory();
       case "vaccines":
         return this.openVaccineSchedule();
       case "alerts":
         return this.openDiseaseAlerts();
-      case "advisory":
-        return this.openVetAdvisories();
-      case "pharmacy":
-        return this.openPharmacyCatalog();
       case "content":
         return this.openPublishedContent();
       case "schedule":
@@ -3079,51 +3087,56 @@ export class CareWorkspace {
         return `৳${minor}`;
       }
     };
-    const [productsPage, cartData, ordersPage, prescriptionsPage] =
-      await Promise.all([
-        this.request<{
-          items: {
-            id: string;
-            sku: string;
-            nameBn: string;
-            nameEn: string;
-            category: string;
-            requiresPrescription: boolean;
-            matchedMedicineName?: string | null;
-            unitPriceMinor: string;
-            stockQuantity: number;
-          }[];
-        }>("/products?limit=25"),
-        this.request<{
-          items: {
-            id: string;
-            productId: string;
-            quantity: number;
-            prescriptionId?: string | null;
-            product: {
-              id: string;
-              sku: string;
-              nameBn: string;
-              nameEn: string;
-              unitPriceMinor: string;
-            };
-          }[];
-        }>("/me/cart").catch(() => ({ items: [] })),
-        this.request<{
-          items: {
-            id: string;
-            status: string;
-            totalMinor: string;
-            shippingAddress?: string;
-            paymentIntentId?: string | null;
-            version?: number;
-            createdAt: string;
-          }[];
-        }>("/orders?limit=25"),
-        this.request<CarePage<CarePrescriptionSummary>>(
-          "/prescriptions?limit=25",
-        ).catch(() => ({ items: [], nextCursor: null })),
-      ]);
+    const { profile, productsPage, cartData, ordersPage, prescriptionsPage } =
+      await this.authenticated(async (read, profile) => {
+        const [productsPage, cartData, ordersPage, prescriptionsPage] =
+          await Promise.all([
+            read<{
+              items: {
+                id: string;
+                sku: string;
+                nameBn: string;
+                nameEn: string;
+                category: string;
+                requiresPrescription: boolean;
+                matchedMedicineName?: string | null;
+                unitPriceMinor: string;
+                stockQuantity: number;
+              }[];
+            }>("/products?limit=25"),
+            read<{
+              items: {
+                id: string;
+                productId: string;
+                quantity: number;
+                prescriptionId?: string | null;
+                product: {
+                  id: string;
+                  sku: string;
+                  nameBn: string;
+                  nameEn: string;
+                  unitPriceMinor: string;
+                };
+              }[];
+            }>("/me/cart").catch(() => ({ items: [] })),
+            read<{
+              items: {
+                id: string;
+                status: string;
+                totalMinor: string;
+                shippingAddress?: string;
+                paymentIntentId?: string | null;
+                version?: number;
+                createdAt: string;
+              }[];
+            }>("/orders?limit=25"),
+            read<CarePage<CarePrescriptionSummary>>(
+              "/prescriptions?limit=25",
+            ).catch(() => ({ items: [], nextCursor: null })),
+          ]);
+        return { profile, productsPage, cartData, ordersPage, prescriptionsPage };
+      });
+    this.emit({ profile });
 
     const cartTotalMinor = cartData.items.reduce((sum, item) => {
       try {

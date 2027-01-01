@@ -36,7 +36,13 @@ function AppNavigator() {
   return <>
     <StatusBar style="dark" />
     <NotificationEntry />
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: 'none',
+        contentStyle: { backgroundColor: colors.background },
+      }}
+    />
     <AiAssistantModal
       visible={session.aiOpen}
       onClose={session.closeAi}

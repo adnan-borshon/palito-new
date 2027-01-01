@@ -5,6 +5,12 @@ import { CareFailure, type CareRequest, type CareTransport } from '@palito/share
 const SECURE_TOKEN_KEY = 'palito_mobile_session_token_v1';
 let memoryToken: string | null = null;
 let loadedFromStore = false;
+let cachedApiOriginRaw: string | undefined;
+let cachedApiOriginValue: string | null = null;
+
+export function peekMobileSessionToken(): string | null {
+  return memoryToken;
+}
 
 const listeners = new Set<() => void>();
 
@@ -42,6 +48,9 @@ function isDevPrivateHost(hostname: string): boolean {
 export function resolveMobileApiOrigin(): string {
   const raw = process.env.EXPO_PUBLIC_PALITO_API_ORIGIN?.trim();
   if (!raw) throw new Error('Configure HTTPS API');
+  if (cachedApiOriginRaw === raw && cachedApiOriginValue) {
+    return cachedApiOriginValue;
+  }
   let url: URL;
   try {
     url = new URL(raw);
@@ -51,7 +60,11 @@ export function resolveMobileApiOrigin(): string {
   if (url.origin !== raw) throw new Error('Configure HTTPS API');
 
   const isDev = typeof __DEV__ !== 'undefined' && __DEV__;
-  if (url.protocol === 'https:') return url.origin;
+  if (url.protocol === 'https:') {
+    cachedApiOriginRaw = raw;
+    cachedApiOriginValue = url.origin;
+    return url.origin;
+  }
   if (
     url.protocol === 'http:' &&
     isDev &&
@@ -64,6 +77,8 @@ export function resolveMobileApiOrigin(): string {
     ) {
       url.hostname = '10.0.2.2';
     }
+    cachedApiOriginRaw = raw;
+    cachedApiOriginValue = url.origin;
     return url.origin;
   }
   throw new Error('Configure HTTPS API');
@@ -106,6 +121,8 @@ export async function clearMobileSessionToken(): Promise<void> {
 export function resetMobileSessionMemoryForTests(): void {
   memoryToken = null;
   loadedFromStore = false;
+  cachedApiOriginRaw = undefined;
+  cachedApiOriginValue = null;
 }
 
 interface NativeFirebaseAuthModule {

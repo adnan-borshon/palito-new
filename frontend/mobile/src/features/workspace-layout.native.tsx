@@ -1,5 +1,5 @@
 import { Link, router, type Href } from "expo-router";
-import { useEffect, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
   Image,
   Modal,
@@ -48,70 +48,43 @@ import {
 } from "@/components/ui";
 import { NativeVoiceSpeakButton } from "@/features/care/voice-speak.native";
 import { useMobileSession } from "@/features/mobile-session-provider";
-import { mobileCareTransport } from "@/lib/mobile-session";
+import {
+  peekMobileSessionToken,
+  resolveMobileApiOrigin,
+} from "@/lib/mobile-session";
 import { colors, fonts, radii, spacing } from "@/theme";
 
-const BASE64_CHARS =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let out = "";
-  for (let i = 0; i < bytes.length; i += 3) {
-    const a = bytes[i] ?? 0;
-    const b = bytes[i + 1] ?? 0;
-    const c = bytes[i + 2] ?? 0;
-    const n = (a << 16) | (b << 8) | c;
-    out += BASE64_CHARS[(n >> 18) & 63];
-    out += BASE64_CHARS[(n >> 12) & 63];
-    out += i + 1 < bytes.length ? BASE64_CHARS[(n >> 6) & 63] : "=";
-    out += i + 2 < bytes.length ? BASE64_CHARS[n & 63] : "=";
-  }
-  return out;
-}
-
-const photoUriCache = new Map<string, string>();
-
-function CardRemoteThumb({
+const CardRemoteThumb = memo(function CardRemoteThumb({
   photoPath,
-  userId,
   fallbackAsset,
 }: {
   photoPath: string;
   userId?: string;
   fallbackAsset?: ImageSourcePropType;
 }) {
-  const cacheKey = `${userId ?? "anon"}:${photoPath}`;
-  const cached = photoUriCache.get(cacheKey) ?? null;
-  const [loaded, setLoaded] = useState<{ key: string; uri: string } | null>(null);
-  const uri = cached ?? (loaded?.key === cacheKey ? loaded.uri : null);
+  const [failed, setFailed] = useState(false);
+  const token = peekMobileSessionToken();
+  let uri: string | null = null;
+  if (token && !failed) {
+    try {
+      uri = `${resolveMobileApiOrigin()}/api/v1${photoPath}`;
+    } catch {
+      uri = null;
+    }
+  }
 
-  useEffect(() => {
-    if (cached) return;
-    let cancelled = false;
-    void mobileCareTransport<ArrayBuffer>(photoPath, { binary: true })
-      .then((buf) => {
-        if (cancelled) return;
-        const mime = photoPath.includes("/farms/") ? "image/jpeg" : "image/png";
-        const dataUri = `data:${mime};base64,${bytesToBase64(new Uint8Array(buf))}`;
-        if (photoUriCache.size >= 60) {
-          const oldest = photoUriCache.keys().next().value;
-          if (oldest) photoUriCache.delete(oldest);
-        }
-        photoUriCache.set(cacheKey, dataUri);
-        setLoaded({ key: cacheKey, uri: dataUri });
-      })
-      .catch(() => {
-        // Fallback thumbnail/icon stays visible if image fetch fails
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [cacheKey, cached, photoPath]);
-
-  if (uri) {
+  if (uri && token) {
     return (
       <Image
-        source={{ uri }}
+        source={{
+          uri,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "X-Palito-Client": "mobile",
+          },
+        }}
+        defaultSource={fallbackAsset}
+        onError={() => setFailed(true)}
         style={styles.recordThumb}
         resizeMode="cover"
         accessible={false}
@@ -129,7 +102,7 @@ function CardRemoteThumb({
     );
   }
   return null;
-}
+});
 
 const mark = require("@/assets/palito/images/palito-mark.png");
 const farmerAvatar = require("@/assets/palito/images/farmer-avatar.png");
@@ -202,19 +175,75 @@ function shortBottomLabel(area: WorkspaceArea, locale?: "bn" | "en"): string {
   }
 }
 
-export function WorkspaceBottomNav({
+function navigateTopLevel(href: Href, active: boolean) {
+  if (active) return;
+  if (typeof router?.replace === "function") {
+    router.replace(href);
+  } else if (typeof router?.push === "function") {
+    router.push(href);
+  }
+}
+
+export const WorkspaceBottomNav = memo(function WorkspaceBottomNav({
   area,
   profile,
 }: {
   area: WorkspaceArea | "account";
   profile: WorkspaceNavProfile | null;
 }) {
-  const links = workspaceLinks(profile);
+  const links = useMemo(() => workspaceLinks(profile), [profile]);
   const en = profile?.locale === "en";
+  const accountHref = (profile ? "/profile" : "/identity") as Href;
+  const accountLabel = profile
+    ? en
+      ? "My profile"
+      : "আমার প্রোফাইল"
+    : "Sign-in & account";
+  const accountShort = profile
+    ? en
+      ? "Profile"
+      : "প্রোফাইল"
+    : en
+      ? "Account"
+      : "অ্যাকাউন্ট";
+  const hasRouterReplace = typeof router?.replace === "function";
+
   return (
     <View style={styles.bottomNav} accessibilityLabel="Workspace navigation">
       {links.map((link) => {
         const active = link.area === area;
+        if (hasRouterReplace) {
+          return (
+            <Pressable
+              key={link.area}
+              accessibilityRole="button"
+              accessibilityLabel={link.label}
+              accessibilityState={{ selected: active }}
+              onPress={() => navigateTopLevel(link.href as Href, active)}
+              style={({ pressed }) => [
+                styles.bottomNavItem,
+                active && styles.bottomNavItemActive,
+                pressed && !active && styles.tabPressed,
+              ]}
+            >
+              <Icon
+                name={bottomNavIcons[link.area]}
+                size={18}
+                color={active ? colors.brandDeep : colors.muted}
+              />
+              <AppText
+                variant="caption"
+                color={active ? colors.brandDeep : colors.muted}
+                style={[
+                  styles.bottomNavLink,
+                  active && styles.bottomNavLinkActive,
+                ]}
+              >
+                {shortBottomLabel(link.area, profile?.locale)}
+              </AppText>
+            </Pressable>
+          );
+        }
         return (
           <View
             key={link.area}
@@ -239,46 +268,93 @@ export function WorkspaceBottomNav({
           </View>
         );
       })}
-      <View
-        style={[
-          styles.bottomNavItem,
-          area === "account" && styles.bottomNavItemActive,
-        ]}
-      >
-        <Icon
-          name={bottomNavIcons.account}
-          size={18}
-          color={area === "account" ? colors.brandDeep : colors.muted}
-        />
-        <Link
-          href={(profile ? "/profile" : "/identity") as Href}
-          accessibilityLabel={profile ? (en ? "My profile" : "আমার প্রোফাইল") : "Sign-in & account"}
+      {hasRouterReplace ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={accountLabel}
           accessibilityState={{ selected: area === "account" }}
-          style={[
-            styles.bottomNavLink,
-            area === "account" && styles.bottomNavLinkActive,
+          onPress={() => navigateTopLevel(accountHref, area === "account")}
+          style={({ pressed }) => [
+            styles.bottomNavItem,
+            area === "account" && styles.bottomNavItemActive,
+            pressed && area !== "account" && styles.tabPressed,
           ]}
         >
-          {profile ? (en ? "Profile" : "প্রোফাইল") : (en ? "Account" : "অ্যাকাউন্ট")}
-        </Link>
-      </View>
-      {!profile && (
-        <View style={styles.bottomNavItem}>
-          <Icon name={bottomNavIcons.staff} size={18} color={colors.muted} />
-          <Link
-            href="/staff-identity"
-            accessibilityLabel="Staff sign-in"
-            style={styles.bottomNavLink}
+          <Icon
+            name={bottomNavIcons.account}
+            size={18}
+            color={area === "account" ? colors.brandDeep : colors.muted}
+          />
+          <AppText
+            variant="caption"
+            color={area === "account" ? colors.brandDeep : colors.muted}
+            style={[
+              styles.bottomNavLink,
+              area === "account" && styles.bottomNavLinkActive,
+            ]}
           >
-            {en ? "Staff" : "স্টাফ"}
+            {accountShort}
+          </AppText>
+        </Pressable>
+      ) : (
+        <View
+          style={[
+            styles.bottomNavItem,
+            area === "account" && styles.bottomNavItemActive,
+          ]}
+        >
+          <Icon
+            name={bottomNavIcons.account}
+            size={18}
+            color={area === "account" ? colors.brandDeep : colors.muted}
+          />
+          <Link
+            href={accountHref}
+            accessibilityLabel={accountLabel}
+            accessibilityState={{ selected: area === "account" }}
+            style={[
+              styles.bottomNavLink,
+              area === "account" && styles.bottomNavLinkActive,
+            ]}
+          >
+            {accountShort}
           </Link>
         </View>
       )}
+      {!profile &&
+        (hasRouterReplace ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Staff sign-in"
+            onPress={() => navigateTopLevel("/staff-identity" as Href, false)}
+            style={styles.bottomNavItem}
+          >
+            <Icon name={bottomNavIcons.staff} size={18} color={colors.muted} />
+            <AppText
+              variant="caption"
+              color={colors.muted}
+              style={styles.bottomNavLink}
+            >
+              {en ? "Staff" : "স্টাফ"}
+            </AppText>
+          </Pressable>
+        ) : (
+          <View style={styles.bottomNavItem}>
+            <Icon name={bottomNavIcons.staff} size={18} color={colors.muted} />
+            <Link
+              href="/staff-identity"
+              accessibilityLabel="Staff sign-in"
+              style={styles.bottomNavLink}
+            >
+              {en ? "Staff" : "স্টাফ"}
+            </Link>
+          </View>
+        ))}
     </View>
   );
-}
+});
 
-export function WorkspaceHeader({
+export const WorkspaceHeader = memo(function WorkspaceHeader({
   area,
   profile,
   title,
@@ -303,7 +379,10 @@ export function WorkspaceHeader({
   const isFarmer = roleMeta.key === "farmer";
   const aiEnabled = isFarmer && !!session.profile?.features?.aiChat;
   const voiceEnabled = isFarmer && !!(profile?.features?.voice ?? session.profile?.features?.voice);
-  const sidebarGroups = workspaceSidebarGroups(profile, "mobile");
+  const sidebarGroups = useMemo(
+    () => (drawerOpen && profile ? workspaceSidebarGroups(profile, "mobile") : []),
+    [drawerOpen, profile],
+  );
   const currentPath =
     area === "care"
       ? "/care"
@@ -326,7 +405,7 @@ export function WorkspaceHeader({
     <>
       <View style={styles.brandRow}>
         <View style={styles.brand}>
-          {profile && sidebarGroups.length > 0 && (
+          {profile && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t(locale, "মেনু খুলুন", "Open navigation menu")}
@@ -437,11 +516,11 @@ export function WorkspaceHeader({
         </View>
       </View>
 
-      {profile && sidebarGroups.length > 0 && (
+      {profile && drawerOpen && (
         <Modal
           visible={drawerOpen}
           transparent
-          animationType="fade"
+          animationType="none"
           onRequestClose={() => setDrawerOpen(false)}
         >
           <View style={styles.drawerBackdrop}>
@@ -500,7 +579,7 @@ export function WorkspaceHeader({
                           accessibilityState={{ selected: active }}
                           onPress={() => {
                             setDrawerOpen(false);
-                            router?.push(item.href as Href);
+                            navigateTopLevel(item.href as Href, active);
                           }}
                           style={({ pressed }) => [
                             styles.drawerItem,
@@ -540,9 +619,9 @@ export function WorkspaceHeader({
       )}
     </>
   );
-}
+});
 
-export function WorkspaceTabs({
+export const WorkspaceTabs = memo(function WorkspaceTabs({
   label,
   items,
   busy,
@@ -608,7 +687,7 @@ export function WorkspaceTabs({
       })}
     </View>
   );
-}
+});
 
 const metricIcons: Record<CareMetric["kind"], IconName> = {
   farm: "home-outline",
@@ -617,7 +696,7 @@ const metricIcons: Record<CareMetric["kind"], IconName> = {
   request: "document-text-outline",
 };
 
-export function WorkspaceOverview({
+export const WorkspaceOverview = memo(function WorkspaceOverview({
   metrics,
   onSelectKind,
   locale: localeProp,
@@ -665,9 +744,9 @@ export function WorkspaceOverview({
       })}
     </View>
   );
-}
+});
 
-export function WorkspaceActions({
+export const WorkspaceActions = memo(function WorkspaceActions({
   actions,
   busy,
   locale: localeProp,
@@ -708,9 +787,9 @@ export function WorkspaceActions({
       })}
     </View>
   ) : null;
-}
+});
 
-export function WorkspaceRecords({
+export const WorkspaceRecords = memo(function WorkspaceRecords({
   cards,
   busy,
   locale: localeProp,
@@ -873,7 +952,7 @@ export function WorkspaceRecords({
       ))}
     </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   brandRow: {

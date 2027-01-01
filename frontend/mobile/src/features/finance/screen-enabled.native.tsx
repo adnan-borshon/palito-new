@@ -43,6 +43,11 @@ import {
   resolveMobileBearer,
   subscribeMobileToken,
 } from "@/lib/mobile-session";
+import {
+  clearMobileViewCache,
+  readCachedFinanceView,
+  writeCachedFinanceView,
+} from "@/lib/mobile-view-cache";
 import { useMobileSession } from "../mobile-session-provider";
 import { NativeWorkbenchForm } from "../workbench-form.native";
 import {
@@ -58,6 +63,11 @@ import {
 } from "./finance-selection-modal.native";
 import { colors, radii } from "@/theme";
 import { NativeVoiceSpeakButton } from "../care/voice-speak.native";
+
+const useOptionalSearchParams =
+  typeof ExpoRouter.useLocalSearchParams === "function"
+    ? ExpoRouter.useLocalSearchParams
+    : () => ({});
 
 interface NativeFirebaseAuthModule {
   getAuth: () => { currentUser: { uid: string } | null };
@@ -284,17 +294,23 @@ const styles = StyleSheet.create({
 
 export default function FinanceScreen() {
   const session = useMobileSession();
-  const routeParams = (
-    typeof ExpoRouter.useLocalSearchParams === "function"
-      ? ExpoRouter.useLocalSearchParams()
-      : {}
-  ) as { tab?: string };
+  const routeParams = useOptionalSearchParams() as { tab?: string };
   const requestedTab =
     typeof routeParams.tab === "string" ? routeParams.tab : null;
   const requestedTabRef = useRef(requestedTab);
-  requestedTabRef.current = requestedTab;
+  useEffect(() => {
+    requestedTabRef.current = requestedTab;
+  }, [requestedTab]);
   const scroll = useRef<ScrollViewInstance>(null);
-  const [view, setView] = useState<FinanceView>(financeInitialView);
+  const initialFinanceCacheKey = `finance:${requestedTab ?? "default"}`;
+  const [view, setView] = useState<FinanceView>(
+    () =>
+      readCachedFinanceView(
+        session.profile?.userId,
+        session.locale,
+        initialFinanceCacheKey,
+      ) ?? financeInitialView(),
+  );
   const [lastWalletDisplay, setLastWalletDisplay] = useState<string | null>(
     null,
   );
@@ -326,6 +342,12 @@ export default function FinanceScreen() {
 
   const { profile: sessionProfile, refreshProfile: refreshSessionProfile } =
     session;
+  const sessionUserIdRef = useRef<string | undefined>(sessionProfile?.userId);
+  const sessionLocaleRef = useRef(session.locale);
+  useEffect(() => {
+    sessionUserIdRef.current = sessionProfile?.userId;
+    sessionLocaleRef.current = session.locale;
+  }, [sessionProfile?.userId, session.locale]);
   const syncedProfileUserRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -402,8 +424,15 @@ export default function FinanceScreen() {
           if (alive && cred && active()) {
             const tab = requestedTabRef.current;
             applyTabState(tab);
-            void workspace.act(() =>
-              tab ? workspace.openTab(tab) : workspace.open(),
+            const cached = readCachedFinanceView(
+              sessionUserIdRef.current,
+              sessionLocaleRef.current,
+              `finance:${tab ?? "default"}`,
+            );
+            if (cached) setView(cached);
+            void workspace.act(
+              () => (tab ? workspace.openTab(tab) : workspace.open()),
+              !!cached,
             );
           }
         });
@@ -422,7 +451,10 @@ export default function FinanceScreen() {
       if (!fb) load();
       const listener = AppState.addEventListener("change", (state) => {
         if (state === "active") load();
-        else if (state === "background") workspace.clear();
+        else if (state === "background") {
+          clearMobileViewCache();
+          workspace.clear();
+        }
       });
       const schedule = () => {
         if (!alive) return;
@@ -446,6 +478,16 @@ export default function FinanceScreen() {
       };
     }, [workspace, applyTabState]),
   );
+
+  useEffect(() => {
+    if (!sessionProfile?.userId || !view.profile) return;
+    writeCachedFinanceView(
+      sessionProfile.userId,
+      session.locale,
+      `finance:${requestedTab ?? "default"}`,
+      view,
+    );
+  }, [requestedTab, session.locale, sessionProfile?.userId, view]);
 
   const lastMobileTabRef = useRef<string | null>(requestedTab);
   useEffect(() => {

@@ -158,7 +158,7 @@ test("bank staff can open the inbox and support without loading farm or finance 
 });
 
 test("native support request needs consent before sending the message", async () => {
-  await render(<CareScreen />);
+  await render(<CareScreen inboxOnly />);
   await fireEvent.press(await screen.findByText(/Help & support/));
   await fireEvent.press(await screen.findByText(/Request help/));
   await fireEvent.changeText(screen.getByLabelText(/Describe the issue/), "Help with settings");
@@ -169,6 +169,15 @@ test("native support request needs consent before sending the message", async ()
   await waitFor(() => expect(writes).toEqual([{
     path: "/me/support-requests", body: { message: "Help with settings" },
   }]));
+});
+
+test("native care home keeps main features in side drawer instead of quick actions", async () => {
+  await render(<CareScreen />);
+  await screen.findByText(/Add farm/);
+  expect(screen.queryByText(/Find a vet/i)).toBeNull();
+  expect(screen.queryByText(/Help & support/i)).toBeNull();
+  await fireEvent.press(screen.getByLabelText(/Open navigation menu/));
+  expect(await screen.findByText(/Find a Vet/)).toBeTruthy();
 });
 
 test("native vet sees Clinical Desk tabs (without Farmer Herd tab) and adds Bangladesh visit times", async () => {

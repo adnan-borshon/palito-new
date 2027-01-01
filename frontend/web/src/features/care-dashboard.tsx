@@ -147,7 +147,9 @@ function CareDashboardInner({
       ? 'inbox'
       : searchParams.get('view') ?? 'home';
   const requestedTargetRef = useRef(requestedTarget);
-  requestedTargetRef.current = requestedTarget;
+  useEffect(() => {
+    requestedTargetRef.current = requestedTarget;
+  }, [requestedTarget]);
 
   // Local UI state for search, filters, and guided Urgent Visit modal
   const [searchQuery, setSearchQuery] = useState('');

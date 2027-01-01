@@ -187,7 +187,9 @@ function FinancePageInner() {
   const searchParams = useSearchParams();
   const requestedTab = searchParams.get('tab');
   const requestedTabRef = useRef(requestedTab);
-  requestedTabRef.current = requestedTab;
+  useEffect(() => {
+    requestedTabRef.current = requestedTab;
+  }, [requestedTab]);
   const session = useWorkspaceSession();
   const [view, setView] = useState<FinanceView>(financeInitialView);
   const [lastWalletDisplay, setLastWalletDisplay] = useState<string | null>(null);
@@ -335,14 +337,6 @@ function FinancePageInner() {
       requestedTab ? workspace.openTab(requestedTab) : workspace.open(),
     );
   }, [requestedTab, applyTabState, workspace]);
-
-  const syncFinanceUrl = useCallback(
-    (tab: string) => {
-      lastNavigatedTabRef.current = tab;
-      router.replace(`/finance?tab=${tab}`, { scroll: false });
-    },
-    [router],
-  );
 
   // Keep workspace synced when user switches language in persistent top bar
   useEffect(() => {
@@ -890,8 +884,7 @@ function FinancePageInner() {
           items={tabItems.map((item) => ({
             ...item,
             onSelect: () => {
-              syncFinanceUrl(item.key);
-              item.onSelect();
+              router.replace(`/finance?tab=${item.key}`, { scroll: false });
             },
           }))}
           rightSlot={

@@ -47,6 +47,11 @@ import {
   resolveMobileBearer,
   subscribeMobileToken,
 } from "@/lib/mobile-session";
+import {
+  clearMobileViewCache,
+  readCachedCareView,
+  writeCachedCareView,
+} from "@/lib/mobile-view-cache";
 import { useMobileSession } from "../mobile-session-provider";
 import { NativeWorkbenchForm } from "../workbench-form.native";
 import { colors, radii, spacing } from "@/theme";
@@ -60,6 +65,11 @@ import {
 } from "../workspace-layout.native";
 import { UrgentVisitModal } from "./urgent-visit-modal.native";
 import { NativeVoiceSpeakButton } from "./voice-speak.native";
+
+const useOptionalSearchParams =
+  typeof ExpoRouter.useLocalSearchParams === "function"
+    ? ExpoRouter.useLocalSearchParams
+    : () => ({});
 
 const PushDevice = lazy(() => import("./push.native"));
 const PushRefresh = lazy(() =>
@@ -228,11 +238,10 @@ export default function CareScreen({
   inboxOnly?: boolean;
 }) {
   const session = useMobileSession();
-  const routeParams = (
-    typeof ExpoRouter.useLocalSearchParams === "function"
-      ? ExpoRouter.useLocalSearchParams()
-      : {}
-  ) as { view?: string; section?: string };
+  const routeParams = useOptionalSearchParams() as {
+    view?: string;
+    section?: string;
+  };
   const requestedTarget = operations
     ? typeof routeParams.section === "string"
       ? routeParams.section
@@ -243,8 +252,18 @@ export default function CareScreen({
         ? routeParams.view
         : "home";
   const requestedTargetRef = useRef(requestedTarget);
-  requestedTargetRef.current = requestedTarget;
-  const [view, setView] = useState<CareView>(() => careInitialView(inboxOnly));
+  useEffect(() => {
+    requestedTargetRef.current = requestedTarget;
+  }, [requestedTarget]);
+  const initialCacheKey = `${operations ? "ops" : inboxOnly ? "inbox" : "care"}:${requestedTarget}`;
+  const [view, setView] = useState<CareView>(
+    () =>
+      readCachedCareView(
+        session.profile?.userId,
+        session.locale,
+        initialCacheKey,
+      ) ?? careInitialView(inboxOnly),
+  );
   const [showMoreTools, setShowMoreTools] = useState(false);
   const [urgentModalOpen, setUrgentModalOpen] = useState(false);
   const [dismissedNotice, setDismissedNotice] = useState("");
@@ -276,6 +295,12 @@ export default function CareScreen({
 
   const { profile: sessionProfile, refreshProfile: refreshSessionProfile } =
     session;
+  const sessionUserIdRef = useRef<string | undefined>(sessionProfile?.userId);
+  const sessionLocaleRef = useRef(session.locale);
+  useEffect(() => {
+    sessionUserIdRef.current = sessionProfile?.userId;
+    sessionLocaleRef.current = session.locale;
+  }, [sessionProfile?.userId, session.locale]);
   const syncedProfileUserRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -307,13 +332,24 @@ export default function CareScreen({
 
   const openRequestedTarget = useCallback(
     (target: string) => {
+      const cacheKey = `${operations ? "ops" : inboxOnly ? "inbox" : "care"}:${target}`;
+      const cached = readCachedCareView(
+        sessionUserIdRef.current,
+        sessionLocaleRef.current,
+        cacheKey,
+      );
+      if (cached) {
+        setView(cached);
+      }
+      const silent = !!cached;
       if (operations) {
-        return workspace.act(() =>
-          (workspace as AdminWorkspace).openSection(target),
+        return workspace.act(
+          () => (workspace as AdminWorkspace).openSection(target),
+          silent,
         );
       }
       if (inboxOnly) {
-        return workspace.act(() => workspace.home());
+        return workspace.act(() => workspace.home(), silent);
       }
       if (
         target === "home" ||
@@ -324,10 +360,21 @@ export default function CareScreen({
       ) {
         setVetTab(target);
       }
-      return workspace.act(() => workspace.openCareView(target));
+      return workspace.act(() => workspace.openCareView(target), silent);
     },
     [inboxOnly, operations, workspace],
   );
+
+  // Persist loaded views into the security-scoped memory cache for instant tab switching
+  useEffect(() => {
+    if (!sessionProfile?.userId || !view.profile) return;
+    const key = operations
+      ? `ops:${requestedTarget}`
+      : inboxOnly
+        ? "inbox:inbox"
+        : `care:${view.section ?? requestedTarget}`;
+    writeCachedCareView(sessionProfile.userId, session.locale, key, view);
+  }, [inboxOnly, operations, requestedTarget, session.locale, sessionProfile?.userId, view]);
 
   const focusedRef = useRef(false);
   useFocusEffect(
@@ -366,7 +413,10 @@ export default function CareScreen({
       if (!fb) load();
       const listener = AppState.addEventListener("change", (state) => {
         if (state === "active") load();
-        else if (state === "background" && !picking.current) workspace.clear();
+        else if (state === "background" && !picking.current) {
+          clearMobileViewCache();
+          workspace.clear();
+        }
       });
       const schedule = () => {
         if (!alive) return;
@@ -828,13 +878,10 @@ export default function CareScreen({
     if (controlsDisabled) return;
     resetFilters();
     if (isVet) {
-      setVetTab(kind === "request" ? "home" : "visits");
-      void workspace.act(() =>
-        workspace.home(kind === "request" ? "home" : "visits"),
-      );
+      void openRequestedTarget(kind === "request" ? "home" : "visits");
     } else {
       const target: CareSection = kind === "visit" ? "visits" : "animals";
-      void workspace.act(() => workspace.home(target));
+      void openRequestedTarget(target);
     }
   };
 
@@ -853,8 +900,7 @@ export default function CareScreen({
       active: vetTab === "home" && view.section === "home",
       onSelect: () => {
         resetFilters();
-        setVetTab("home");
-        void workspace.act(() => workspace.home("home"));
+        void openRequestedTarget("home");
       },
     },
     {
@@ -864,8 +910,7 @@ export default function CareScreen({
       active: vetTab === "visits" && view.section === "visits",
       onSelect: () => {
         resetFilters();
-        setVetTab("visits");
-        void workspace.act(() => workspace.home("visits"));
+        void openRequestedTarget("visits");
       },
     },
     {
@@ -875,8 +920,7 @@ export default function CareScreen({
       active: vetTab === "schedule" && view.section === null,
       onSelect: () => {
         resetFilters();
-        setVetTab("schedule");
-        void workspace.act(() => workspace.openSchedule());
+        void openRequestedTarget("schedule");
       },
     },
     ...(view.profile?.features?.alerts
@@ -888,8 +932,7 @@ export default function CareScreen({
             active: vetTab === "alerts" && view.section === null,
             onSelect: () => {
               resetFilters();
-              setVetTab("alerts");
-              void workspace.act(() => workspace.openDiseaseAlerts());
+              void openRequestedTarget("alerts");
             },
           },
         ]
@@ -901,8 +944,7 @@ export default function CareScreen({
       active: vetTab === "prescriptions" && view.section === "prescriptions",
       onSelect: () => {
         resetFilters();
-        setVetTab("prescriptions");
-        void workspace.act(() => workspace.home("prescriptions"));
+        void openRequestedTarget("prescriptions");
       },
     },
   ];
@@ -1016,7 +1058,7 @@ export default function CareScreen({
                     style={[styles.section, selected && styles.selected]}
                     onPress={() => {
                       resetFilters();
-                      void workspace.act(() => workspace.home(section.id));
+                      void openRequestedTarget(section.id);
                     }}
                   >
                     <Text
