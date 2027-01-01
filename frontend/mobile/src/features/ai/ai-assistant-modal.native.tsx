@@ -25,7 +25,10 @@ import {
 import type { Profile } from '@palito/shared/profile';
 import { resolveLiveRoleMeta } from '@palito/shared/workspace-presentation';
 import { AppText, Badge, Button, Icon } from '@/components/ui';
-import { NativeVoiceSpeakButton } from '@/features/care/voice-speak.native';
+import {
+  NativeVoiceSpeakButton,
+  stopNativeFarmerSpeech,
+} from '@/features/care/voice-speak.native';
 import { mobileAuthedRequest, mobileCareTransport } from '@/lib/mobile-session';
 import { colors, radii, spacing } from '@/theme';
 
@@ -121,6 +124,10 @@ export function AiAssistantModal({
       setLoadingThreads(false);
     }
   }, [locale]);
+
+  useEffect(() => {
+    if (!visible) stopNativeFarmerSpeech();
+  }, [visible]);
 
   useEffect(() => {
     if (!visible || !profile || !isFarmer) return;
@@ -653,6 +660,7 @@ export function AiAssistantModal({
             <DictationButton
               label={t(locale, 'কণ্ঠে প্রশ্ন বলুন', 'Speak your question')}
               numeric={false}
+              locale={locale}
               onText={(text) =>
                 setDraft((prev) => (prev ? `${prev} ${text}` : text))
               }

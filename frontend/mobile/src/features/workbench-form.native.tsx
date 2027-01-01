@@ -133,6 +133,7 @@ export function NativeWorkbenchForm({
               <DictationButton
                 label={displayLabel}
                 numeric={field.type === "number"}
+                locale={locale}
                 onText={(value) =>
                   setValues((previous) => ({
                     ...previous,

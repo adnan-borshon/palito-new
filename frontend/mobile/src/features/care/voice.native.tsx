@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Pressable, Switch, Text, View, StyleSheet } from "react-native";
-import * as Speech from "expo-speech";
+import { Pressable, Switch, Text, View, StyleSheet } from "react-native";
 import { useAudioPlayer } from "expo-audio";
 import {
   dictatedNumber,
@@ -11,7 +10,12 @@ import {
 } from "@palito/shared/bangla-voice";
 import type { SpokenView } from "@palito/shared/bangla-voice";
 import type { CareWorkspace } from "@palito/shared/care";
+import { t, type UiLocale } from "@palito/shared/i18n";
 import { colors, radii, spacing } from "@/theme";
+import {
+  speakNativeFarmerText,
+  stopNativeFarmerSpeech,
+} from "./voice-speak.native";
 
 interface SpeechRecognitionModuleLite {
   abort: () => void;
@@ -49,17 +53,26 @@ const microphone = speechRecognitionPackage?.ExpoSpeechRecognitionModule ?? null
 const useSpeechEvent: SpeechEventHook =
   speechRecognitionPackage?.useSpeechRecognitionEvent ?? (() => {});
 
+export function isVoiceDictationAvailable(): boolean {
+  return microphone !== null;
+}
+
 type Props = {
   workspace?: CareWorkspace;
   view: SpokenView;
   operations: boolean;
   isVet?: boolean;
+  locale?: UiLocale;
 };
-type Dictation = { label: string; numeric: boolean; onText: (value: string) => void };
+type Dictation = {
+  label: string;
+  numeric: boolean;
+  locale?: UiLocale;
+  onText: (value: string) => void;
+};
 let current: symbol | null = null;
-let rememberedOnlineMode: boolean | null = null;
 
-function useListen(onText: (text: string) => void) {
+function useListen(onText: (text: string) => void, locale: UiLocale = "bn") {
   const owner = useRef(Symbol());
   const [status, setStatus] = useState("");
   const [listening, setListening] = useState(false);
@@ -87,96 +100,105 @@ function useListen(onText: (text: string) => void) {
     if (current === owner.current) {
       current = null;
       setListening(false);
-      setStatus((old) => (old === "বলুন…" ? "আবার চেষ্টা করুন" : old));
+      setStatus((old) =>
+        old === "বলুন…" || old === "Listening…"
+          ? t(locale, "আবার চেষ্টা করুন", "Try again")
+          : old,
+      );
     }
   });
 
   useSpeechEvent("error", () => {
     if (current === owner.current) {
+      current = null;
       setListening(false);
-      setStatus("শোনা যায়নি। বাংলা ভাষা ও অনুমতি যাচাই করুন।");
+      setStatus(
+        t(
+          locale,
+          "শোনা যায়নি। মাইক্রোফোন অনুমতি যাচাই করুন।",
+          "Could not hear clearly. Check microphone permission.",
+        ),
+      );
     }
   });
 
-  async function begin(online: boolean) {
-    if (!microphone) {
-      setStatus("ভয়েস টাইপিংয়ের জন্য ইনস্টলকৃত মোবাইল বিল্ড প্রয়োজন।");
-      return;
-    }
+  async function begin() {
+    if (!microphone) return;
     if (current) return;
     current = owner.current;
-    rememberedOnlineMode = online;
     try {
-      await Speech.stop();
+      stopNativeFarmerSpeech();
       const permission = await microphone.requestPermissionsAsync();
       if (current !== owner.current) return;
       if (!permission.granted) {
         current = null;
-        setStatus("মাইক্রোফোনের অনুমতি প্রয়োজন");
+        setStatus(
+          t(locale, "মাইক্রোফোনের অনুমতি প্রয়োজন", "Microphone permission required"),
+        );
         return;
       }
       setListening(true);
-      setStatus("বলুন…");
+      setStatus(t(locale, "বলুন…", "Listening…"));
       microphone.start({
-        lang: "bn-BD",
-        requiresOnDeviceRecognition: !online,
+        lang: locale === "en" ? "en-US" : "bn-BD",
+        requiresOnDeviceRecognition: false,
         interimResults: false,
         continuous: false,
       });
     } catch {
       current = null;
       setListening(false);
-      setStatus("কথা শনাক্ত করা যায়নি। হাতে লিখুন।");
+      setStatus(
+        t(locale, "কথা শনাক্ত করা যায়নি। হাতে লিখুন।", "Could not recognize speech. Please type instead."),
+      );
     }
   }
 
   function listen() {
-    if (!microphone) {
-      setStatus("ভয়েস টাইপিংয়ের জন্য ইনস্টলকৃত মোবাইল বিল্ড প্রয়োজন।");
-      return;
-    }
+    if (!microphone) return;
     if (current === owner.current) {
       microphone.stop();
       setListening(false);
       return;
     }
-    if (rememberedOnlineMode !== null) {
-      void begin(rememberedOnlineMode);
-      return;
-    }
-    Alert.alert(
-      "বাংলায় বলুন",
-      "অনলাইন বেছে নিলে আপনার কথা ফোনের ভাষা সেবায় পাঠানো হতে পারে।",
-      [
-        { text: "বাতিল", style: "cancel" },
-        { text: "এই ফোনে", onPress: () => void begin(false) },
-        { text: "অনলাইনে রাজি", onPress: () => void begin(true) },
-      ],
-    );
+    void begin();
   }
 
   return { status, listen, listening };
 }
 
-export function DictationButton({ label, numeric, onText }: Dictation) {
+export function DictationButton({
+  label,
+  numeric,
+  locale = "bn",
+  onText,
+}: Dictation) {
   const [error, setError] = useState("");
   const { listen, status, listening } = useListen((text) => {
     const value = numeric ? dictatedNumber(text) : text;
     if (value) {
       onText(value);
-      setError("যাচাই করুন");
-    } else setError("সংখ্যাটি আবার বলুন।");
-  });
+      setError(t(locale, "যাচাই করুন", "Check value"));
+    } else {
+      setError(t(locale, "সংখ্যাটি আবার বলুন।", "Please say the number again."));
+    }
+  }, locale);
+
+  // Do not render non-functional dictation buttons when speech recognition isn't bundled (e.g. Expo Go)
+  if (!microphone) return null;
+
   return (
     <View style={styles.dictateWrap}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`বলুন — ${label}`}
+        accessibilityLabel={`${t(locale, "বলুন", "Speak")} — ${label}`}
         onPress={listen}
         style={[styles.pillButton, listening && styles.pillButtonDanger]}
       >
         <Text style={[styles.pillText, listening && styles.pillTextDanger]}>
-          {listening ? "শুনছি…" : "বলুন"}
+          {listening
+            ? t(locale, "শুনছি…", "Listening…")
+            : t(locale, "বলুন", "Speak")}
         </Text>
       </Pressable>
       {!!status && (
@@ -188,20 +210,14 @@ export function DictationButton({ label, numeric, onText }: Dictation) {
   );
 }
 
-let playId = 0;
-function stop() {
-  playId++;
-  void Speech.stop();
-}
-
 export default function VoicePanel({
   view,
   workspace,
   operations,
   isVet = false,
+  locale = "bn",
 }: Props) {
   const help = useAudioPlayer(require("../../../assets/voice/help.wav"));
-  const missing = useAudioPlayer(require("../../../assets/voice/no-voice.wav"));
   const [rate, setRate] = useState(1);
   const [message, setMessage] = useState("");
   const [auto, setAuto] = useState(false);
@@ -213,51 +229,16 @@ export default function VoicePanel({
 
   const play = useCallback(
     async (copyBn: string, copyEn: string, speed: number) => {
-      const id = ++playId;
-      const fail = () => {
-        if (id === playId)
-          setMessage("কণ্ঠ চালু হয়নি। ফোনের ভাষা সেটিংস যাচাই করুন।");
-      };
-      try {
-        await Speech.stop();
-        const available = await Speech.getAvailableVoicesAsync();
-        if (id !== playId) return;
-        const bnVoices = available.filter((v) => /^bn\b/i.test(v.language));
-        const bnVoice =
-          bnVoices.find((v) => /^bn-BD$/i.test(v.language)) ?? bnVoices[0];
-        const enVoice =
-          available.find((v) => /^en\b/i.test(v.language)) ?? available[0];
-        const voice = bnVoice ?? enVoice;
-        if (!voice) {
-          fail();
-          await missing.seekTo(0);
-          if (id === playId) missing.play();
-          return;
-        }
-        const usingEnglish = !bnVoice;
-        const copy = usingEnglish ? copyEn : copyBn;
-        setMessage(
-          usingEnglish
-            ? "বাংলা কণ্ঠ নেই — ইংরেজি কণ্ঠে শোনানো হচ্ছে"
-            : "",
-        );
-        const parts = copy.match(/[\s\S]{1,190}(?:\s|$)|[\s\S]{1,190}/g) ?? [];
-        function next() {
-          if (id !== playId || !parts.length) return;
-          Speech.speak(parts.shift()!, {
-            voice: voice!.identifier,
-            language: voice!.language,
-            rate: speed,
-            onDone: next,
-            onError: fail,
-          });
-        }
-        next();
-      } catch {
-        fail();
-      }
+      setMessage("");
+      await speakNativeFarmerText(
+        "voice-panel-summary",
+        copyBn,
+        copyEn,
+        locale,
+        speed,
+      );
     },
-    [missing],
+    [locale],
   );
 
   useEffect(() => {
@@ -266,7 +247,7 @@ export default function VoicePanel({
       : undefined;
     return () => {
       clearTimeout(timer);
-      stop();
+      stopNativeFarmerSpeech();
     };
   }, [textBn, textEn, rate, auto, play]);
 
@@ -291,7 +272,7 @@ export default function VoicePanel({
     (transcript: string) => {
       const command = parseVoiceCommand(transcript);
       if (command === "stop") {
-        stop();
+        stopNativeFarmerSpeech();
         setAuto(false);
       } else if (command === "read") {
         void play(textBn, textEn, rate);
@@ -307,18 +288,26 @@ export default function VoicePanel({
           }
         });
       } else {
-        setMessage("বলুন: আমার গরুগুলো দেখাও বা Show visits");
+        setMessage(
+          t(
+            locale,
+            "বলুন: আমার গরুগুলো দেখাও বা ভিজিট দেখাও",
+            "Try saying: Show my animals or Show visits",
+          ),
+        );
       }
     },
-    [operations, play, rate, textBn, textEn, view.cards, view.form, workspace],
+    [locale, operations, play, rate, textBn, textEn, view.cards, view.form, workspace],
   );
 
-  const { listen, status, listening } = useListen(runCommand);
+  const { listen, status, listening } = useListen(runCommand, locale);
 
   return (
     <View style={styles.panel}>
       <View style={styles.headerRow}>
-        <Text style={styles.title}>বাংলা সহায়তা · Voice</Text>
+        <Text style={styles.title}>
+          {t(locale, "কণ্ঠ সহায়তা", "Voice Assistant")}
+        </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: showSettings }}
@@ -326,14 +315,15 @@ export default function VoicePanel({
           style={styles.hintToggle}
         >
           <Text style={styles.hintToggleText}>
-            {showSettings ? "লুকান · Hide" : "সেটিংস ও নির্দেশ · Options"}
+            {showSettings
+              ? t(locale, "লুকান", "Hide")
+              : t(locale, "সেটিংস ও নির্দেশ", "Options")}
           </Text>
         </Pressable>
       </View>
 
-      {/* Primary compact voice action row */}
       <View style={styles.row}>
-        {!operations && !view.form && (
+        {microphone && !operations && !view.form && (
           <Pressable
             accessibilityRole="button"
             disabled={view.busy}
@@ -345,7 +335,9 @@ export default function VoicePanel({
             onPress={listen}
           >
             <Text style={styles.primaryPillText}>
-              {listening ? "শুনছি…" : "নির্দেশ বলুন"}
+              {listening
+                ? t(locale, "শুনছি…", "Listening…")
+                : t(locale, "নির্দেশ বলুন", "Speak command")}
             </Text>
           </Pressable>
         )}
@@ -354,23 +346,23 @@ export default function VoicePanel({
           style={styles.pillButton}
           onPress={() => void play(textBn, textEn, rate)}
         >
-          <Text style={styles.pillText}>শুনুন / আবার শুনুন</Text>
+          <Text style={styles.pillText}>
+            {t(locale, "শুনুন / আবার শুনুন", "Listen")}
+          </Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
           style={styles.pillButton}
           onPress={() => {
-            stop();
+            stopNativeFarmerSpeech();
             help.pause();
-            missing.pause();
             setAuto(false);
           }}
         >
-          <Text style={styles.pillText}>থামুন</Text>
+          <Text style={styles.pillText}>{t(locale, "থামুন", "Stop")}</Text>
         </Pressable>
       </View>
 
-      {/* Secondary settings & role-filtered command hints revealed on tap */}
       {showSettings && (
         <View style={styles.settingsBox}>
           <View style={styles.controlsRow}>
@@ -378,16 +370,18 @@ export default function VoicePanel({
               accessibilityRole="button"
               style={styles.pillButton}
               onPress={() => {
-                stop();
+                stopNativeFarmerSpeech();
                 void help.seekTo(0).then(() => help.play());
               }}
             >
-              <Text style={styles.pillText}>সহায়তা</Text>
+              <Text style={styles.pillText}>{t(locale, "সহায়তা", "Help")}</Text>
             </Pressable>
             <View style={styles.switchWrap}>
-              <Text style={styles.switchLabel}>নিজে পড়ুন</Text>
+              <Text style={styles.switchLabel}>
+                {t(locale, "স্বয়ংক্রিয়ভাবে পড়ুন", "Auto-read")}
+              </Text>
               <Switch
-                accessibilityLabel="নিজে পড়ুন"
+                accessibilityLabel={t(locale, "স্বয়ংক্রিয়ভাবে পড়ুন", "Auto-read")}
                 value={auto}
                 onValueChange={setAuto}
                 trackColor={{ false: colors.border, true: colors.brand }}
@@ -398,7 +392,9 @@ export default function VoicePanel({
               style={styles.pillButton}
               onPress={() => setRate(rate === 1 ? 1.25 : rate === 1.25 ? 0.75 : 1)}
             >
-              <Text style={styles.pillText}>{"গতি ×" + rate}</Text>
+              <Text style={styles.pillText}>
+                {t(locale, `গতি ×${rate}`, `Speed ×${rate}`)}
+              </Text>
             </Pressable>
           </View>
           {!operations && !view.form && (
@@ -408,10 +404,12 @@ export default function VoicePanel({
                   key={item.command}
                   accessibilityRole="button"
                   style={styles.hintChip}
-                  onPress={() => runCommand(item.phraseBn)}
+                  onPress={() =>
+                    runCommand(locale === "en" ? item.phraseEn : item.phraseBn)
+                  }
                 >
                   <Text style={styles.hintChipText}>
-                    {item.phraseBn} · {item.phraseEn}
+                    {locale === "en" ? item.phraseEn : item.phraseBn}
                   </Text>
                 </Pressable>
               ))}

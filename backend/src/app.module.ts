@@ -5,6 +5,7 @@ import { CareService } from './care/care.service.js';
 import { CareController } from './care/care.controller.js';
 import { ConsultationVideoController, ConsultationVideoService } from './care/consultation-video.js';
 import { HealthController } from './health/health.controller.js';
+import { TtsController } from './platform/tts.controller.js';
 import { APP_CONFIG, type AppConfig } from './platform/config.js';
 import { APP_LOGGER } from './platform/logger.js';
 import { DatabaseService } from './platform/database.js';
@@ -38,6 +39,7 @@ export class AppModule {
       module: AppModule,
       controllers: [
         HealthController,
+        TtsController,
         IdentityController,
         FreeOtpController,
         FarmerActivationController,
