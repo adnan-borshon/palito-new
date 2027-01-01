@@ -16,6 +16,13 @@ import {
   localizeText,
   minorPoishaToBdt,
 } from '@palito/shared/i18n';
+import {
+  ACTIVE_BENGALI_FONT,
+  ACTIVE_ENGLISH_FONT,
+  BENGALI_FONT_PRESETS,
+  ENGLISH_FONT_PRESETS,
+  resolveWebFontVariables,
+} from '@palito/shared/typography';
 
 test('live workspace links gate care, finance, operations, and inbox strictly by server profile and role', () => {
   const farmerLinks = workspaceLinks({
@@ -241,4 +248,21 @@ test('localizeText strips Appointment leaks and polishes realistic finance & pas
     localizeText('Estimated value: BDT 125,000.00', 'bn'),
     'আনুমানিক বাজারমূল্য: ৳১২৫,০০০.০০',
   );
+});
+
+test('developer typography registry resolves Bengali and English font presets cleanly', () => {
+  assert.ok(BENGALI_FONT_PRESETS[ACTIVE_BENGALI_FONT]);
+  assert.ok(ENGLISH_FONT_PRESETS[ACTIVE_ENGLISH_FONT]);
+  assert.ok(BENGALI_FONT_PRESETS['noto-serif-bengali']);
+  assert.ok(BENGALI_FONT_PRESETS['shadhinota']);
+  assert.ok(ENGLISH_FONT_PRESETS['times-new-roman']);
+
+  const serifPair = resolveWebFontVariables('noto-serif-bengali', 'times-new-roman');
+  assert.equal(serifPair.bnCssValue, 'var(--font-noto-serif-bengali)');
+  assert.match(serifPair.enCssValue, /Times New Roman/);
+  assert.equal(serifPair.fallback, 'Georgia, serif');
+
+  const shadhinotaPair = resolveWebFontVariables('shadhinota', 'lora');
+  assert.match(shadhinotaPair.bnCssValue, /Shadhinota/);
+  assert.equal(shadhinotaPair.enCssValue, 'var(--font-lora)');
 });

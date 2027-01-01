@@ -51,15 +51,42 @@
   --container-max: 1440px;
 }
 
+/*
+ * Optional Custom Local Bengali Font (e.g., Shadhinota / SolaimanLipi)
+ * Drop Shadhinota-Regular.woff2 / Shadhinota-Bold.woff2 into frontend/web/public/fonts/,
+ * uncomment below, and set ACTIVE_BENGALI_FONT = 'shadhinota' in frontend/shared/src/typography.ts.
+ *
+ * @font-face {
+ *   font-family: 'Shadhinota';
+ *   src: url('/fonts/Shadhinota-Regular.woff2') format('woff2');
+ *   font-weight: 400;
+ *   font-style: normal;
+ *   font-display: swap;
+ * }
+ * @font-face {
+ *   font-family: 'Shadhinota';
+ *   src: url('/fonts/Shadhinota-Bold.woff2') format('woff2');
+ *   font-weight: 700;
+ *   font-style: normal;
+ *   font-display: swap;
+ * }
+ */
+
 html,
 body {
   overflow-x: clip;
   background-color: var(--bg-canvas);
   color: var(--text-main);
-  font-family: var(--font-anek-bangla), var(--font-plus-jakarta-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-bn-active, var(--font-anek-bangla)), var(--font-en-active, var(--font-plus-jakarta-sans)), var(--font-fallback-active, system-ui, -apple-system, sans-serif);
   font-size: 16px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+}
+
+/* When English UI is active, prioritize the developer-chosen English font first, with Bengali font fallback for Bangla text */
+html[lang="en"],
+html[lang="en"] body {
+  font-family: var(--font-en-active, var(--font-plus-jakarta-sans)), var(--font-bn-active, var(--font-anek-bangla)), var(--font-fallback-active, system-ui, -apple-system, sans-serif);
 }
 
 :focus-visible {

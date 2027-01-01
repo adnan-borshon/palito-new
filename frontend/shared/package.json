@@ -41,6 +41,10 @@
       "types": "./src/i18n.ts",
       "default": "./src/i18n.ts"
     },
+    "./typography": {
+      "types": "./src/typography.ts",
+      "default": "./src/typography.ts"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
